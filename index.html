@@ -1,0 +1,162 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Ísland · Viaje</title>
+<meta name="theme-color" content="#0d1b26">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Ísland">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<header id="top">
+  <div class="brand"><span class="flag" aria-hidden="true"></span><b>Ísland</b></div>
+  <div id="topinfo" class="topinfo"></div>
+  <button id="refresh" class="iconbtn" aria-label="Actualizar datos">
+    <svg viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.3-5.6M20 4v5h-5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+  </button>
+</header>
+
+<main>
+  <!-- VIAJE -->
+  <section id="v-viaje" class="view active">
+    <div id="map"></div>
+    <div class="sheet">
+      <div id="tripcard" class="card hero"></div>
+      <div id="nextstop" class="card"></div>
+      <div id="daystops" class="card"></div>
+      <div id="tripalerts"></div>
+    </div>
+  </section>
+
+  <!-- CLIMA -->
+  <section id="v-clima" class="view">
+    <div class="pad">
+      <div id="wxplaces" class="chips scroll"></div>
+      <div id="wxnow" class="card hero"></div>
+      <div id="wxwarn"></div>
+      <div id="wxstation" class="card"></div>
+      <h2>Próximas 24 horas <span style="font-weight:600">· viento / ráfagas en m/s</span></h2>
+      <div id="wxhours" class="hours scroll"></div>
+      <h2>Tu ruta de hoy</h2>
+      <div id="wxroute" class="card"></div>
+      <h2>Próximos días</h2>
+      <div id="wxdays" class="card"></div>
+      <h2>Auroras y luz</h2>
+      <div id="wxaurora" class="card"></div>
+      <p class="src">Pronóstico: Open-Meteo (modelos HARMONIE/ECMWF). Observaciones y alertas: Veðurstofa Íslands. Índice Kp: NOAA SWPC.</p>
+    </div>
+  </section>
+
+  <!-- RUTAS -->
+  <section id="v-rutas" class="view">
+    <div class="pad">
+      <div id="roadsum" class="card hero"></div>
+      <div class="seg" role="tablist">
+        <button class="on" data-scope="route">Mi ruta de hoy</button>
+        <button data-scope="trip">Todo el viaje</button>
+        <button data-scope="all">Toda Islandia</button>
+      </div>
+      <div id="roadlist"></div>
+      <h2>Avisos puntuales</h2>
+      <div id="roadpoints"></div>
+      <div class="card legend" id="roadlegend"></div>
+      <div class="card">
+        <a class="rowlink" href="https://umferdin.is/en" target="_blank" rel="noopener">Abrir mapa de Umferðin (cámaras y detalle)</a>
+        <a class="rowlink" href="tel:1777">Info de rutas por teléfono: 1777 (8–21 h)</a>
+      </div>
+      <p class="src">Estado de rutas: Vegagerðin (Administración Vial de Islandia). Se actualiza de 7 a 22 h en invierno y de 8 a 16 h en verano.</p>
+    </div>
+  </section>
+
+  <!-- PARKING -->
+  <section id="v-parking" class="view">
+    <div class="pad">
+      <div id="ptimer" class="card hero"></div>
+      <div class="apps">
+        <a class="appbtn parka" href="https://parka.is/" target="_blank" rel="noopener"><b>Parka</b><span>Abrir</span></a>
+        <a class="appbtn easypark" href="https://www.easypark.com/" target="_blank" rel="noopener"><b>EasyPark</b><span>Abrir</span></a>
+      </div>
+      <h2>Parkings pagos cerca</h2>
+      <div id="plist"></div>
+      <p class="src">Precios para auto común según icelandtours.is y reykjavik.is (fines de 2026). Muchos lugares leen la patente con cámara: pagá en la app que indica el cartel, si no la multa llega al rent-a-car.</p>
+    </div>
+  </section>
+
+  <!-- MÁS -->
+  <section id="v-mas" class="view">
+    <div class="pad">
+      <div class="card sos">
+        <a href="tel:112" class="big112">112</a>
+        <div><b>Emergencias</b><br>Policía, ambulancia, rescate. Desde cualquier teléfono, también sin chip.</div>
+      </div>
+      <div class="card">
+        <button id="copyloc" class="btn wide">Copiar mi ubicación para mandarla</button>
+        <div id="locout" class="muted small"></div>
+      </div>
+      <h2>Mi itinerario</h2>
+      <div class="card">
+        <label class="lbl">Fecha del día 1 <input type="date" id="tripstart"></label>
+        <label class="lbl">Día que estoy viajando
+          <select id="daypick"></select>
+        </label>
+        <p class="muted small">Si cargás la fecha, la app elige el día sola.</p>
+      </div>
+      <div id="editor"></div>
+      <div class="card">
+        <button id="addday" class="btn">Agregar día</button>
+        <button id="resettrip" class="btn ghost">Volver al ejemplo</button>
+        <details>
+          <summary>Exportar / importar</summary>
+          <textarea id="tripjson" rows="6"></textarea>
+          <button id="copytrip" class="btn">Copiar</button>
+          <button id="loadtrip" class="btn ghost">Cargar este texto</button>
+        </details>
+      </div>
+      <h2>Enlaces</h2>
+      <div id="links" class="card"></div>
+      <h2>Estado de las fuentes</h2>
+      <div id="sources" class="card"></div>
+      <details class="card">
+        <summary>Avanzado</summary>
+        <label class="lbl">Proxy CORS (opcional, para Veður y Vegagerðin)
+          <input id="proxy" placeholder="https://tu-proxy.workers.dev/?url=">
+        </label>
+        <p class="muted small">Solo hace falta si en "Estado de las fuentes" Veður o Vegagerðin aparecen bloqueadas.</p>
+      </details>
+    </div>
+  </section>
+</main>
+
+<nav id="tabs">
+  <button data-v="viaje" class="on"><svg viewBox="0 0 24 24"><path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2-6-2Zm0 0v14m6-12v14" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>Viaje</button>
+  <button data-v="clima"><svg viewBox="0 0 24 24"><path d="M7 18h10a4 4 0 0 0 .5-8 6 6 0 0 0-11.4 1.5A3.3 3.3 0 0 0 7 18Z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>Clima</button>
+  <button data-v="rutas"><svg viewBox="0 0 24 24"><path d="M8 3 5 21M16 3l3 18M12 4v3m0 4v3m0 4v3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>Rutas</button>
+  <button data-v="parking"><svg viewBox="0 0 24 24"><rect x="4" y="3" width="16" height="18" rx="4" fill="none" stroke="currentColor" stroke-width="2"/><path d="M10 17V8h3a2.5 2.5 0 0 1 0 5h-3" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>Parking</button>
+  <button data-v="mas"><svg viewBox="0 0 24 24"><path d="M12 3 2.5 20h19L12 3Zm0 6v5m0 3v.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/></svg>SOS y más</button>
+</nav>
+
+<div id="modal" class="modal" hidden>
+  <div class="modalbox">
+    <div id="modalbody"></div>
+    <button id="modalclose" class="btn ghost wide">Cerrar</button>
+  </div>
+</div>
+<div id="toast" class="toast" hidden></div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin></script>
+<script src="data.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
