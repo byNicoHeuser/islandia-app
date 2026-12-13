@@ -86,7 +86,7 @@ function dayDate(i) {
 
 /* ============ mapa ============ */
 const map = L.map('map', { zoomControl: false, attributionControl: true }).setView([64.9, -18.6], 6);
-const baseStreet = L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', { maxZoom: 19, subdomains: 'abcd', attribution: '© OpenStreetMap © CARTO' }).addTo(map);
+const baseStreet = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© OpenStreetMap' }).addTo(map);
 const baseTopo = L.tileLayer('https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png', { maxZoom: 17, subdomains: 'abc', attribution: '© OpenStreetMap © OpenTopoMap' });
 const lyRoute = L.layerGroup().addTo(map);
 const lyStops = L.layerGroup().addTo(map);
