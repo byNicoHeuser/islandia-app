@@ -29,6 +29,7 @@ $('#modal').onclick = e => { if (e.target.id === 'modal') $('#modal').hidden = t
 
 /* ============ fuentes de datos ============ */
 const sources = store.get('sources', {});
+for (const k of ['Vegagerðin: avisos', 'Vegagerðin: trazado de rutas']) delete sources[k];
 function mark(name, ok, msg) { sources[name] = { ok, t: Date.now(), msg: msg || '' }; store.set('sources', sources); renderSources(); }
 async function getData(name, url, { json = true, timeout = 15000, headers, proxy = false, cacheKey, maxAge = 0 } = {}) {
   const ck = cacheKey || ('c.' + name);
