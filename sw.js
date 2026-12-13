@@ -1,5 +1,5 @@
 // Service worker: app offline + últimos datos guardados.
-const V = 'isl-v3';
+const V = 'isl-v4';
 const T = 'isl-tiles-v2';
 const SHELL = ['./', 'index.html', 'style.css', 'app.js', 'data.js', 'manifest.webmanifest', 'icon-192.png',
   'https://unpkg.com/leaflet@1.9.4/dist/leaflet.css', 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.js'];

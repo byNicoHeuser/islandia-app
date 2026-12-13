@@ -379,12 +379,13 @@ async function vgGet(name, url, tag, opts = {}) {
   return xmlRows(s, tag);
 }
 async function refreshRoads() {
-  const [a, b] = await Promise.all([
-    vgGet('Vegagerðin: estado de rutas', 'https://gagnaveita.vegagerdin.is/api/faerd2017_1', 'Faerd2017'),
-    vgGet('Vegagerðin: avisos', 'https://gagnaveita.vegagerdin.is/api/faerdpunktar2017_1', 'FaerdPunktar2017')
-  ]);
-  if (a) roads = a; if (b) roadPts = b;
-  if (!roadGeo) await loadRoadGeo();
+  // Copia que GitHub Actions publica cada 30 min (Vegagerðin no deja pedir desde el navegador)
+  const m = await getData('Vegagerðin: estado de rutas', 'data/roads.json?v=' + Math.floor(Date.now() / 3e5), { cacheKey: 'c.roadsmirror' });
+  if (m && m.segs && m.segs.length) {
+    roads = m.segs; roadPts = m.pts;
+    if (m.geo && Object.keys(m.geo).length) roadGeo = m.geo;
+    roads.__t = m.t; if (m.__stale) roads.__stale = m.__stale;
+  }
   drawRoads(); renderRoads(); renderTrip(); renderTop();
 }
 async function loadRoadGeo() {
@@ -534,6 +535,8 @@ function renderTrip() {
   // alertas resumidas
   const al = [];
   if (warnings && warnings.length) al.push(`<div class="alert y">Veðurstofa tiene ${warnings.length} alerta${warnings.length > 1 ? 's' : ''} meteorológica${warnings.length > 1 ? 's' : ''} vigente${warnings.length > 1 ? 's' : ''}. <a href="https://en.vedur.is/" target="_blank" rel="noopener">Ver en Veður</a></div>`);
+  const bad = roadRows('route').filter(r => r.sev >= 3);
+  if (bad.length) al.push(`<div class="alert ${bad[0].sev >= 8 ? 'r' : 'o'}">${bad.length} tramo${bad.length > 1 ? 's' : ''} de la ruta de este día con problemas: ${bad.slice(0, 3).map(r => esc(r.name) + ' (' + esc(r.label.toLowerCase()) + ')').join(', ')}. <a href="#" data-go="rutas">Ver rutas</a></div>`);
   const g = maxGustDay(di);
   if (g != null && windLvl(g) >= 1) al.push(`<div class="alert ${windLvl(g) >= 3 ? 'r' : windLvl(g) >= 2 ? 'o' : 'y'}">Ráfagas de hasta ${Math.round(g)} m/s en la ruta de este día. ${windTxt[windLvl(g)]}.</div>`);
   $('#tripalerts').innerHTML = al.join('');
@@ -643,7 +646,7 @@ function renderRoads() {
   } else {
     const worst = rows[0];
     const probs = rows.filter(r => r.sev >= 2);
-    $('#roadsum').innerHTML = `<div class="muted small">${roadScope === 'route' ? 'Tu ruta de hoy' : roadScope === 'trip' ? 'Todo el viaje' : 'Toda Islandia'}${roads.__stale ? ' · datos guardados' : ''}</div>
+    $('#roadsum').innerHTML = `<div class="muted small">${roadScope === 'route' ? 'Tu ruta de hoy' : roadScope === 'trip' ? 'Todo el viaje' : 'Toda Islandia'}${roads.__t ? ' · actualizado ' + new Date(roads.__t).toTimeString().slice(0, 5) : ''}${roads.__stale ? ' · sin conexión' : ''}</div>
       <div class="title">${!rows.length ? (roadGeo || roadScope === 'all' ? 'Sin novedades' : 'Cargando trazado…') : probs.length ? probs.length + ' tramo' + (probs.length > 1 ? 's' : '') + ' con hielo, nieve o cierres' : 'Todo transitable'}</div>
       ${worst ? `<div class="muted">Lo peor: ${esc(worst.name)} · ${esc(worst.label)}</div>` : ''}`;
   }
@@ -894,14 +897,14 @@ function afterDayChange() { computeProgress(); drawMap(true); renderTrip(); rend
 
 async function refreshAll() {
   const b = $('#refresh'); b.classList.add('spin');
-  await Promise.allSettled([refreshWeather(), refreshVedur(), refreshKp()]);
+  await Promise.allSettled([refreshWeather(), refreshVedur(), refreshKp(), refreshRoads()]);
   b.classList.remove('spin');
 }
 $('#refresh').onclick = refreshAll;
 
 // arranque
 renderSources(); renderTimer(); renderTop(); renderParkList(); renderRoads(); renderTrip();
-go(['viaje', 'clima', 'grupo', 'parking', 'mas'].includes(location.hash.slice(1)) ? location.hash.slice(1) : 'viaje');
+go(['viaje', 'clima', 'grupo', 'rutas', 'parking', 'mas'].includes(location.hash.slice(1)) ? location.hash.slice(1) : 'viaje');
 buildRoute().then(() => { computeProgress(); drawMap(true); renderTrip(); renderRoads(); drawRoads(); });
 refreshAll();
 scheduleTimers();
