@@ -9,7 +9,7 @@ async function get(u) {
       const r = await fetch(u, { headers: H });
       if (r.ok) return await r.json();
       console.log(u, r.status);
-    } catch (e) { console.log(u, e.message); }
+    } catch (e) { console.log(u, e.message, e.cause && (e.cause.code || e.cause.message)); if (u.startsWith('https:')) u = 'http:' + u.slice(6); }
     await new Promise(r => setTimeout(r, 3000));
   }
   return null;
