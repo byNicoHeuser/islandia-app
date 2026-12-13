@@ -60,23 +60,32 @@ async function getData(name, url, { json = true, timeout = 15000, headers, proxy
 }
 
 /* ============ estado del viaje ============ */
-let trip = store.get('trip', null) || JSON.parse(JSON.stringify(ISL.sampleTrip));
+let trip = store.get('trip', null);
+if (!trip || (trip.v || 0) < ISL.TRIP_VERSION) { trip = JSON.parse(JSON.stringify(ISL.sampleTrip)); store.set('trip', trip); store.del('routes'); store.del('dayManual'); }
+let viewDay = null;                            // día que se está mirando con las flechas (no se guarda)
 let pos = store.get('lastpos', null);          // {lat, lon, acc, t}
 let routes = store.get('routes', {});          // key -> [[lat,lon],...]
 let full = null;                               // ruta completa con distancias acumuladas
 let prog = null;                               // progreso calculado
 const saveTrip = () => { store.set('trip', trip); };
 
+function tripDayNow() { // índice del día real; -n antes del viaje, >= largo después
+  if (!trip.start) return null;
+  const d0 = new Date(trip.start + 'T00:00:00');
+  const today = new Date(localISO() + 'T00:00:00');
+  return Math.round((today - d0) / 864e5);
+}
 function dayIndex() {
   const n = trip.days.length;
-  if (trip.start) {
-    const d0 = new Date(trip.start + 'T00:00:00');
-    const today = new Date(localISO() + 'T00:00:00');
-    const i = Math.round((today - d0) / 864e5);
-    if (i >= 0 && i < n) return i;
-  }
+  if (viewDay != null) return Math.min(Math.max(0, viewDay), n - 1);
+  const t = tripDayNow();
+  if (t != null) return Math.min(Math.max(0, t), n - 1);
   const m = store.get('dayManual', 0);
   return Math.min(Math.max(0, m), n - 1);
+}
+function dayISO(i) {
+  if (!trip.start) return '';
+  const d = new Date(trip.start + 'T00:00:00'); d.setDate(d.getDate() + i); return localISO(d);
 }
 function dayDate(i) {
   if (!trip.start) return '';
@@ -183,7 +192,7 @@ function computeProgress() {
   trip.days[di].stops.forEach((s, k) => {
     if (k === 0 || si[k] <= best || km(pos, s) < 0.4) prog.doneStops.add(k);
   });
-  const nk = trip.days[di].stops.findIndex((_, k) => !prog.doneStops.has(k));
+  const nk = trip.days[di].stops.findIndex((s, k) => !s.via && !prog.doneStops.has(k));
   if (nk >= 0) {
     const s = trip.days[di].stops[nk];
     prog.next = { k: nk, s, kmLeft: Math.max(full.pts[si[nk]].cum - full.pts[best].cum, km(pos, s)) };
@@ -207,9 +216,9 @@ function drawMap(fit) {
       L.polyline(today.slice(cut), { color: '#02529c', weight: 6, opacity: .95 }).addTo(lyRoute);
     } else L.polyline(today, { color: '#02529c', weight: 6, opacity: .95 }).addTo(lyRoute);
   }
-  trip.days[di].stops.forEach((s, k) => {
+  visStops(trip.days[di]).forEach(({ s, k, num }) => {
     const cls = prog && prog.doneStops.has(k) ? 'done' : (prog && prog.next && prog.next.k === k ? 'next' : '');
-    L.marker([s.lat, s.lon], { icon: stopIcon(k + 1, cls) }).bindPopup(`<b>${esc(s.n)}</b><br><a href="${navUrl(s)}" target="_blank" rel="noopener">Navegar hasta acá</a>`).addTo(lyStops);
+    L.marker([s.lat, s.lon], { icon: stopIcon(num, cls + (s.opt ? ' opt' : '')) }).bindPopup(`<b>${esc(s.n)}</b>${s.opt ? ' <i>(opcional)</i>' : ''}<br><a href="${navUrl(s)}" target="_blank" rel="noopener">Google Maps</a> · <a href="${appleUrl(s)}" target="_blank" rel="noopener">Apple Maps</a>`).addTo(lyStops);
   });
   drawMe();
   if (fit) {
@@ -227,6 +236,8 @@ function drawMe() {
   const car = store.get('park', null);
   if (car && car.lat) L.marker([car.lat, car.lon], { icon: L.divIcon({ className: '', html: '<div class="carmk">P</div>', iconSize: [30, 30], iconAnchor: [15, 15] }) }).bindPopup('Tu auto').addTo(lyMe);
 }
+const appleUrl = s => `https://maps.apple.com/?daddr=${s.lat},${s.lon}&dirflg=d`;
+function visStops(d) { let n = 0; return d.stops.map((s, k) => ({ s, k })).filter(x => !x.s.via).map(x => ({ ...x, num: ++n })); }
 const navUrl = s => `https://www.google.com/maps/dir/?api=1&destination=${s.lat},${s.lon}&travelmode=driving`;
 
 /* ============ geolocalización ============ */
@@ -267,7 +278,7 @@ function wxPlaces() {
   const list = [];
   if (pos) list.push({ id: 'me', n: 'Mi ubicación', lat: pos.lat, lon: pos.lon });
   if (prog && prog.next) list.push({ id: 'next', n: 'Próxima: ' + prog.next.s.n, lat: prog.next.s.lat, lon: prog.next.s.lon });
-  d.stops.forEach((s, k) => list.push({ id: 's' + k, n: s.n, lat: s.lat, lon: s.lon }));
+  d.stops.forEach((s, k) => { if (!s.via) list.push({ id: 's' + k, n: s.n, lat: s.lat, lon: s.lon }); });
   return list;
 }
 function currentWxPlace() {
@@ -281,7 +292,7 @@ async function refreshWeather() {
   const lats = d.stops.map(s => s.lat.toFixed(3)).join(','), lons = d.stops.map(s => s.lon.toFixed(3)).join(',');
   const [a, b] = await Promise.all([
     getData('Pronóstico (Open-Meteo)', `${OM}?latitude=${p.lat.toFixed(3)}&longitude=${p.lon.toFixed(3)}${omQ}`, { cacheKey: 'c.wx.' + p.id }),
-    getData('Pronóstico (Open-Meteo)', `${OM}?latitude=${lats}&longitude=${lons}&daily=weather_code,temperature_2m_max,temperature_2m_min,wind_gusts_10m_max,precipitation_sum&hourly=wind_gusts_10m,temperature_2m,weather_code&wind_speed_unit=ms&timezone=Atlantic%2FReykjavik&forecast_days=7`, { cacheKey: 'c.wxroute' })
+    getData('Pronóstico (Open-Meteo)', `${OM}?latitude=${lats}&longitude=${lons}&daily=weather_code,temperature_2m_max,temperature_2m_min,wind_gusts_10m_max,precipitation_sum&hourly=wind_gusts_10m,temperature_2m,weather_code&wind_speed_unit=ms&timezone=Atlantic%2FReykjavik&forecast_days=16`, { cacheKey: 'c.wxroute' })
   ]);
   wx = a; wxRoute = b ? (Array.isArray(b) ? b : [b]) : null;
   renderWeather(); renderTrip(); renderTop();
@@ -431,67 +442,118 @@ function pointRows(scope) {
     .filter(p => p.lat && (scope === 'all' || sample.some(s => Math.abs(s.lat - p.lat) < .05 && km(s, p) < 2)));
 }
 
-/* ============ render: viaje ============ */
+/* ============ render: hoy ============ */
+// Amanecer/atardecer (algoritmo NOAA simplificado), devuelve horas UTC (= hora de Islandia)
+function sunTimes(dateISO, lat, lon) {
+  const d = new Date(dateISO + 'T12:00:00Z');
+  const n = Math.floor((d - Date.UTC(d.getUTCFullYear(), 0, 0)) / 864e5);
+  const g = 2 * Math.PI / 365 * (n - 1);
+  const eq = 229.18 * (0.000075 + 0.001868 * Math.cos(g) - 0.032077 * Math.sin(g) - 0.014615 * Math.cos(2 * g) - 0.040849 * Math.sin(2 * g));
+  const dec = 0.006918 - 0.399912 * Math.cos(g) + 0.070257 * Math.sin(g) - 0.006758 * Math.cos(2 * g) + 0.000907 * Math.sin(2 * g) - 0.002697 * Math.cos(3 * g) + 0.00148 * Math.sin(3 * g);
+  const c = (Math.cos(rad(90.833)) / (Math.cos(rad(lat)) * Math.cos(dec))) - Math.tan(rad(lat)) * Math.tan(dec);
+  if (c > 1 || c < -1) return null;
+  const ha = Math.acos(c) * 180 / Math.PI;
+  const rise = (720 - 4 * (lon + ha) - eq) / 60, set = (720 - 4 * (lon - ha) - eq) / 60;
+  return { rise, set };
+}
+const hm = h => pad2(Math.floor(h)) + ':' + pad2(Math.round((h % 1) * 60) % 60);
+function untilTxt(ms) {
+  const m = Math.round(ms / 60e3); if (m < 60) return m + ' min';
+  const h = Math.floor(m / 60); if (h < 48) return h + ' h ' + pad2(m % 60) + ' min';
+  return Math.round(h / 24) + ' días';
+}
+const riskCls = r => r === 'ALTO' ? 'l3' : r === 'medio' ? 'l1' : '';
 function renderTrip() {
-  const di = dayIndex(), d = trip.days[di];
-  const dd = dayDate(di);
+  const di = dayIndex(), d = trip.days[di], dd = dayDate(di), iso = dayISO(di);
+  const tnow = tripDayNow(), isToday = tnow === di, before = tnow != null && tnow < 0;
+  const vs = visStops(d);
   const pct = prog && prog.dayKm ? Math.min(100, Math.round(100 * (prog.doneKm || 0) / prog.dayKm)) : 0;
-  let status;
-  if (!pos) status = '<p class="muted">Activá la ubicación para ver por dónde vas.</p><button class="btn" id="geobtn">Activar ubicación</button>';
-  else if (prog && prog.snapped < 0 && prog.off != null) status = `<p class="muted">Estás a ${fmtKm(prog.off)} de la ruta de hoy.</p>`;
-  else status = `<div class="bar"><i style="width:${pct}%"></i></div><div class="muted small">${fmtKm(prog.doneKm || 0)} de ${fmtKm(prog.dayKm || 0)} · ${pct}% del día</div>`;
+  const last = d.stops[d.stops.length - 1] || d.stops[0];
+  let status = '';
+  if (before && viewDay == null) status = `<p class="count">Faltan <b>${-tnow}</b> día${tnow === -1 ? '' : 's'} para el viaje</p>`;
+  else if (isToday) {
+    if (!pos) status = '<button class="btn" id="geobtn">Activar ubicación para ver por dónde van</button>';
+    else if (prog && prog.snapped < 0 && prog.off != null) status = `<p class="muted">Estás a ${fmtKm(prog.off)} de la ruta de hoy.</p>`;
+    else status = `<div class="bar"><i style="width:${pct}%"></i></div><div class="muted small">${fmtKm(prog.doneKm || 0)} de ${fmtKm(prog.dayKm || 0)} · ${pct}% del día</div>`;
+  }
+  // luz del día
+  let sun = '';
+  const st = iso && last ? sunTimes(iso, last.lat, last.lon) : null;
+  if (st) {
+    const now = new Date(), nowH = now.getUTCHours() + now.getUTCMinutes() / 60;
+    const left = isToday ? (nowH < st.rise ? 'Todavía no amaneció' : nowH < st.set ? 'Quedan ' + fmtDur(st.set - nowH) + ' de luz' : 'Ya es de noche') : '';
+    sun = `<div class="kv"><div><b>${hm(st.rise)}</b><span>Amanece</span></div><div><b>${hm(st.set)}</b><span>Anochece</span></div><div><b>${fmtDur(st.set - st.rise)}</b><span>${left || 'De luz'}</span></div></div>`;
+  }
+  const evs = (d.events || []).map(e => `<div class="ev"><b>${esc(e.t)}</b> ${esc(e.n)}</div>`).join('');
   $('#tripcard').innerHTML = `
-    <div class="muted small">Día ${di + 1} de ${trip.days.length}${dd ? ' · ' + dd : ''}</div>
+    <div class="row"><div class="grow muted small">Día ${di + 1} de ${trip.days.length}${dd ? ' · ' + dd : ''}${isToday ? ' · hoy' : ''}</div>
+      ${d.risk ? `<span class="tag ${riskCls(d.risk)}">Riesgo ${esc(d.risk.toLowerCase())}</span>` : ''}</div>
     <div class="title">${esc(d.title || 'Día ' + (di + 1))}</div>
-    <div class="muted">${esc(d.stops[0]?.n || '')} → ${esc(d.stops[d.stops.length - 1]?.n || '')}${prog && prog.dayKm ? ' · ' + fmtKm(prog.dayKm) : ''}</div>
-    ${status}`;
+    <div class="muted">${esc(d.km ? d.km + ' km' : (prog && prog.dayKm ? fmtKm(prog.dayKm) : ''))}${d.sleep && d.sleep !== '—' ? ' · Duermen en ' + esc(d.sleep) : ''}</div>
+    ${status}${sun}${evs ? '<div class="evs">' + evs + '</div>' : ''}
+    <div class="daynav"><button class="btn sm ghost light" id="dprev">‹ Día anterior</button>
+      ${viewDay != null && tnow != null ? '<button class="btn sm ghost light" id="dtoday">Hoy</button>' : ''}
+      <button class="btn sm ghost light" id="dnext">Día siguiente ›</button></div>`;
   const gb = $('#geobtn'); if (gb) gb.onclick = () => startGeo(true);
+  $('#dprev').onclick = () => shiftDay(-1); $('#dnext').onclick = () => shiftDay(1);
+  const dt = $('#dtoday'); if (dt) dt.onclick = () => { viewDay = null; afterDayChange(); };
+
+  // cuenta regresiva
+  const ms = ISL.milestones.map(m => ({ ...m, ms: new Date(m.t) - Date.now() })).filter(m => m.ms > -30 * 60e3 && m.ms < 36 * 3600e3);
+  $('#countdown').innerHTML = ms.map(m => `<div class="cd"><span>${esc(m.n)}</span><b>${m.ms > 0 ? 'en ' + untilTxt(m.ms) : 'ahora'}</b></div>`).join('');
+  $('#countdown').hidden = !ms.length;
 
   // próxima parada
-  const n = prog && prog.next;
+  const n = isToday && prog && prog.next;
   if (n) {
     const eta = n.kmLeft / 70;
     const w = stopWx(di, n.k);
-    $('#nextstop').innerHTML = `<div class="row"><div class="grow"><div class="muted small">Próxima parada</div><div class="title">${esc(n.s.n)}</div>
-      <div class="muted">${fmtKm(n.kmLeft)} · ~${fmtDur(eta)} de manejo${w ? ' · ' + w : ''}</div></div>
-      <a class="btn" href="${navUrl(n.s)}" target="_blank" rel="noopener">Navegar</a></div>`;
+    $('#nextstop').innerHTML = `<div class="muted small">Próxima parada</div><div class="title">${esc(n.s.n)}</div>
+      <div class="muted">${fmtKm(n.kmLeft)} · ~${fmtDur(eta)} de manejo${w ? ' · ' + w : ''}</div>
+      <div style="margin-top:8px"><a class="btn" href="${navUrl(n.s)}" target="_blank" rel="noopener">Google Maps</a><a class="btn ghost" href="${appleUrl(n.s)}" target="_blank" rel="noopener">Apple Maps</a></div>`;
     $('#nextstop').hidden = false;
   } else $('#nextstop').hidden = true;
 
-  // paradas del día
-  $('#daystops').innerHTML = `<div class="row"><b class="grow">Paradas de hoy</b>
-      <button class="btn sm ghost" id="dprev" aria-label="Día anterior">‹</button><button class="btn sm ghost" id="dnext" aria-label="Día siguiente">›</button></div>
-    <ul class="stops">${d.stops.map((s, k) => {
-      const cls = prog && prog.doneStops.has(k) ? 'done' : (n && n.k === k ? 'next' : '');
-      return `<li class="${cls}"><span class="dot">${k + 1}</span><span class="sn">${esc(s.n)}</span><span class="wx">${stopWx(di, k) || ''}</span></li>`;
+  // paradas
+  $('#daystops').innerHTML = `<b>Paradas</b>
+    <ul class="stops">${vs.map(({ s, k, num }) => {
+      const cls = prog && isToday && prog.doneStops.has(k) ? 'done' : (n && n.k === k ? 'next' : '');
+      return `<li class="${cls}"><span class="dot">${num}</span><span class="sn">${esc(s.n)}${s.opt ? ' <span class="opt">opcional</span>' : ''}</span>
+        <span class="wx">${stopWx(di, k) || ''}</span><a class="go" href="${navUrl(s)}" target="_blank" rel="noopener" aria-label="Navegar a ${esc(s.n)}">›</a></li>`;
     }).join('')}</ul>`;
-  $('#dprev').onclick = () => shiftDay(-1); $('#dnext').onclick = () => shiftDay(1);
+
+  // plan B
+  const opts = vs.filter(x => x.s.opt).map(x => x.s.n);
+  $('#planb').innerHTML = (d.planB || opts.length) ? `<b>Plan B${d.risk === 'ALTO' ? ' · día de riesgo alto' : ''}</b>
+    ${d.planB ? `<p>${esc(d.planB)}</p>` : ''}
+    ${opts.length ? `<p class="small"><b>Se recorta primero:</b> ${opts.map(esc).join(', ')}.</p>` : ''}
+    <a class="btn sm" href="https://umferdin.is/en" target="_blank" rel="noopener">Ver estado de rutas</a>` : '';
+  $('#planb').hidden = !(d.planB || opts.length);
+  $('#planb').className = 'card planb ' + (d.risk === 'ALTO' ? 'hi' : '');
 
   // alertas resumidas
   const al = [];
   if (warnings && warnings.length) al.push(`<div class="alert y">Veðurstofa tiene ${warnings.length} alerta${warnings.length > 1 ? 's' : ''} meteorológica${warnings.length > 1 ? 's' : ''} vigente${warnings.length > 1 ? 's' : ''}. <a href="https://en.vedur.is/" target="_blank" rel="noopener">Ver en Veður</a></div>`);
-  const bad = roadRows('route').filter(r => r.sev >= 3);
-  if (bad.length) al.push(`<div class="alert ${bad[0].sev >= 8 ? 'r' : 'o'}">${bad.length} tramo${bad.length > 1 ? 's' : ''} de tu ruta de hoy con problemas: ${bad.slice(0, 3).map(r => esc(r.name) + ' (' + esc(r.label.toLowerCase()) + ')').join(', ')}. <a href="#" data-go="rutas">Ver rutas</a></div>`);
-  const g = maxGustToday();
-  if (g != null && windLvl(g) >= 1) al.push(`<div class="alert ${windLvl(g) >= 3 ? 'r' : windLvl(g) >= 2 ? 'o' : 'y'}">Ráfagas de hasta ${Math.round(g)} m/s en tu ruta de hoy. ${windTxt[windLvl(g)]}.</div>`);
+  const g = maxGustDay(di);
+  if (g != null && windLvl(g) >= 1) al.push(`<div class="alert ${windLvl(g) >= 3 ? 'r' : windLvl(g) >= 2 ? 'o' : 'y'}">Ráfagas de hasta ${Math.round(g)} m/s en la ruta de este día. ${windTxt[windLvl(g)]}.</div>`);
   $('#tripalerts').innerHTML = al.join('');
 }
 function shiftDay(dx) {
-  if (trip.start) { toast('El día se elige solo por la fecha. Podés cambiarla en "SOS y más".'); return; }
-  store.set('dayManual', Math.min(Math.max(0, dayIndex() + dx), trip.days.length - 1));
+  viewDay = Math.min(Math.max(0, dayIndex() + dx), trip.days.length - 1);
+  if (!trip.start) { store.set('dayManual', viewDay); viewDay = null; }
   afterDayChange();
 }
+function wxDayIdx(w, di) { const iso = dayISO(di) || localISO(); return w.daily.time.indexOf(iso); }
 function stopWx(di, k) {
-  if (!wxRoute || di !== dayIndex()) return '';
+  if (!wxRoute) return '';
   const w = wxRoute[k]; if (!w || !w.daily) return '';
-  const t = localISO(); let i = w.daily.time.indexOf(t); if (i < 0) i = 0;
+  const i = wxDayIdx(w, di); if (i < 0) return '';
   const g = w.daily.wind_gusts_10m_max[i];
   return `${Math.round(w.daily.temperature_2m_max[i])}° · <span class="lvl${windLvl(g)}">ráf. ${Math.round(g)}</span>`;
 }
-function maxGustToday() {
+function maxGustDay(di) {
   if (!wxRoute) return null;
-  const t = localISO();
-  const v = wxRoute.map(w => { if (!w.daily) return null; const i = w.daily.time.indexOf(t); return i < 0 ? null : w.daily.wind_gusts_10m_max[i]; }).filter(x => x != null);
+  const v = wxRoute.map(w => { if (!w.daily) return null; const i = wxDayIdx(w, di); return i < 0 ? null : w.daily.wind_gusts_10m_max[i]; }).filter(x => x != null);
   return v.length ? Math.max(...v) : null;
 }
 
@@ -539,13 +601,13 @@ function renderWeather() {
 
   // ruta de hoy
   const d = trip.days[dayIndex()];
-  $('#wxroute').innerHTML = wxRoute ? d.stops.map((s, k) => {
-    const w = wxRoute[k]; if (!w || !w.daily) return '';
-    let i = w.daily.time.indexOf(localISO()); if (i < 0) i = 0;
+  $('#wxroute').innerHTML = !wxRoute ? '<div class="muted">Cargando…</div>' : (wxDayIdx(wxRoute[0], dayIndex()) < 0 ? '<div class="muted">El pronóstico de este día aparece unos 15 días antes.</div>' : '') + d.stops.map((s, k) => {
+    const w = wxRoute[k]; if (!w || !w.daily || s.via) return '';
+    const i = wxDayIdx(w, dayIndex()); if (i < 0) return '';
     const g = w.daily.wind_gusts_10m_max[i];
     return `<div class="drow"><span class="t">${k + 1}</span><span>${esc(s.n)}<br><span class="muted small">${esc(WMO[w.daily.weather_code[i]] || '')}</span></span>
       <span style="text-align:right"><b>${Math.round(w.daily.temperature_2m_min[i])}° / ${Math.round(w.daily.temperature_2m_max[i])}°</b><br><span class="small lvl${windLvl(g)}">ráf. ${Math.round(g)} m/s</span></span></div>`;
-  }).join('') : '<div class="muted">Cargando…</div>';
+  }).join('');
 
   // días
   const dy = wx.daily;
@@ -728,12 +790,96 @@ function renderSources() {
   el.innerHTML = names.length ? names.map(n => { const s = sources[n]; return `<div class="srcrow"><span>${esc(n)}</span><span class="${s.ok ? 'ok' : 'ko'}">${s.ok ? 'OK ' + new Date(s.t).toTimeString().slice(0, 5) : 'Falla: ' + esc(s.msg)}</span></div>`; }).join('') : '<div class="muted">Todavía sin datos.</div>';
 }
 
+/* ============ grupo: campings, checklist, gastos ============ */
+const CUR = ['ISK', 'EUR', 'USD', 'ARS'];
+const defTodo = () => ISL.checklist.map(t => ({ t, ok: false }));
+function getPeople() { return store.get('people', ['Nico', 'Persona 2', 'Persona 3', 'Persona 4', 'Persona 5']); }
+function getRates() { return store.get('rates', { ISK: 1, EUR: 145, USD: 125, ARS: 0.1 }); }
+function renderGroup() {
+  // campings
+  const ok = store.get('campOk', {});
+  $('#camps').innerHTML = ISL.campings.map((c, i) => `<label class="chk"><input type="checkbox" data-camp="${i}" ${ok[i] ? 'checked' : ''}>
+    <span><b>${esc(c.n)}</b><br><span class="small muted">Noche del día ${c.d + 1}${dayDate(c.d) ? ' (' + dayDate(c.d) + ')' : ''} · ${esc(c.where)}${c.note ? ' · ' + esc(c.note) : ''}</span></span></label>`).join('');
+  const nOk = ISL.campings.filter((_, i) => ok[i]).length;
+  $('#campsum').textContent = nOk + ' de ' + ISL.campings.length + ' confirmados abiertos';
+  // checklist
+  const items = store.get('todo', defTodo());
+  $('#todo').innerHTML = items.map((it, i) => `<label class="chk"><input type="checkbox" data-todo="${i}" ${it.ok ? 'checked' : ''}><span>${esc(it.t)}</span><button class="mini" data-deltodo="${i}" aria-label="Quitar">✕</button></label>`).join('');
+  // gastos
+  const ppl = getPeople(), rates = getRates(), ex = store.get('expenses', []);
+  $('#people').innerHTML = ppl.map((n, i) => `<input value="${esc(n)}" data-person="${i}" aria-label="Persona ${i + 1}">`).join('');
+  const prevPayer = $('#xpayer').value;
+  $('#xpayer').innerHTML = ppl.map((n, i) => `<option value="${i}" ${String(i) === prevPayer ? 'selected' : ''}>${esc(n)}</option>`).join('');
+  $('#xsplit').innerHTML = ppl.map((n, i) => `<label class="pill2"><input type="checkbox" value="${i}" checked> ${esc(n)}</label>`).join('');
+  $('#rates').innerHTML = CUR.filter(c => c !== 'ISK').map(c => `<label>1 ${c} = <input type="number" step="any" inputmode="decimal" value="${rates[c]}" data-rate="${c}"> ISK</label>`).join('');
+  const bal = ppl.map(() => 0); let total = 0;
+  for (const e of ex) {
+    const v = e.amt * (rates[e.cur] || 1); total += v;
+    const sp = e.split && e.split.length ? e.split : ppl.map((_, i) => i);
+    bal[e.payer] = (bal[e.payer] || 0) + v;
+    for (const i of sp) bal[i] = (bal[i] || 0) - v / sp.length;
+  }
+  const tr = settle(bal);
+  const eur = v => Math.round(v / (rates.EUR || 145));
+  const isk = v => Math.round(v).toLocaleString('es');
+  $('#xsum').innerHTML = ex.length ? `<div class="muted small">Total gastado</div><div class="title">${isk(total)} ISK <span class="muted" style="font-size:16px">≈ ${eur(total)} €</span></div>
+    ${tr.length ? tr.map(t => `<div class="cd"><span>${esc(ppl[t.from])} le debe a ${esc(ppl[t.to])}</span><b>${isk(t.v)} ISK · ${eur(t.v)} €</b></div>`).join('') : '<p>Están todos a mano.</p>'}
+    <button class="btn sm" id="xcopy">Copiar resumen</button>` : '<div class="muted">Todavía no hay gastos cargados.</div>';
+  $('#xlist').innerHTML = ex.slice().reverse().map(e => `<div class="pk"><div class="top"><b>${esc(e.desc || 'Gasto')}</b><span>${esc(e.amt.toLocaleString('es'))} ${esc(e.cur)}</span></div>
+    <div class="row small muted"><span class="grow">Pagó ${esc(ppl[e.payer] || '?')} · ${e.split && e.split.length < ppl.length ? 'entre ' + e.split.map(i => esc(ppl[i])).join(', ') : 'entre todos'} · ${esc(e.date || '')}</span>
+    <button class="mini" data-delx="${e.id}" aria-label="Borrar gasto">✕</button></div></div>`).join('');
+  const xc = $('#xcopy'); if (xc) xc.onclick = async () => {
+    const txt = ['Gastos Islandia', ...ex.map(e => `${e.date} ${e.desc || 'Gasto'}: ${e.amt} ${e.cur} (pagó ${ppl[e.payer]})`), '', ...tr.map(t => `${ppl[t.from]} → ${ppl[t.to]}: ${Math.round(t.v)} ISK (${eur(t.v)} EUR)`)].join('\n');
+    try { await navigator.clipboard.writeText(txt); toast('Resumen copiado'); } catch { toast('No se pudo copiar'); }
+  };
+}
+function settle(bal) {
+  const deb = bal.map((v, i) => ({ i, v })).filter(x => x.v < -1).sort((a, b) => a.v - b.v);
+  const cre = bal.map((v, i) => ({ i, v })).filter(x => x.v > 1).sort((a, b) => b.v - a.v);
+  const out = []; let a = 0, b = 0;
+  while (a < deb.length && b < cre.length) {
+    const m = Math.min(-deb[a].v, cre[b].v);
+    out.push({ from: deb[a].i, to: cre[b].i, v: m });
+    deb[a].v += m; cre[b].v -= m;
+    if (deb[a].v > -1) a++;
+    if (cre[b].v < 1) b++;
+  }
+  return out;
+}
+$('#v-grupo').addEventListener('change', e => {
+  const t = e.target, d = t.dataset;
+  if (d.camp != null) { const ok = store.get('campOk', {}); ok[d.camp] = t.checked; store.set('campOk', ok); renderGroup(); }
+  else if (d.todo != null) { const it = store.get('todo', defTodo()); it[+d.todo].ok = t.checked; store.set('todo', it); }
+  else if (d.person != null) { const p = getPeople(); p[+d.person] = t.value.trim() || 'Persona ' + (+d.person + 1); store.set('people', p); renderGroup(); }
+  else if (d.rate) { const r = getRates(); r[d.rate] = +t.value || r[d.rate]; store.set('rates', r); renderGroup(); }
+});
+$('#v-grupo').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  if (b.dataset.deltodo != null) { e.preventDefault(); const it = store.get('todo', defTodo()); it.splice(+b.dataset.deltodo, 1); store.set('todo', it); renderGroup(); }
+  if (b.dataset.delx) { const ex = store.get('expenses', []).filter(x => String(x.id) !== b.dataset.delx); store.set('expenses', ex); renderGroup(); toast('Gasto borrado'); }
+});
+$('#todoform').onsubmit = e => { e.preventDefault(); const v = $('#todonew').value.trim(); if (!v) return; const it = store.get('todo', defTodo()); it.push({ t: v, ok: false }); store.set('todo', it); $('#todonew').value = ''; renderGroup(); };
+$('#xform').onsubmit = e => {
+  e.preventDefault();
+  const amt = parseFloat(String($('#xamt').value).replace(',', '.'));
+  if (!(amt > 0)) { toast('Poné un monto'); return; }
+  const split = [...$$('#xsplit input')].filter(x => x.checked).map(x => +x.value);
+  if (!split.length) { toast('Elegí entre quiénes se divide'); return; }
+  const ex = store.get('expenses', []);
+  ex.push({ id: Date.now(), desc: $('#xdesc').value.trim(), amt, cur: $('#xcur').value, payer: +$('#xpayer').value, split, date: new Date().toLocaleDateString('es', { day: 'numeric', month: 'numeric' }) });
+  store.set('expenses', ex); store.set('lastcur', $('#xcur').value);
+  $('#xdesc').value = ''; $('#xamt').value = ''; renderGroup(); toast('Gasto guardado');
+};
+$('#xcur').innerHTML = CUR.map(c => `<option ${c === store.get('lastcur', 'ISK') ? 'selected' : ''}>${c}</option>`).join('');
+$('#flights').innerHTML = ISL.flights.map(f => `<div class="pk"><div class="top"><b>${esc(f.f)}</b><span class="muted small">${esc(f.d)}</span></div><div class="small">${esc(f.r)}</div></div>`).join('');
+
 /* ============ navegación y ciclo ============ */
 function go(v) {
   $$('.view').forEach(x => x.classList.toggle('active', x.id === 'v-' + v));
   $$('#tabs button').forEach(b => b.classList.toggle('on', b.dataset.v === v));
   if (v === 'viaje') setTimeout(() => map.invalidateSize(), 50);
   if (v === 'mas') renderEditor();
+  if (v === 'grupo') renderGroup();
   if (location.hash.slice(1) !== v) history.replaceState(null, '', '#' + v);
 }
 $$('#tabs button').forEach(b => b.onclick = () => go(b.dataset.v));
@@ -748,14 +894,14 @@ function afterDayChange() { computeProgress(); drawMap(true); renderTrip(); rend
 
 async function refreshAll() {
   const b = $('#refresh'); b.classList.add('spin');
-  await Promise.allSettled([refreshWeather(), refreshVedur(), refreshRoads(), refreshKp()]);
+  await Promise.allSettled([refreshWeather(), refreshVedur(), refreshKp()]);
   b.classList.remove('spin');
 }
 $('#refresh').onclick = refreshAll;
 
 // arranque
 renderSources(); renderTimer(); renderTop(); renderParkList(); renderRoads(); renderTrip();
-go(['viaje', 'clima', 'rutas', 'parking', 'mas'].includes(location.hash.slice(1)) ? location.hash.slice(1) : 'viaje');
+go(['viaje', 'clima', 'grupo', 'parking', 'mas'].includes(location.hash.slice(1)) ? location.hash.slice(1) : 'viaje');
 buildRoute().then(() => { computeProgress(); drawMap(true); renderTrip(); renderRoads(); drawRoads(); });
 refreshAll();
 scheduleTimers();

@@ -187,3 +187,37 @@ details summary{cursor:pointer;font-weight:700;padding:8px 0}
 @media (min-width:900px){#map{height:60vh}}
 a.btn{display:inline-flex;align-items:center;justify-content:center;text-decoration:none}
 @media (prefers-color-scheme:dark){.card.hero{background:#15304a}}
+
+/* v2: hoy, plan B, grupo */
+.count{font-size:18px;margin:10px 0 0}.count b{font-size:28px}
+.evs{margin-top:10px;display:grid;gap:6px}
+.ev{background:#ffffff14;border-radius:10px;padding:7px 10px;font-size:14px}.ev b{margin-right:6px}
+.daynav{display:flex;gap:6px;flex-wrap:wrap;margin-top:12px}
+.btn.light{color:#fff;box-shadow:inset 0 0 0 2px #ffffff33}
+.countdown{display:grid;gap:4px;background:var(--red);color:#fff}
+.cd{display:flex;justify-content:space-between;gap:10px;padding:6px 0;border-bottom:1px solid #ffffff22;font-size:15px}
+.cd:last-child{border:0}.cd b{white-space:nowrap}
+.card.hero .cd{border-color:#ffffff22}
+.quick{display:flex;gap:8px;margin:0 0 10px}
+.quick a{flex:none;min-width:92px;padding:10px 12px;border-radius:14px;background:var(--card);text-decoration:none;font-weight:800;font-size:15px;line-height:1.2;color:var(--ink)}
+.quick a small{font-weight:600;color:var(--muted);font-size:12px}
+.quick a.sosq{background:var(--red);color:#fff}.quick a.sosq small{color:#ffd5da}
+.opt{display:inline-block;font-size:11px;font-weight:800;padding:1px 6px;border-radius:6px;background:var(--line);color:var(--muted);vertical-align:2px}
+.stops .go{flex:none;width:36px;height:36px;border-radius:10px;display:grid;place-items:center;background:var(--bg);text-decoration:none;font-size:22px;font-weight:800}
+.planb p{margin:6px 0}
+.planb.hi{box-shadow:inset 4px 0 0 var(--red)}
+.mk.opt{opacity:.75;border-style:dashed}
+.chk{display:flex;gap:12px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line)}
+.chk:last-child{border:0}
+.chk input{width:24px;height:24px;flex:none;accent-color:var(--blue)}
+.chk span{flex:1}
+.xform input,.xform select,.people input,.rates input{min-height:44px;border-radius:12px;border:1px solid var(--line);background:var(--bg);padding:0 12px;width:100%}
+.xform>input{margin-bottom:8px}
+.xrow{display:grid;grid-template-columns:minmax(0,1fr) 96px;gap:8px}
+.split{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0 8px}
+.pill2{display:inline-flex;align-items:center;gap:6px;padding:6px 10px;border-radius:99px;background:var(--bg);font-size:14px;font-weight:700}
+.people{display:grid;gap:6px;margin-bottom:10px}
+.rates{display:grid;gap:6px}.rates label{display:grid;grid-template-columns:4.5em minmax(0,1fr) 2.5em;align-items:center;gap:8px;font-weight:700;font-size:14px}
+.countdown[hidden],.planb[hidden]{display:none}
+.card:empty{display:none}
+.pill2{white-space:nowrap}
