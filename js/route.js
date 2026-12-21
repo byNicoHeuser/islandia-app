@@ -59,7 +59,7 @@ export function analyze(rt, depart) {
   const points = along(live.points, .5), cams = along(live.cams, .8), fuel = along((live.services || []).filter(s => s.k === 'fuel'), 1.5);
 
   // viento medio previsto a la hora de pasar, en la estación más cercana; ráfagas, solo las medidas
-  let gust = null, wind = null, missWind = !live.grid;
+  let gust = null, wind = null, missWind = !live.grid, oldWind = live.grid && Date.now() - live.grid.run > 24 * 3600e3;
   for (let i = 0; i < pts.length; i += 40) {
     const t = depart + rt.h * 3600e3 * pts[i].cum / total, w = fcAt(pts[i], 'f', hourIdx(t));
     if (!w) { missWind = true; continue; }
@@ -77,7 +77,7 @@ export function analyze(rt, depart) {
   const closed = segs.filter(s => s.sev >= 8), ban = points.filter(p => p.ban), bad = segs.filter(s => s.sev >= 2 && s.sev < 8);
   const noRoads = !live.roads || roadsStale() || coverage < .5, wl = meanLvl(wind && wind.f), gl = Math.max(wl, windLvl(gust && gust.g));
   const worst = Math.max(0, ...segs.map(s => s.sev));
-  const level = closed.length || ban.length || gl === 3 || al === 3 ? 'stop' : worst >= 4 || gl === 2 || al === 2 ? 'hard' : noRoads || missWind || live.warnings === null ? 'unknown' : bad.length || gl === 1 || al === 1 || dark ? 'care' : 'ok';
+  const level = closed.length || ban.length || gl === 3 || al === 3 ? 'stop' : worst >= 4 || gl === 2 || al === 2 ? 'hard' : noRoads || missWind || oldWind || live.warnings === null ? 'unknown' : bad.length || gl === 1 || al === 1 || dark ? 'care' : 'ok';
   const TITLE = { stop: closed.length || ban.length ? 'No se puede pasar' : gl === 3 ? 'No salgas: viento peligroso' : 'No salgas: alerta roja', hard: 'Mejor esperar', care: 'Se puede, con cuidado', ok: 'Camino despejado', unknown: 'Faltan datos para decirte' };
   const why = [];
   if (closed.length) why.push(closed.length === 1 ? `${closed[0].name}: ${closed[0].label.toLowerCase()}` : `${closed.length} tramos cerrados o intransitables`);
@@ -90,6 +90,7 @@ export function analyze(rt, depart) {
   if (dark) why.push('Llegás de noche');
   if (!live.roads) why.push('No hay estado de rutas'); else if (roadsStale()) why.push('El estado de rutas está viejo');
   else if (coverage < .5) why.push('Vegagerðin no informa buena parte del recorrido');
+  if (oldWind) why.push('El pronóstico guardado tiene más de un día');
   if (missWind) why.push('Falta el viento de una parte del viaje');
   if (!why.length) why.push('Sin hielo, cierres ni viento fuerte informados');
   return { level, title: TITLE[level], why, segs, points, cams, fuel, gust, wind, arrive, dark, sun, coverage, total };
