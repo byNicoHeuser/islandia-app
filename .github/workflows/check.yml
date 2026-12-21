@@ -1,0 +1,16 @@
+name: Revisar cambios
+on: pull_request
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Sintaxis
+        run: for f in js/*.js scripts/*.mjs data.js sw.js; do node --check "$f"; done
+      - name: Leer el estado de campings de Parka
+        run: node scripts/fetch-camps.mjs && cat data/campings.json

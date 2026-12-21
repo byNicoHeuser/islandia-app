@@ -4,7 +4,7 @@ import { live, loadServices, OM } from './feeds.js';
 import * as M from './map.js';
 import { here, view, act, onInput, open, render, current, seg, chips, lv } from './ui.js';
 import { route } from './route.js';
-import { openCheck, warnHtml } from './tools.js';
+import { openCheck, warnHtml, nightWarn } from './tools.js';
 
 let T = store.get('trip', null);
 if (!T || !T.days || (T.v || 0) < ISL.TRIP_VERSION) { T = structuredClone(ISL.sampleTrip); store.set('trip', T); }
@@ -55,6 +55,7 @@ function dia() {
     ${ms.map(m => `<p class="lead">${esc(m.n)}: ${m.ms > 0 ? 'en ' + fmtDur(m.ms / 36e5) : 'ahora'}</p>`).join('')}
     ${today ? warnHtml() : ''}
     <p>${d.km ? `${esc(d.km)} km. ` : ''}${light}${d.sleep && d.sleep !== '—' ? ` Duermen en ${esc(d.sleep)}.` : ''}</p>
+    ${nightWarn(i)}
     ${(d.events || []).map(e => `<p class="ev"><b>${esc(e.t)}</b> ${esc(e.n)}</p>`).join('')}
     ${s.length > 1 ? `<button class="btn main" data-act="checkday">${today ? '¿Cómo está el camino hoy?' : '¿Cómo está este camino?'}</button>` : ''}
     <ul class="list">${s.map(x => `<li><button data-act="stop:${x.id}"><span class="pp n ${x.opt ? 'o' : ''}">${x.num}</span><span><b>${esc(x.n)}</b>${x.opt ? '<small>Opcional, se recorta primero</small>' : ''}</span><em>${stopWx(x.id) || (here() ? fmtKm(km(here(), x)) : '')}</em></button></li>`).join('')}</ul>
@@ -130,8 +131,8 @@ function listas() {
   const ok = store.get('campOk', {}), td = todos();
   return `<h3>Pendientes</h3><ul class="checks">${td.map((x, i) => `<li><label><input type="checkbox" data-change="todo:${i}" ${x.ok ? 'checked' : ''}><span>${esc(x.t)}</span></label><button class="ic" data-act="tdel:${i}" aria-label="Quitar ${esc(x.t)}"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></li>`).join('')}</ul>
     <form class="inline" data-submit="tnew"><input name="t" placeholder="Agregar pendiente" aria-label="Agregar pendiente" autocomplete="off"><button class="btn">Agregar</button></form>
-    <h3>Campings confirmados: ${ISL.campings.filter((_, i) => ok[i]).length} de ${ISL.campings.length}</h3><p class="note">Muchos cierran en invierno. Marcá cada uno cuando sepas que abre.</p>
-    <ul class="checks">${ISL.campings.map((c, i) => `<li><label><input type="checkbox" data-change="camp:${i}" ${ok[i] ? 'checked' : ''}><span>${esc(c.n)}<small>Noche ${c.d + 1}, ${esc(c.where)}${c.note ? '. ' + esc(c.note) : ''}</small></span></label></li>`).join('')}</ul>
+    <h3>Campings confirmados: ${ISL.campings.filter((_, i) => ok[i]).length} de ${ISL.campings.length}</h3><p class="note">Muchos cierran en invierno. Marcá cada uno cuando sepas que abre.</p><button class="btn alt" data-act="campings">Ver los que abren en invierno</button>
+    <ul class="checks">${ISL.campings.map((c, i) => `<li><label><input type="checkbox" data-change="camp:${i}" ${ok[i] ? 'checked' : ''}><span>${esc(c.n)}<small>Noche ${c.d + 1}, ${esc(c.where)}${c.note ? '. ' + esc(c.note) : ''}${c.bad ? '. ' + esc(c.bad) : ''}</small></span></label></li>`).join('')}</ul>
     <h3>Vuelos</h3><ul class="plain">${ISL.flights.map(f => `<li><span>${esc(f.d)}, ${esc(f.f)}<small>${esc(f.r)}</small></span></li>`).join('')}</ul>`;
 }
 onInput('todo', (el, i) => { const t = todos(); t[i].ok = el.checked; store.set('todo', t); });
