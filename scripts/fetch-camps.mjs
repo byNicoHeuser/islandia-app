@@ -7,7 +7,7 @@ export function parse(html) {
   const s = {}, parts = html.split(/class="badge[^"]*"[^>]*>\s*(OPIÐ|LOKAÐ)\s*</u);
   for (let i = 1; i < parts.length; i += 2) {
     const m = parts[i + 1].match(/href="(?:https?:\/\/(?:www\.)?parka\.is)?\/?(?:camping\/)?([a-z0-9-]+)\/?"/i);
-    if (m) s[m[1].toLowerCase()] = parts[i] === 'OPIÐ' ? 'open' : 'closed';
+    if (m && m[1] !== 'privacy-policy') s[m[1].toLowerCase()] = parts[i] === 'OPIÐ' ? 'open' : 'closed';
   }
   return s;
 }
