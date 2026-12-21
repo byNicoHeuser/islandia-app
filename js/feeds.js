@@ -1,5 +1,5 @@
 // Fuentes de datos: rutas, cámaras, estaciones, viento, alertas, auroras y servicios.
-import { store, getData, emit, km, windLvl, isoDay } from './core.js';
+import { store, getData, emit, km, isoDay } from './core.js';
 
 export const live = { roads: null, roadsT: 0, points: [], cams: [], stations: [], stationsT: 0, warnings: null, kp: null, grid: null, services: null, camps: null };
 const pick = (o, k) => o[k] ?? o[k.toLowerCase()] ?? o[k[0].toLowerCase() + k.slice(1)];
@@ -104,40 +104,42 @@ function readCap(a) {
 export function inPoly(p, poly) { let c = false; for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) { const [a, b] = poly[i], [d, e] = poly[j]; if ((a > p.lat) !== (d > p.lat) && p.lon < (e - b) * (p.lat - a) / (d - a) + b) c = !c; } return c; }
 export const nearest = (list, p, ok = () => true) => { let b = null, bd = 1e9; for (const x of list || []) if (ok(x)) { const d = km(p, x); if (d < bd) { bd = d; b = x; } } return b && { x: b, d: bd }; };
 
-/* ---------- pronóstico en grilla para todo el mapa ---------- */
-const GRID = [[63.4,-20.6],[63.4,-19.65],[63.4,-18.7],[63.4,-17.75],[63.82,-22.5],[63.82,-21.55],[63.82,-20.6],[63.82,-19.65],[63.82,-18.7],[63.82,-17.75],[63.82,-16.8],[64.24,-22.5],[64.24,-21.55],[64.24,-20.6],[64.24,-19.65],[64.24,-18.7],[64.24,-17.75],[64.24,-16.8],[64.24,-15.85],[64.24,-14.9],[64.66,-23.45],[64.66,-22.5],[64.66,-21.55],[64.66,-20.6],[64.66,-19.65],[64.66,-18.7],[64.66,-17.75],[64.66,-16.8],[64.66,-15.85],[64.66,-14.9],[64.66,-13.95],[65.08,-23.45],[65.08,-22.5],[65.08,-21.55],[65.08,-20.6],[65.08,-19.65],[65.08,-18.7],[65.08,-17.75],[65.08,-16.8],[65.08,-15.85],[65.08,-14.9],[65.08,-13.95],[65.5,-24.4],[65.5,-23.45],[65.5,-22.5],[65.5,-21.55],[65.5,-20.6],[65.5,-19.65],[65.5,-18.7],[65.5,-17.75],[65.5,-16.8],[65.5,-15.85],[65.5,-14.9],[65.5,-13.95],[65.92,-24.4],[65.92,-23.45],[65.92,-22.5],[65.92,-21.55],[65.92,-20.6],[65.92,-19.65],[65.92,-18.7],[65.92,-17.75],[65.92,-16.8],[65.92,-15.85],[65.92,-14.9],[66.34,-23.45],[66.34,-22.5],[66.34,-21.55],[66.34,-18.7],[66.34,-17.75],[66.34,-16.8],[66.34,-15.85],[66.34,-14.9]];
-export const OM = 'https://api.open-meteo.com/v1/forecast?wind_speed_unit=ms&timezone=GMT';
-const HOURS = 'wind_speed_10m,wind_gusts_10m,wind_direction_10m,precipitation,snowfall,cloud_cover,temperature_2m';
-export async function loadGrid() {
-  const r = await getData('Pronóstico del mapa (Open-Meteo)', `${OM}&latitude=${GRID.map(g => g[0])}&longitude=${GRID.map(g => g[1])}&hourly=${HOURS}&forecast_days=3`,
-    { cacheKey: 'c.grid2', maxAge: 3600e3, timeout: 25000, valid: d => Array.isArray(d) && d.length === GRID.length });
+/* ---------- pronóstico de Veður por estación (copia que publica GitHub Actions) ---------- */
+// Veður no publica ráfagas previstas en este servicio: f es viento medio en m/s.
+const WX = { 'Clear sky': 'Despejado', 'Partly cloudy': 'Algo nublado', Cloudy: 'Nublado', Overcast: 'Cubierto', 'Light rain': 'Lluvia débil', Rain: 'Lluvia', 'Light sleet': 'Aguanieve débil', Sleet: 'Aguanieve', 'Light snow': 'Nieve débil', Snow: 'Nieve', 'Rain showers': 'Chaparrones', 'Sleet showers': 'Chaparrones de aguanieve', 'Snow showers': 'Chaparrones de nieve', 'Light drizzle': 'Llovizna débil', Drizzle: 'Llovizna', 'Freezing rain': 'Lluvia helada', Hail: 'Granizo', Fog: 'Niebla', 'Blowing snow': 'Ventisca', 'Dust storm': 'Tormenta de polvo', 'Dust devil': 'Remolinos de polvo', 'Light thunder': 'Tormenta eléctrica débil', Thunder: 'Tormenta eléctrica' };
+const HOUR = 3600e3, SPAN = 72, FAR = 40; // horas del mapa y distancia máxima a una estación, en km
+export async function loadForecast() {
+  const r = await getData('Pronóstico (Veður)', 'data/forecast.json', { timeout: 25000, init: { cache: 'no-cache' }, valid: d => d && d.st && d.st.length });
   live.gridTried = true; if (!r) return emit('wx');
-  const h0 = r.d[0].hourly;
-  live.grid = { t: r.t, stale: r.stale, times: h0.time.map(t => +new Date(t + 'Z')),
-    pts: r.d.map((x, i) => ({ lat: GRID[i][0], lon: GRID[i][1], f: x.hourly.wind_speed_10m, g: x.hourly.wind_gusts_10m, d: x.hourly.wind_direction_10m, p: x.hourly.precipitation, s: x.hourly.snowfall, c: x.hourly.cloud_cover, t: x.hourly.temperature_2m })) };
+  const m = r.d, h0 = Math.min(...m.hours.map(h => h[0])), words = m.words.map(w => WX[w] || w), snow = m.words.map(w => /snow/i.test(w)), sleet = m.words.map(w => /sleet/i.test(w));
+  // para cada hora del mapa, el paso del pronóstico más cercano (a lo sumo 2 h: después del tercer día viene cada 3 o 6 h)
+  const slots = m.hours.map(h => Array.from({ length: SPAN }, (_, i) => { let b = -1, bd = 2.01; h.forEach((x, k) => { const d = Math.abs(x - h0 - i); if (d < bd) { bd = d; b = k; } }); return b; }));
+  live.grid = { t: Date.parse(m.t), run: Date.parse(m.st[0].a.replace(' ', 'T') + 'Z'), times: Array.from({ length: SPAN }, (_, i) => (h0 + i) * HOUR),
+    pts: m.st.map(s => {
+      const at = a => slots[s.h].map(k => k < 0 ? null : a[k]), share = k => snow[s.w[k]] ? 1 : sleet[s.w[k]] ? .5 : 0;
+      return { n: s.n, e: s.e, lat: s.y, lon: s.x, f: at(s.f), d: at(s.d), t: at(s.t), c: at(s.c), p: at(s.r.map((v, k) => v == null ? null : v * (1 - share(k)))), s: at(s.r.map((v, k) => v == null ? null : v * share(k))),
+        steps: m.hours[s.h].map((h, k) => ({ t: h * HOUR, f: s.f[k], d: s.d[k], c: s.t[k], w: words[s.w[k]], r: s.r[k] })) };
+    }) };
   emit('wx');
 }
-export const hourIdx = t => { const g = live.grid; if (!g) return -1; const i = Math.floor((t - g.times[0]) / 3600e3); return i >= 0 && i < g.times.length ? i : -1; };
-export function gridAt(p, key, i) { // promedio ponderado por distancia de los puntos cercanos
+export const hourIdx = t => { const g = live.grid; if (!g) return -1; const i = Math.floor((t - g.times[0]) / HOUR); return i >= 0 && i < g.times.length ? i : -1; };
+// dato previsto en la estación más cercana que lo tenga: no se promedia ni se inventa entre estaciones
+export function fcAt(p, key, i) {
   if (!live.grid || i < 0) return null;
-  let s = 0, w = 0;
-  for (const q of live.grid.pts) {
-    const v = q[key][i]; if (v == null) continue;
-    const dx = (q.lon - p.lon) * .43, dy = q.lat - p.lat, d2 = dx * dx + dy * dy;
-    if (d2 > .8) continue;
-    const k = 1 / (d2 * d2 + 1e-4); s += v * k; w += k;
-  }
-  return w ? s / w : null;
+  const s = nearest(live.grid.pts, p, x => x[key][i] != null);
+  return s && s.d < FAR ? { v: s.x[key][i], n: s.x.n, d: s.d } : null;
 }
+export const gridAt = (p, key, i) => fcAt(p, key, i)?.v ?? null;
 
-/* ---------- pronóstico de un punto ---------- */
-export async function pointForecast(p) {
-  const r = await getData('Pronóstico del lugar (Open-Meteo)', `${OM}&latitude=${p.lat.toFixed(3)}&longitude=${p.lon.toFixed(3)}&current=temperature_2m,apparent_temperature,weather_code,wind_speed_10m,wind_gusts_10m,wind_direction_10m` +
-    '&hourly=temperature_2m,weather_code,wind_speed_10m,wind_gusts_10m,precipitation,cloud_cover&daily=weather_code,temperature_2m_max,temperature_2m_min,wind_gusts_10m_max,precipitation_sum&forecast_days=7',
-    { cacheKey: p.key || null, valid: d => d && d.hourly });
-  return r && { ...r.d, __t: r.t, __stale: r.stale };
+/* ---------- pronóstico de un lugar: el de la estación más cercana ---------- */
+export function pointForecast(p) {
+  const s = live.grid && nearest(live.grid.pts, p); if (!s || s.d > FAR) return null;
+  const hour = Math.floor(Date.now() / HOUR) * HOUR, steps = s.x.steps.filter(x => x.t >= hour), by = new Map();
+  if (!steps.length) return null;
+  for (const x of steps) { const k = isoDay(x.t); by.set(k, [...(by.get(k) || []), x]); }
+  const days = [...by].map(([day, l]) => { const c = l.map(x => x.c).filter(x => x != null), noon = Date.parse(day + 'T12:00:00Z'); return { day, min: Math.min(...c), max: Math.max(...c), f: Math.max(...l.map(x => x.f)), w: l.reduce((a, b) => Math.abs(b.t - noon) < Math.abs(a.t - noon) ? b : a).w }; });
+  return { n: s.x.n, e: s.x.e, km: s.d, now: steps[0], steps, days };
 }
-export const WMO = { 0: 'Despejado', 1: 'Casi despejado', 2: 'Algo nublado', 3: 'Nublado', 45: 'Niebla', 48: 'Niebla con escarcha', 51: 'Llovizna débil', 53: 'Llovizna', 55: 'Llovizna fuerte', 56: 'Llovizna helada', 57: 'Llovizna helada fuerte', 61: 'Lluvia débil', 63: 'Lluvia', 65: 'Lluvia fuerte', 66: 'Lluvia helada', 67: 'Lluvia helada fuerte', 71: 'Nieve débil', 73: 'Nieve', 75: 'Nieve fuerte', 77: 'Granizo fino', 80: 'Chaparrones', 81: 'Chaparrones fuertes', 82: 'Chaparrones violentos', 85: 'Chaparrones de nieve', 86: 'Nevadas fuertes', 95: 'Tormenta eléctrica', 96: 'Tormenta con granizo', 99: 'Tormenta con granizo' };
 
 /* ---------- auroras ---------- */
 export async function loadKp() {
@@ -193,4 +195,3 @@ export async function searchPlaces(q) {
   const r = await getData('Buscador (OpenStreetMap)', `https://nominatim.openstreetmap.org/search?format=jsonv2&countrycodes=is&limit=8&accept-language=es&q=${encodeURIComponent(q)}`, { valid: Array.isArray });
   return r && r.d.map(x => ({ n: x.name || x.display_name.split(',')[0], sub: x.display_name.split(',').slice(1, 3).join(',').trim(), lat: +(+x.lat).toFixed(5), lon: +(+x.lon).toFixed(5) }));
 }
-export { windLvl };

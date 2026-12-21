@@ -1,8 +1,8 @@
 // Arranque: ubicación, barra superior y actualización de datos.
 import { $, esc, store, on, emit, windLvl, toast, inIceland } from './core.js';
-import { live, loadRoads, loadVedur, loadGrid, loadKp, gridAt, hourIdx, loadServices, loadCamps } from './feeds.js';
+import { live, loadRoads, loadVedur, loadForecast, loadKp, gridAt, hourIdx, loadServices, loadCamps } from './feeds.js';
 import * as M from './map.js';
-import { state, here, open, act, render, current, setSnap, lv } from './ui.js';
+import { state, here, open, act, render, current, setSnap, lvm } from './ui.js';
 import { parkChanged, tick, focusSearch, drawRoads } from './tools.js';
 import './trip.js';
 
@@ -27,7 +27,7 @@ act('locate', () => locate(true));
 /* ---------- barra superior ---------- */
 function chips() {
   const out = [], p = here(), i = hourIdx(Date.now());
-  if (p && live.grid && i >= 0) { const g = gridAt(p, 'g', i), t = gridAt(p, 't', i); if (g != null) out.push(`<button data-act="chip:clima">${Math.round(t)}° acá, ráfagas ${lv(g)} m/s</button>`); }
+  if (p && live.grid && i >= 0) { const f = gridAt(p, 'f', i), t = gridAt(p, 't', i); if (f != null && t != null) out.push(`<button data-act="chip:clima">${Math.round(t)}° acá, viento ${lvm(f)} m/s</button>`); }
   if (live.warnings && live.warnings.length) out.push(`<button class="w" data-act="chip:clima">${live.warnings.length === 1 ? '1 alerta' : live.warnings.length + ' alertas'} de clima</button>`);
   const k = store.get('park', null);
   if (k) { const m = Math.ceil((k.start + k.mins * 6e4 - Date.now()) / 6e4); out.push(`<button class="${m <= 0 ? 'x' : m <= 10 ? 'w' : ''}" data-act="chip:parking">${m <= 0 ? 'Parking vencido' : `Parking: ${m < 60 ? m + ' min' : Math.floor(m / 60) + ' h ' + m % 60 + ' min'}`}</button>`); }
@@ -40,9 +40,10 @@ on('chips', chips); on('wx', chips); addEventListener('online', () => { chips();
 
 /* ---------- datos ---------- */
 let last = 0;
-async function refresh() { last = Date.now(); await Promise.allSettled([loadRoads(), loadVedur(), loadGrid(), loadKp(), loadCamps()]); chips(); }
+async function refresh() { last = Date.now(); await Promise.allSettled([loadRoads(), loadVedur(), loadForecast(), loadKp(), loadCamps()]); chips(); }
 on('refresh', refresh);
 
+['c.grid2', 'c.here', ...Array.from({ length: 20 }, (_, i) => 'c.day' + i)].forEach(store.del); // copias del pronóstico anterior
 await M.initMap();
 const tab = { rutas: 'rutas', clima: 'clima', parking: 'parking', cerca: 'cerca', viaje: 'viaje', grupo: 'viaje' }[location.hash.slice(1)] || 'rutas';
 M.drawParks(ISL.parkings); open(tab); if (tab !== 'viaje') M.fitIceland(); M.drawMe(here()); parkChanged(); chips();

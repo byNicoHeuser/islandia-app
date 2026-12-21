@@ -1,15 +1,15 @@
 // Viaje: día a día, gastos, pendientes y ajustes. Usa las mismas claves guardadas que la versión anterior.
 import { $, $$, esc, store, on, emit, getData, km, fmtKm, fmtDur, hm, DIAS, sunTimes, toast, copy, sources, ago, plural, inIceland } from './core.js';
-import { live, loadServices, OM } from './feeds.js';
+import { live, loadServices, pointForecast } from './feeds.js';
 import * as M from './map.js';
-import { here, view, act, onInput, open, render, current, seg, chips, lv } from './ui.js';
+import { here, view, act, onInput, open, render, current, seg, chips, lvm } from './ui.js';
 import { route } from './route.js';
 import { openCheck, warnHtml, nightWarn } from './tools.js';
 
 let T = store.get('trip', null);
 if (!T || !T.days || (T.v || 0) < ISL.TRIP_VERSION) { T = structuredClone(ISL.sampleTrip); store.set('trip', T); }
 export const trip = () => T;
-let tab = 'dia', seen = null, daily = null, dailyKey = '', lines = {};
+let tab = 'dia', seen = null, lines = {};
 
 const midnight = i => T.start ? Date.parse(T.start + 'T00:00:00Z') + i * 864e5 : null;
 const realDay = () => T.start ? Math.floor((Date.now() - Date.parse(T.start + 'T00:00:00Z')) / 864e5) : null;
@@ -26,19 +26,12 @@ async function drawTrip(fit) {
   paint(); if (fit) M.fit(mine(T.days[i]));
   if (T.days[i].stops.length > 1) { const r = await route(T.days[i].stops); if (r) { lines[i] = r.line; if (i === dayIndex()) paint(); } }
 }
-async function loadDaily() {
-  const s = dayStops(), k = dayIndex() + JSON.stringify(s.map(x => [x.lat, x.lon])); if (!s.length) return;
-  const m = midnight(dayIndex()); daily = dailyKey === k ? daily : null; dailyKey = k;
-  if (m == null || m - Date.now() > 15 * 864e5 || m < Date.now() - 864e5) return;
-  const r = await getData('Pronóstico del viaje (Open-Meteo)', `${OM}&latitude=${s.map(x => x.lat.toFixed(3))}&longitude=${s.map(x => x.lon.toFixed(3))}&daily=temperature_2m_max,wind_gusts_10m_max&forecast_days=16`, { cacheKey: 'c.day' + dayIndex() });
-  if (r && dailyKey === k) { daily = [].concat(r.d); if (current().name === 'viaje') render(); }
-}
-const stopWx = n => { const d = daily && daily[n] && daily[n].daily; if (!d) return ''; const i = d.time.indexOf(new Date(midnight(dayIndex())).toISOString().slice(0, 10)); return i < 0 || d.wind_gusts_10m_max[i] == null ? '' : `${Math.round(d.temperature_2m_max[i])}° ${lv(d.wind_gusts_10m_max[i])}`; };
+const stopWx = x => { const m = midnight(dayIndex()), f = m != null && pointForecast(x), d = f && f.days.find(y => y.day === new Date(m).toISOString().slice(0, 10)); return d ? `${Math.round(d.max)}° ${lvm(d.f)}` : ''; };
 
 /* ---------- vista ---------- */
 view('viaje', {
   title: 'Viaje', snap: 'mid', layers: () => ['trip', 'stops'],
-  enter() { drawTrip(true); loadDaily(); },
+  enter() { drawTrip(true); },
   html: () => seg('vtab', [['dia', 'Día'], ['gastos', 'Gastos'], ['listas', 'Listas'], ['ajustes', 'Ajustes']], tab) + { dia, gastos, listas, ajustes }[tab]()
 });
 act('vtab', t => { tab = t; render(true); });
@@ -58,12 +51,12 @@ function dia() {
     ${nightWarn(i)}
     ${(d.events || []).map(e => `<p class="ev"><b>${esc(e.t)}</b> ${esc(e.n)}</p>`).join('')}
     ${s.length > 1 ? `<button class="btn main" data-act="checkday">${today ? '¿Cómo está el camino hoy?' : '¿Cómo está este camino?'}</button>` : ''}
-    <ul class="list">${s.map(x => `<li><button data-act="stop:${x.id}"><span class="pp n ${x.opt ? 'o' : ''}">${x.num}</span><span><b>${esc(x.n)}</b>${x.opt ? '<small>Opcional, se recorta primero</small>' : ''}</span><em>${stopWx(x.id) || (here() ? fmtKm(km(here(), x)) : '')}</em></button></li>`).join('')}</ul>
+    <ul class="list">${s.map(x => `<li><button data-act="stop:${x.id}"><span class="pp n ${x.opt ? 'o' : ''}">${x.num}</span><span><b>${esc(x.n)}</b>${x.opt ? '<small>Opcional, se recorta primero</small>' : ''}</span><em>${stopWx(x) || (here() ? fmtKm(km(here(), x)) : '')}</em></button></li>`).join('')}</ul>
     ${d.planB ? `<h3>Plan B${d.risk === 'ALTO' ? ', día de riesgo alto' : ''}</h3><p>${esc(d.planB)}</p>` : ''}
     <button class="btn alt" data-act="edit">Editar este día</button>`;
 }
-act('day', n => { seen = clamp(dayIndex() + +n); if (!T.start) store.set('dayManual', seen); drawTrip(true); loadDaily(); render(true); });
-act('today', () => { seen = null; drawTrip(true); loadDaily(); render(true); });
+act('day', n => { seen = clamp(dayIndex() + +n); if (!T.start) store.set('dayManual', seen); drawTrip(true); render(true); });
+act('today', () => { seen = null; drawTrip(true); render(true); });
 act('stop', i => { const s = dayStops()[i]; if (s) { M.flyTo(s, 11); open('lugar', { lat: s.lat, lon: s.lon, n: s.n }); } });
 act('checkday', () => { const d = T.days[dayIndex()]; openCheck(d.stops.map(s => ({ n: s.n, lat: s.lat, lon: s.lon })), d.title, dayIndex()); });
 
@@ -79,7 +72,7 @@ view('editar', {
       <div class="row wrap"><button class="btn alt" data-act="newday">Agregar un día al final</button>${T.days.length > 1 ? `<button class="btn alt danger" data-act="delday:${i}">Borrar este día</button>` : ''}</div>`;
   }
 });
-const changed = () => { save(); lines = {}; drawTrip(false); loadDaily(); render(true); };
+const changed = () => { save(); lines = {}; drawTrip(false); render(true); };
 // los borrados piden un segundo toque
 function twice(b, txt) { if (b.dataset.sure) return true; b.dataset.sure = 1; const old = b.textContent; b.textContent = txt; setTimeout(() => { if (b.isConnected) { b.textContent = old; delete b.dataset.sure; } }, 3500); return false; }
 onInput('dname', (el, i) => { T.days[i].title = el.value.trim(); save(); });
@@ -156,7 +149,7 @@ act('offline', async () => {
   catch { toast('La descarga quedó incompleta. Probá de nuevo con wifi: sigue desde donde quedó.'); }
   dl = null; if (current().name === 'viaje') render(true);
 });
-onInput('start', el => { T.start = el.value; seen = null; save(); drawTrip(false); loadDaily(); });
+onInput('start', el => { T.start = el.value; seen = null; save(); drawTrip(false); });
 act('jcopy', () => copy($('#json').value, 'Itinerario copiado'));
 act('jload', () => { try { const t = JSON.parse($('#json').value); if (!t.days.length || !t.days.every(d => Array.isArray(d.stops) && d.stops.every(s => inIceland(s)))) throw 0; T = { v: ISL.TRIP_VERSION, ...t }; seen = null; lines = {}; save(); toast('Itinerario cargado'); drawTrip(true); } catch { toast('Ese texto no es un itinerario válido'); } });
 act('jreset', b => { if (!twice(b, 'Tocá de nuevo: se pierden tus cambios')) return; T = structuredClone(ISL.sampleTrip); seen = null; lines = {}; save(); drawTrip(true); render(true); toast('Itinerario original cargado'); });

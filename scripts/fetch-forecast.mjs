@@ -45,7 +45,7 @@ if (import.meta.url === pathToFileURL(process.argv[1]).href) {
     const js = JSON.stringify({ t: new Date().toISOString(), words, hours, st });
     writeFileSync('data/forecast.json', js);
     console.log('pronóstico', st.length, 'de', stations.length, 'estaciones, bytes', js.length, 'series de horas', hours.map(h => h.length), 'corridas', [...new Set(st.map(s => s.a))], words);
-    for (const s of st.slice(0, 2)) console.log(s.n, s.a, JSON.stringify({ f: s.f.slice(0, 4), d: s.d.slice(0, 4), t: s.t.slice(0, 4), r: s.r.slice(0, 4), c: s.c.slice(0, 4) }));
+    for (const s of st.slice(0, 2)) console.log(s.n, s.i, 'desde', new Date(hours[s.h][0] * 3600e3).toISOString(), JSON.stringify({ f: s.f.slice(0, 8), d: s.d.slice(0, 8), t: s.t.slice(0, 8), r: s.r.slice(0, 8), c: s.c.slice(0, 8) }));
   } else { // si Veður no responde, se vuelve a publicar la última copia con su fecha original
     console.log('Veður no respondió bien:', st.length, 'estaciones');
     const old = await get('https://bynicoheuser.github.io/islandia-app/data/forecast.json', 'text');

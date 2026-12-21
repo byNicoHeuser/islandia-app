@@ -74,7 +74,7 @@ function style() {
       { id: 'parks', type: 'symbol', source: 'parks', layout: { ...vis(false), 'icon-image': 'parking', 'icon-size': z(6, .65, 10, 1), 'icon-allow-overlap': true, 'text-field': ['step', ['zoom'], '', 9, ['get', 'n']], 'text-font': FONT, 'text-size': 12, 'text-offset': [0, 1.5], 'text-anchor': 'top', 'text-optional': true }, paint: halo() },
       { id: 'cams', type: 'symbol', source: 'cams', minzoom: 6.8, layout: { ...vis(false), 'icon-image': 'cam', 'icon-size': z(6, .55, 11, 1), 'icon-padding': 1 } },
       { id: 'points', type: 'symbol', source: 'points', layout: { ...vis(false), 'icon-image': ['case', ['get', 'ban'], 'closed', 'warn'], 'icon-size': z(5, .45, 11, 1), 'icon-allow-overlap': true } },
-      { id: 'wind', type: 'symbol', source: 'wind', filter: ['any', ['>=', ['zoom'], 6], ['get', 'far']], layout: { ...vis(false), 'icon-image': 'arrow', 'icon-rotate': ['+', ['get', 'd'], 180], 'icon-size': ['interpolate', ['linear'], ['get', 'f'], 0, .55, 25, 1.05], 'icon-allow-overlap': true, 'text-field': ['get', 'l'], 'text-font': BOLD, 'text-size': 13, 'text-offset': [0, 1.25], 'text-anchor': 'top', 'text-optional': true, 'symbol-sort-key': ['-', 0, ['get', 'g']] }, paint: { ...halo(), 'icon-color': C.ink } },
+      { id: 'wind', type: 'symbol', source: 'wind', filter: ['!', ['get', 'calm']], layout: { ...vis(false), 'icon-image': 'arrow', 'icon-rotate': ['+', ['get', 'd'], 180], 'icon-size': ['interpolate', ['linear'], ['get', 'f'], 0, .55, 20, 1.05], 'icon-padding': 9, 'text-field': ['get', 'l'], 'text-font': BOLD, 'text-size': 13, 'text-offset': [0, 1.25], 'text-anchor': 'top', 'symbol-sort-key': ['-', 0, ['get', 'f']] }, paint: { ...halo(), 'icon-color': C.ink } },
       { id: 'stations', type: 'symbol', source: 'stations', minzoom: 6, layout: { ...vis(false), 'icon-image': ['concat', 'st', ['get', 'lv']], 'text-field': ['get', 'l'], 'text-font': BOLD, 'text-size': 12, 'icon-padding': 1 }, paint: { 'text-color': ['match', ['get', 'lv'], 1, '#17303a', '#fff'] } },
       { id: 'stops', type: 'symbol', source: 'stops', layout: { 'icon-image': ['case', ['get', 'opt'], 'stopopt', 'stop'], 'icon-allow-overlap': true, 'text-allow-overlap': true, 'text-field': ['get', 'l'], 'text-font': BOLD, 'text-size': 13 }, paint: { 'text-color': ['case', ['get', 'opt'], '#4a3ba6', '#fff'] } },
       { id: 'car', type: 'symbol', source: 'car', layout: { 'icon-image': 'car', 'icon-allow-overlap': true } },
@@ -200,7 +200,7 @@ const ramp = stops => v => {
   return stops[stops.length - 1][1];
 };
 const RAMP = {
-  wind: ramp([[9, [255, 207, 31, 0]], [13, [255, 207, 31, 170]], [18, [250, 160, 30, 200]], [22, [226, 96, 28, 220]], [25, [211, 23, 47, 230]], [35, [120, 10, 70, 240]]]),
+  wind: ramp([[7, [255, 207, 31, 0]], [10, [255, 207, 31, 170]], [13, [250, 160, 30, 200]], [15, [226, 96, 28, 220]], [20, [211, 23, 47, 230]], [28, [120, 10, 70, 240]]]),
   rain: ramp([[.05, [60, 130, 210, 0]], [.4, [60, 130, 210, 120]], [2, [30, 80, 190, 200]], [6, [70, 30, 150, 235]]]),
   snow: ramp([[.05, [150, 120, 240, 0]], [.3, [150, 120, 240, 140]], [1.5, [110, 70, 210, 215]], [4, [70, 20, 150, 240]]]),
   sky: ramp([[0, [40, 200, 140, 205]], [30, [40, 200, 140, 120]], [60, [140, 155, 165, 60]], [100, [90, 105, 118, 190]]])
@@ -221,17 +221,17 @@ export function drawField(mode, i) {
   }
   cv ||= Object.assign(document.createElement('canvas'), { width: W, height: H });
   const cx = cv.getContext('2d'), im = cx.createImageData(W, H);
-  const val = (key, w) => { let s = 0; for (let k = 0; k < w.l.length; k += 2) s += (g.pts[w.l[k]][key][i] || 0) * w.l[k + 1]; return s / w.s; };
+  const val = (key, w) => { let s = 0, q = 0; for (let k = 0; k < w.l.length; k += 2) { const v = g.pts[w.l[k]][key][i]; if (v != null) { s += v * w.l[k + 1]; q += w.l[k + 1]; } } return q ? s / q : null; };
   weights.w.forEach((w, k) => {
     if (!w.a || !w.s) return;
-    let c;
+    let c; if (val(mode === 'rain' ? 'p' : mode === 'wind' ? 'f' : 'c', w) == null) return;
     if (mode === 'rain') { const sn = RAMP.snow(val('s', w)), ra = RAMP.rain(val('p', w)); c = sn[3] >= ra[3] * .6 ? sn : ra; }
-    else c = RAMP[mode](val(mode === 'wind' ? 'g' : 'c', w));
+    else c = RAMP[mode](val(mode === 'wind' ? 'f' : 'c', w));
     im.data.set([c[0], c[1], c[2], c[3] * w.a], k * 4);
   });
   cx.putImageData(im, 0, 0);
   const src = map.getSource('field'); if (src) src.updateImage({ url: cv.toDataURL() });
-  setData('wind', mode === 'wind' ? g.pts.filter(p => p.f[i] != null).map(p => pt(p, { f: p.f[i], g: p.g[i], d: p.d[i], far: (Math.round((p.lat - 63.4) / .42) + Math.round((p.lon + 24.4) / .95)) % 2 === 0, l: String(Math.round(p.g[i])) })) : []);
+  setData('wind', mode === 'wind' ? g.pts.filter(p => p.f[i] != null).map(p => pt(p, { f: p.f[i], d: p.d[i] ?? 0, calm: p.d[i] == null, l: String(Math.round(p.f[i])) })) : []);
 }
 
 /* ---------- cámara ---------- */

@@ -1,5 +1,5 @@
 // Panel sobre el mapa: una sola pantalla, con herramientas abajo y un panel que se arrastra.
-import { $, $$, esc, emit, store, inIceland } from './core.js';
+import { $, $$, esc, emit, store, inIceland, meanLvl } from './core.js';
 import { setPad, showLayers } from './map.js';
 
 export const state = { pos: store.get('lastpos', null), geoErr: null };
@@ -81,6 +81,7 @@ $$('#dock button').forEach(b => b.onclick = () => stack.length === 1 && stack[0]
 export const seg = (action, items, on) => `<div class="seg">${items.map(([k, t]) => `<button data-act="${action}:${k}" aria-pressed="${k === on}">${esc(t)}</button>`).join('')}</div>`;
 export const chips = (action, items, on) => `<div class="strip chips">${items.map(([k, t]) => `<button class="chip" data-act="${action}:${k}" aria-pressed="${String(k) === String(on)}">${t}</button>`).join('')}</div>`;
 export const lv = (g, txt) => `<b class="g g${g < 13 ? 0 : g < 20 ? 1 : g < 25 ? 2 : 3}">${txt ?? Math.round(g)}</b>`;
+export const lvm = f => `<b class="g g${meanLvl(f)}">${Math.round(f)}</b>`; // viento medio previsto
 // señales de tránsito islandesas para el veredicto
 export const SIGN = {
   ok: '<svg viewBox="0 0 60 60" aria-hidden="true"><circle cx="30" cy="30" r="27" fill="#1457a8" stroke="#fff" stroke-width="3"/><path d="M30 46V16M18 28l12-13 12 13" fill="none" stroke="#fff" stroke-width="6"/></svg>',

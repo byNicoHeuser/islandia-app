@@ -38,6 +38,8 @@ export function ago(t) { const m = Math.round((Date.now() - t) / 6e4); return m 
 
 /* ---------- viento ---------- */
 export const windLvl = g => g == null ? 0 : g < 13 ? 0 : g < 20 ? 1 : g < 25 ? 2 : 3;
+// viento medio previsto: con el mismo nivel de peligro, el medio es más bajo que la ráfaga
+export const meanLvl = f => f == null ? 0 : f < 10 ? 0 : f < 15 ? 1 : f < 20 ? 2 : 3;
 export const WIND_TXT = ['Viento tranquilo', 'Viento fuerte: agarrá las puertas al abrir', 'Viento muy fuerte: evitá zonas expuestas', 'Viento peligroso: no salgas a la ruta'];
 const DIRS = ['N', 'NNE', 'NE', 'ENE', 'E', 'ESE', 'SE', 'SSE', 'S', 'SSO', 'SO', 'OSO', 'O', 'ONO', 'NO', 'NNO'];
 export const dirTxt = d => d == null || isNaN(d) ? '' : DIRS[Math.round(d / 22.5) % 16];
