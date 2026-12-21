@@ -1,6 +1,6 @@
 // Arranque: ubicación, barra superior y actualización de datos.
 import { $, esc, store, on, emit, windLvl, toast, inIceland } from './core.js';
-import { live, loadRoads, loadVedur, loadGrid, loadKp, gridAt, hourIdx, loadServices } from './feeds.js';
+import { live, loadRoads, loadVedur, loadGrid, loadKp, gridAt, hourIdx, loadServices, loadCamps } from './feeds.js';
 import * as M from './map.js';
 import { state, here, open, act, render, current, setSnap, lv } from './ui.js';
 import { parkChanged, tick, focusSearch, drawRoads } from './tools.js';
@@ -40,7 +40,7 @@ on('chips', chips); on('wx', chips); addEventListener('online', () => { chips();
 
 /* ---------- datos ---------- */
 let last = 0;
-async function refresh() { last = Date.now(); await Promise.allSettled([loadRoads(), loadVedur(), loadGrid(), loadKp()]); chips(); }
+async function refresh() { last = Date.now(); await Promise.allSettled([loadRoads(), loadVedur(), loadGrid(), loadKp(), loadCamps()]); chips(); }
 on('refresh', refresh);
 
 await M.initMap();

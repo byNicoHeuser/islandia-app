@@ -36,7 +36,7 @@ function style() {
       base: { type: 'geojson', data: baseData || FC() }, towns: { type: 'geojson', data: FC(TOWNS.map(t => pt(t, { n: t.n.split(' (')[0] }))) },
       omt: { type: 'vector', url: 'https://tiles.openfreemap.org/planet', attribution: '<a href="https://openfreemap.org">OpenFreeMap</a> © <a href="https://www.openmaptiles.org/">OpenMapTiles</a> © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>' },
       field: { type: 'image', url: blank, coordinates: [[BOX.w, BOX.n], [BOX.e, BOX.n], [BOX.e, BOX.s], [BOX.w, BOX.s]] },
-      roads: empty(), points: empty(), alerts: empty(), cams: empty(), wind: empty(), stations: empty(), parks: empty(), services: empty(), trip: empty(), stops: empty(), route: empty(), me: empty(), acc: empty(), car: empty(), pin: empty()
+      roads: empty(), points: empty(), alerts: empty(), cams: empty(), wind: empty(), stations: empty(), parks: empty(), services: empty(), camps: empty(), trip: empty(), stops: empty(), route: empty(), me: empty(), acc: empty(), car: empty(), pin: empty()
     },
     layers: [
       { id: 'bg', type: 'background', paint: { 'background-color': C.land } },
@@ -70,6 +70,7 @@ function style() {
       omt('l-town', 'symbol', 'place', { filter: ['in', ['get', 'class'], ['literal', ['city', 'town']]], layout: txt(z(5, 13, 12, 20), { 'text-font': BOLD }), paint: halo() }),
       { id: 'b-label', type: 'symbol', source: 'towns', layout: { ...txt(13), 'text-field': ['get', 'n'] }, paint: halo() },
       { id: 'services', type: 'symbol', source: 'services', layout: { ...vis(false), 'icon-image': ['concat', 's-', ['get', 'k']], 'icon-size': z(6, .55, 11, 1), 'icon-padding': 0, 'symbol-sort-key': ['get', 'o'] } },
+      { id: 'camps', type: 'symbol', source: 'camps', layout: { ...vis(false), 'icon-image': ['case', ['get', 'ok'], 's-camp', 'campq'], 'icon-size': z(5, .8, 10, 1.1), 'icon-allow-overlap': true, 'text-field': ['step', ['zoom'], '', 7.5, ['get', 'n']], 'text-font': FONT, 'text-size': 12.5, 'text-offset': [0, 1.5], 'text-anchor': 'top', 'text-optional': true }, paint: halo() },
       { id: 'parks', type: 'symbol', source: 'parks', layout: { ...vis(false), 'icon-image': 'parking', 'icon-size': z(6, .65, 10, 1), 'icon-allow-overlap': true, 'text-field': ['step', ['zoom'], '', 9, ['get', 'n']], 'text-font': FONT, 'text-size': 12, 'text-offset': [0, 1.5], 'text-anchor': 'top', 'text-optional': true }, paint: halo() },
       { id: 'cams', type: 'symbol', source: 'cams', minzoom: 6.8, layout: { ...vis(false), 'icon-image': 'cam', 'icon-size': z(6, .55, 11, 1), 'icon-padding': 1 } },
       { id: 'points', type: 'symbol', source: 'points', layout: { ...vis(false), 'icon-image': ['case', ['get', 'ban'], 'closed', 'warn'], 'icon-size': z(5, .45, 11, 1), 'icon-allow-overlap': true } },
@@ -96,6 +97,7 @@ export const PICTO = {
   health: `<path ${pen(4)} d="M14 8v12M8 14h12"/>`
 };
 const IMGS = {
+  campq: svg(28, 28, `<rect x="2" y="2" width="24" height="24" rx="5" fill="#fff" stroke="${BLUE}" stroke-width="2" stroke-dasharray="3 2.200"/>${PICTO.camp.replaceAll('#fff', BLUE)}`),
   parking: sq(BLUE, `<path ${pen(3)} d="M11 21V8h4.300a3.700 3.700 0 0 1 0 7.500H11"/>`),
   cam: sq('#17303a', `<path ${st} d="M7 11h2.500L11 8.800h6L18.500 11H21v8.500H7z"/><circle cx="14" cy="15" r="2.300" fill="none" stroke="#fff" stroke-width="2"/>`),
   warn: svg(30, 28, '<path d="M15 3 27.500 25h-25z" fill="#ffcf1f" stroke="#d3172f" stroke-width="3.200" stroke-linejoin="round"/><path d="M15 11v6.500M15 21v.3" stroke="#17303a" stroke-width="2.600" stroke-linecap="round"/>'),
@@ -158,10 +160,10 @@ function baseVisible() { if (ready) for (const l of ['b-sea', 'b-ice', 'b-road',
 export function setData(k, features) { data[k] = FC(features); if (ready) map.getSource(k)?.setData(data[k]); }
 function setVis(k, v) { shown[k] = v; if (ready && map.getLayer(k)) map.setLayoutProperty(k, 'visibility', v ? 'visible' : 'none'); }
 // muestra solo las capas de la herramienta activa
-const TOOL_LAYERS = ['alerts', 'alerts-line', 'roads', 'roads-case', 'roads-closed', 'points', 'cams', 'field', 'wind', 'stations', 'parks', 'services', 'trip', 'stops', 'route'];
+const TOOL_LAYERS = ['alerts', 'alerts-line', 'roads', 'roads-case', 'roads-closed', 'points', 'cams', 'field', 'wind', 'stations', 'parks', 'services', 'camps', 'trip', 'stops', 'route'];
 export function showLayers(list) { TOOL_LAYERS.forEach(l => setVis(l, list.includes(l))); }
 
-const HIT = ['pin', 'car', 'points', 'cams', 'parks', 'services', 'stops', 'stations', 'roads'];
+const HIT = ['pin', 'car', 'points', 'cams', 'parks', 'services', 'camps', 'stops', 'stations', 'roads'];
 function onTap(e) {
   const { x, y } = e.point, layers = HIT.filter(l => map.getLayer(l) && shown[l] !== false);
   const f = map.queryRenderedFeatures([[x - 11, y - 11], [x + 11, y + 11]], { layers }).sort((a, b) => HIT.indexOf(a.layer.id) - HIT.indexOf(b.layer.id))[0];
@@ -179,6 +181,7 @@ export function drawStations() { setData('stations', live.stations.map((s, i) =>
 export const drawAlerts = list => setData('alerts', list.filter(a => a.poly.length > 2).map(a => ({ type: 'Feature', properties: { c: ['', '#e0b400', '#e0671c', '#d3172f'][a.color] }, geometry: { type: 'Polygon', coordinates: [a.poly.map(p => [p[1], p[0]])] } })));
 export const drawParks = list => setData('parks', list.map((p, i) => pt(p, { id: i, n: p.n })));
 export const drawServices = k => setData('services', (live.services || []).map((s, i) => ({ s, i })).filter(x => x.s.k === k).map(x => pt(x.s, { id: x.i, k: x.s.k, o: x.s.n ? 0 : 1 })));
+export const drawCamps = list => setData('camps', list.map(c => pt(c, { id: c.id, n: c.n, ok: !!c.ok })));
 export const drawTrip = (lines, stops) => { setData('trip', lines.map(l => line(l.c, { on: l.on }))); setData('stops', stops.map(s => pt(s, { id: s.id, l: String(s.num), opt: !!s.opt }))); };
 export const drawRoute = coords => setData('route', coords ? [line(coords)] : []);
 export const drawPin = p => setData('pin', p ? [pt(p, {})] : []);

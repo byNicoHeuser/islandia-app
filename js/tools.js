@@ -1,6 +1,6 @@
 // Herramientas del mapa: Rutas, Clima, Parking, Cerca, un lugar, el camino y SOS.
 import { $, esc, store, on, km, fmtKm, fmtDur, plural, hUTC, hm, dayLabel, isoDay, ago, toast, copy, navUrl, appleUrl, windLvl, WIND_TXT, dirTxt, sunTimes, DIAS, inIceland, emit, pad2 } from './core.js';
-import { live, COND, roadsStale, nearest, pointForecast, WMO, aurora, hourIdx, gridAt, SERV, ALERT, loadServices, loadRoads, searchPlaces } from './feeds.js';
+import { live, COND, roadsStale, nearest, pointForecast, WMO, aurora, hourIdx, gridAt, SERV, ALERT, loadServices, campShut, loadRoads, searchPlaces } from './feeds.js';
 import * as M from './map.js';
 import { state, here, view, act, onInput, open, back, render, current, relayer, setSnap, seg, chips, lv, SIGN } from './ui.js';
 import { route, analyze } from './route.js';
@@ -187,7 +187,7 @@ export function parkChanged() {
 export function tick() { if (current().name === 'parking' && store.get('park', null)) { const c = $('#clock'); if (c) { const d = document.createElement('div'); d.innerHTML = timer(); c.textContent = $('#clock', d).textContent; } } }
 
 /* ================= CERCA ================= */
-let kind = store.get('kind', 'fuel');
+let kind = store.get('kind', 'fuel'); if (kind === 'camp') kind = 'fuel';
 view('cerca', {
   title: 'Cerca', snap: 'mid', layers: () => ['services'],
   enter() { M.drawServices(kind); if (!live.services) loadServices(); else fitNear(live.services.filter(s => s.k === kind)); },
@@ -195,12 +195,51 @@ view('cerca', {
     const f = from(), l = (live.services || []).map((s, i) => ({ s, i })).filter(x => x.s.k === kind).map(x => ({ ...x, d: km(f, x.s) })).sort((a, b) => a.d - b.d).slice(0, 25);
     return `${chips('kind', Object.entries(SERV), kind)}
       ${live.services ? l.length ? `<ul class="list">${l.map(({ s, i, d }) => `<li><button data-act="serv:${i}"><svg class="pic" viewBox="0 0 28 28"><rect width="28" height="28" rx="6" fill="${kind === 'health' ? '#c4152b' : '#1457a8'}"/>${M.PICTO[kind]}</svg><span><b>${esc(s.n || SERV[kind])}</b><small>${esc([s.x, s.h].filter(Boolean).join(', '))}</small></span><em>${fmtKm(d)}</em></button></li>`).join('')}</ul>` : '<p class="lead">No hay ninguno cargado.</p>' : live.servTried ? '<p class="lead">No se pudo bajar la lista.</p><button class="btn" data-act="servload">Probar de nuevo</button>' : '<p class="lead">Bajando la lista de toda Islandia. Queda guardada para usarla sin señal.</p>'}
-      <p class="note">${here() ? 'Ordenado por distancia desde donde estás.' : 'Ordenado desde el centro del mapa.'} Datos de OpenStreetMap; en invierno confirmá los horarios${kind === 'camp' ? ' y que el camping esté abierto' : ''}.</p>`;
+      <p class="note">${here() ? 'Ordenado por distancia desde donde estás.' : 'Ordenado desde el centro del mapa.'} Datos de OpenStreetMap; en invierno confirmá los horarios.</p>`;
   }
 });
-act('kind', k => { kind = k; store.set('kind', k); M.drawServices(k); render(true); fitNear((live.services || []).filter(s => s.k === k)); });
+act('kind', k => { if (k === 'camp') return open('campings'); kind = k; store.set('kind', k); M.drawServices(k); render(true); fitNear((live.services || []).filter(s => s.k === k)); });
 act('servload', () => { live.servTried = false; render(); loadServices(true); });
 act('serv', i => { const s = live.services[i]; if (!s) return; M.flyTo(s, 12); place({ lat: s.lat, lon: s.lon, n: s.n || SERV[s.k], serv: s }); });
+
+/* ================= CAMPINGS DE INVIERNO ================= */
+const camp = id => ISL.winterCamps.find(c => c.id === id), CHECKED = ISL.CAMPS_CHECKED.split('-').reverse().map(Number).join('/');
+const campPic = ok => ok ? `<svg class="pic" viewBox="0 0 28 28"><rect width="28" height="28" rx="6" fill="#1457a8"/>${M.PICTO.camp}</svg>` : `<svg class="pic" viewBox="0 0 28 28"><rect x="1" y="1" width="26" height="26" rx="6" fill="#fff" stroke="#1457a8" stroke-width="2" stroke-dasharray="3 2.200"/>${M.PICTO.camp.replaceAll('#fff', '#1457a8')}</svg>`;
+const campLink = w => /parka\.is/.test(w) ? 'Ver y reservar en Parka' : /campeasy/.test(w) ? 'Ver ficha en CampEasy' : /ferdalag|\/\/www\.(east|west|northiceland)\./.test(w) ? 'Ficha oficial de turismo' : 'Página oficial';
+const campSays = c => c.ok ? 'Abre en invierno' : 'Sin confirmar: llamá antes';
+const campRow = (c, sub, f) => `<li><button data-act="camp:${c.id}">${campPic(c.ok)}<span><b>${esc(c.n)}</b><small>${esc(sub)}</small></span><em>${f ? fmtKm(km(f, c)) : ''}</em></button></li>`;
+const openCamps = () => ISL.winterCamps.filter(c => !campShut(c));
+// aviso para las noches del viaje que caen en un camping cerrado o dudoso
+export function nightWarn(i) {
+  const d = trip().days[i], c = d && ISL.campings.find(x => x.bad && (d.sleep || '').includes(x.key)); if (!c) return '';
+  return `<div class="campbad"><b>${esc(c.n)} puede estar cerrado</b><p>${esc(c.bad)} <a href="${esc(c.src)}" target="_blank" rel="noopener">Ver la fuente</a></p><ul class="list">${c.alt.map(camp).filter(x => x && !campShut(x, Date.parse(trip().start) + i * 864e5)).map(x => campRow(x, campSays(x))).join('')}</ul></div>`;
+}
+view('campings', {
+  title: 'Campings en invierno', snap: 'mid', layers: () => ['camps'],
+  enter() { const l = openCamps(); M.drawCamps(l); if (here()) fitNear(l); else M.fitIceland(); },
+  html() {
+    const f = from(), by = l => l.sort((a, b) => km(f, a) - km(f, b)), shut = by(ISL.winterCamps.filter(c => campShut(c)));
+    return `<ul class="list">${by(openCamps()).map(c => campRow(c, campSays(c), f)).join('')}</ul>
+      ${shut.length ? `<h3>Cerrados hoy, no están en el mapa</h3><ul class="list">${shut.map(c => campRow(c, campShut(c), f)).join('')}</ul>` : ''}
+      <p class="note">Apertura revisada a mano el ${CHECKED}. ${live.camps ? `Los que usan Parka se comparan además con su estado allí, copiado ${ago(live.camps.t)}.` : 'No se pudo bajar el estado del día de Parka.'} No hay una fuente en vivo para todos: llamá antes de contar con uno.</p>`;
+  }
+});
+act('campings', () => current().name === 'campings' ? back() : open('campings'));
+view('camping', {
+  title: a => a.n, snap: 'mid', layers: () => ['camps'], enter(a) { M.drawPin(a); }, leave: () => M.drawPin(null),
+  html(c) {
+    const shut = campShut(c), st = live.camps && c.p && live.camps.s[c.p];
+    return `<p class="lead">${shut ? esc(shut) : campSays(c)}</p>
+      <p>${c.ok ? `Lo informa ${esc(c.src)}` : `Lo listan ${esc(c.src)}, pero no encontré confirmación del camping`}. Revisado el ${CHECKED}.${st === 'open' ? ` En Parka figura abierto (${ago(live.camps.t)}).` : ''}</p>
+      ${c.note ? `<p>${esc(c.note)}</p>` : ''}
+      <a class="btn main" href="${esc(c.w)}" target="_blank" rel="noopener">${campLink(c.w)}</a>
+      ${campLink(c.w) === 'Página oficial' ? '' : '<p class="note">No encontré una página propia de este camping.</p>'}
+      <div class="row wrap">${c.ph ? `<a class="btn alt" href="tel:${c.ph.replace(/ /g, '')}">Llamar</a>` : ''}${go(c)}<button class="btn alt" data-act="check:${c.lat}:${c.lon}:${encodeURIComponent(c.n)}">¿Cómo está el camino?</button></div>
+      ${c.ph ? `<p class="note">${esc(c.ph)}</p>` : ''}`;
+  }
+});
+act('camp', id => { const c = camp(id); if (!c) return; M.drawCamps(openCamps()); M.flyTo(c, 10); open('camping', c); });
+on('camps', () => { if (['campings', 'camping'].includes(current().name)) { M.drawCamps(openCamps()); render(); } });
 
 /* ================= UN LUGAR ================= */
 let lugarFc = null, lugarKey = '';
@@ -321,6 +360,7 @@ on('maptap', ({ hit, lat, lon }) => {
     const { layer, id } = hit;
     if (layer === 'cams') { const c = live.cams.find(x => x.id === String(id)); if (c) return open('camara', c); }
     if (layer === 'parks') return open('pago', { i: id });
+    if (layer === 'camps') { const c = camp(id); if (c) return open('camping', c); }
     if (layer === 'services') { const s = live.services[id]; return place({ lat: s.lat, lon: s.lon, n: s.n || SERV[s.k], serv: s }); }
     if (layer === 'points') return open('aviso', live.points[id]);
     if (layer === 'roads') { const r = live.roads.find(x => x.id === id); if (r) return open('tramo', { r, mid: { lat, lon } }); }

@@ -1,7 +1,7 @@
 // Fuentes de datos: rutas, cámaras, estaciones, viento, alertas, auroras y servicios.
 import { store, getData, emit, km, windLvl, isoDay } from './core.js';
 
-export const live = { roads: null, roadsT: 0, points: [], cams: [], stations: [], stationsT: 0, warnings: null, kp: null, grid: null, services: null };
+export const live = { roads: null, roadsT: 0, points: [], cams: [], stations: [], stationsT: 0, warnings: null, kp: null, grid: null, services: null, camps: null };
 const pick = (o, k) => o[k] ?? o[k.toLowerCase()] ?? o[k[0].toLowerCase() + k.slice(1)];
 
 /* ---------- estado de rutas (copia de Vegagerðin que publica GitHub Actions) ---------- */
@@ -174,6 +174,18 @@ export async function loadServices(force) {
     store.set('c.osm', { t: Date.now(), d: live.services });
   } else if (old) live.services = old.d;
   emit('services');
+}
+
+/* ---------- campings de invierno: lista revisada a mano + estado del día en Parka ---------- */
+export async function loadCamps() {
+  const r = await getData('Campings (Parka)', 'data/campings.json', { cacheKey: 'c.camps', init: { cache: 'no-cache' }, valid: d => d && d.s && Object.keys(d.s).length });
+  if (r) { live.camps = { t: Date.parse(r.d.t), s: r.d.s }; emit('camps'); }
+}
+const md = t => new Date(t).toISOString().slice(5, 10);
+// por qué está cerrado hoy, o null si se puede ir
+export function campShut(c, t = Date.now()) {
+  if (c.shut) { const d = md(t), [a, b] = c.shut; if (a <= b ? d >= a && d <= b : d >= a || d <= b) { const x = new Date(Date.UTC(2027, +b.slice(0, 2) - 1, +b.slice(3) + 1)); return `Cerrado hasta el ${x.getUTCDate()}/${x.getUTCMonth() + 1}`; } }
+  return live.camps && c.p && live.camps.s[c.p] === 'closed' ? 'Hoy figura cerrado en Parka' : null;
 }
 
 /* ---------- buscador ---------- */

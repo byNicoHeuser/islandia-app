@@ -26,6 +26,7 @@ export function back() { if (stack.length > 1) { const gone = stack.pop(); views
 function enter(to) {
   const c = current(), v = views[c.name], tool = stack[0].name;
   $$('#dock button').forEach(b => { const on = b.dataset.tool === tool; b.classList.toggle('on', on); b.setAttribute('aria-current', on ? 'page' : 'false'); });
+  $('#camps').setAttribute('aria-pressed', /^camping/.test(c.name));
   showLayers(v.layers ? v.layers(c.args) : views[tool].layers ? views[tool].layers(stack[0].args) : []);
   $('#back').hidden = stack.length < 2;
   setSnap(to); render(true); v.enter?.(c.args);
