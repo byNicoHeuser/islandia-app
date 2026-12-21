@@ -20,7 +20,8 @@ if (import.meta.url === pathToFileURL(process.argv[1]).href) {
   const html = await r.text(), s = parse(html), n = Object.keys(s).length;
   console.log('campings', n, 'abiertos', Object.values(s).filter(x => x === 'open').length);
   if (n < 10) { // cambió la página: mejor no publicar nada que publicar algo mal leído
-    const i = html.search(/OPIÐ|LOKAÐ/i); console.log('largo', html.length, 'muestra', html.slice(Math.max(0, i - 600), i + 1500));
+    const at = [...html.matchAll(/>\s*(OPIÐ|LOKAÐ|OPI&ETH;|LOKA&ETH;)\s*</gi)].map(m => m.index);
+    console.log('largo', html.length, 'etiquetas', at.length); if (at.length) console.log(html.slice(at[0] - 1200, at[0] + 1800));
     throw new Error('No se pudo leer el listado de Parka');
   }
   mkdirSync('data', { recursive: true });
