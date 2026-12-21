@@ -1,6 +1,6 @@
 // Arranque: ubicación, barra superior y actualización de datos.
 import { $, esc, store, on, emit, windLvl, toast, inIceland } from './core.js';
-import { live, loadRoads, loadVedur, loadForecast, loadKp, gridAt, hourIdx, loadServices, loadCamps } from './feeds.js';
+import { live, loadRoads, loadVedur, loadForecast, loadGusts, loadKp, gridAt, hourIdx, loadServices, loadCamps } from './feeds.js';
 import * as M from './map.js';
 import { state, here, open, act, render, current, setSnap, lvm } from './ui.js';
 import { parkChanged, tick, focusSearch, drawRoads } from './tools.js';
@@ -40,7 +40,7 @@ on('chips', chips); on('wx', chips); addEventListener('online', () => { chips();
 
 /* ---------- datos ---------- */
 let last = 0;
-async function refresh() { last = Date.now(); await Promise.allSettled([loadRoads(), loadVedur(), loadForecast(), loadKp(), loadCamps()]); chips(); }
+async function refresh() { last = Date.now(); await Promise.allSettled([loadRoads(), loadVedur(), loadForecast(), loadGusts(), loadKp(), loadCamps()]); chips(); }
 on('refresh', refresh);
 
 ['c.grid2', 'c.here', ...Array.from({ length: 20 }, (_, i) => 'c.day' + i)].forEach(store.del); // copias del pronóstico anterior

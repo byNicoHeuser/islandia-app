@@ -14,7 +14,7 @@ App web instalable (PWA) para moverse por Islandia: un solo mapa con las herrami
 
 Sin compilación: HTML, CSS y módulos en `js/`. El mapa usa MapLibre (`vendor/`) con teselas de OpenFreeMap y una base mínima de Natural Earth (`assets/iceland.json`) para cuando no hay señal.
 
-`scripts/fetch-forecast.mjs` copia el pronóstico por estación de Veður a `data/forecast.json`. Ese servicio no trae ráfagas: lo previsto es viento medio y usa su propia escala (`meanLvl`).
+`scripts/fetch-forecast.mjs` copia el pronóstico por estación de Veður a `data/forecast.json`. Ese servicio no trae ráfagas: lo previsto es viento medio y usa su propia escala (`meanLvl`). Las ráfagas previstas vienen de Open-Meteo y se muestran siempre aparte, con su fuente.
 
 `scripts/fetch-roads.mjs` corre en GitHub Actions cada 30 minutos y publica `data/roads.json`, porque Vegagerðin no acepta pedidos desde el navegador. Si se agrega un archivo a la app, sumarlo a `SHELL` en `sw.js` y subir `V`.
 

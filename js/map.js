@@ -201,16 +201,19 @@ const ramp = stops => v => {
 };
 const RAMP = {
   wind: ramp([[7, [255, 207, 31, 0]], [10, [255, 207, 31, 170]], [13, [250, 160, 30, 200]], [15, [226, 96, 28, 220]], [20, [211, 23, 47, 230]], [28, [120, 10, 70, 240]]]),
+  gust: ramp([[9, [255, 207, 31, 0]], [13, [255, 207, 31, 170]], [18, [250, 160, 30, 200]], [22, [226, 96, 28, 220]], [25, [211, 23, 47, 230]], [35, [120, 10, 70, 240]]]),
   rain: ramp([[.05, [60, 130, 210, 0]], [.4, [60, 130, 210, 120]], [2, [30, 80, 190, 200]], [6, [70, 30, 150, 235]]]),
   snow: ramp([[.05, [150, 120, 240, 0]], [.3, [150, 120, 240, 140]], [1.5, [110, 70, 210, 215]], [4, [70, 20, 150, 240]]]),
   sky: ramp([[0, [40, 200, 140, 205]], [30, [40, 200, 140, 120]], [60, [140, 155, 165, 60]], [100, [90, 105, 118, 190]]])
 };
-let cv, weights;
+let cv; const cache = {};
+const KEY = { wind: 'f', gust: 'g', rain: 'p', sky: 'c' };
 const W = 110, H = 84, mercY = lat => Math.log(Math.tan(Math.PI / 4 + rad(lat) / 2));
 export function drawField(mode, i) {
-  const g = live.grid; if (!g || i < 0 || !map) return;
+  const g = mode === 'gust' ? live.gust : live.grid; if (!g || i < 0 || !map) return;
+  const from = mode === 'gust' ? 'gust' : 'grid'; let weights = cache[from];
   if (!weights || weights.n !== g.pts.length) { // pesos por píxel: se calculan una sola vez
-    weights = { n: g.pts.length, w: [] };
+    weights = cache[from] = { n: g.pts.length, w: [] };
     const y0 = mercY(BOX.n), y1 = mercY(BOX.s);
     for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
       const m = y0 + (y1 - y0) * (y + .5) / H, lat = (2 * Math.atan(Math.exp(m)) - Math.PI / 2) * 180 / Math.PI, lon = BOX.w + (BOX.e - BOX.w) * (x + .5) / W;
@@ -224,14 +227,15 @@ export function drawField(mode, i) {
   const val = (key, w) => { let s = 0, q = 0; for (let k = 0; k < w.l.length; k += 2) { const v = g.pts[w.l[k]][key][i]; if (v != null) { s += v * w.l[k + 1]; q += w.l[k + 1]; } } return q ? s / q : null; };
   weights.w.forEach((w, k) => {
     if (!w.a || !w.s) return;
-    let c; if (val(mode === 'rain' ? 'p' : mode === 'wind' ? 'f' : 'c', w) == null) return;
+    let c; if (val(KEY[mode], w) == null) return;
     if (mode === 'rain') { const sn = RAMP.snow(val('s', w)), ra = RAMP.rain(val('p', w)); c = sn[3] >= ra[3] * .6 ? sn : ra; }
-    else c = RAMP[mode](val(mode === 'wind' ? 'f' : 'c', w));
+    else c = RAMP[mode](val(KEY[mode], w));
     im.data.set([c[0], c[1], c[2], c[3] * w.a], k * 4);
   });
   cx.putImageData(im, 0, 0);
   const src = map.getSource('field'); if (src) src.updateImage({ url: cv.toDataURL() });
-  setData('wind', mode === 'wind' ? g.pts.filter(p => p.f[i] != null).map(p => pt(p, { f: p.f[i], d: p.d[i] ?? 0, calm: p.d[i] == null, l: String(Math.round(p.f[i])) })) : []);
+  const k = KEY[mode];
+  setData('wind', mode === 'wind' || mode === 'gust' ? g.pts.filter(p => p[k][i] != null).map(p => pt(p, { f: p[k][i], d: p.d[i] ?? 0, calm: p.d[i] == null, l: String(Math.round(p[k][i])) })) : []);
 }
 
 /* ---------- cámara ---------- */
