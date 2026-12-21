@@ -1,0 +1,89 @@
+// "¿Cómo está el camino?": cruza el recorrido con estado de rutas, viento a la hora de paso, cámaras y luz.
+import { getData, store, km, sunTimes, isoDay, windLvl } from './core.js';
+import { live, gridAt, hourIdx, roadsStale } from './feeds.js';
+
+const routeKey = pts => pts.map(p => p.lat.toFixed(4) + ',' + p.lon.toFixed(4)).join(';');
+export async function route(pts) {
+  const k = routeKey(pts), saved = store.get('routes2', []), hit = saved.find(r => r.k === k);
+  if (hit) return hit.r;
+  const r = await getData('Recorridos (OSRM)', `https://router.project-osrm.org/route/v1/driving/${pts.map(p => p.lon + ',' + p.lat).join(';')}?overview=full&geometries=geojson`, { timeout: 20000, valid: d => d.routes && d.routes[0] });
+  if (!r) return null;
+  const x = r.d.routes[0], out = { km: x.distance / 1000, h: x.duration / 3600, line: x.geometry.coordinates.map(c => [+c[0].toFixed(4), +c[1].toFixed(4)]) };
+  store.set('routes2', [{ k, r: out }, ...saved].slice(0, 20));
+  return out;
+}
+
+const cell = (lat, lon) => Math.floor(lat * 100) + ':' + Math.floor(lon * 50);
+export function analyze(rt, depart) {
+  // recorrido en pasos de 200 m, indexado por celdas para comparar rápido
+  const pts = []; let cum = 0;
+  rt.line.forEach(([lon, lat], i) => {
+    const p = { lat, lon };
+    if (i) {
+      const q = pts[pts.length - 1], d = km(q, p), n = Math.ceil(d / .2);
+      for (let s = 1; s <= n; s++) pts.push({ lat: q.lat + (lat - q.lat) * s / n, lon: q.lon + (lon - q.lon) * s / n, cum: cum + d * s / n });
+      cum += d;
+    } else pts.push({ ...p, cum: 0 });
+  });
+  const total = cum || 1, idx = new Map();
+  for (const p of pts) { const c = cell(p.lat, p.lon); idx.has(c) ? idx.get(c).push(p) : idx.set(c, [p]); }
+  const near = (q, max) => {
+    const r = Math.ceil(max), a = Math.floor(q.lat * 100), b = Math.floor(q.lon * 50); let best = null, bd = max;
+    for (let i = -r; i <= r; i++) for (let j = -r; j <= r; j++) for (const p of idx.get((a + i) + ':' + (b + j)) || []) { const d = km(p, q); if (d < bd) { bd = d; best = p; } }
+    return best && { p: best, d: bd };
+  };
+
+  const segs = []; const covered = new Uint8Array(Math.ceil(total) + 1);
+  for (const s of live.roads || []) {
+    if (!s.geo) continue;
+    let from = 1e9, to = -1, hit = 0, n = 0;
+    for (const l of s.geo) for (let i = 0; i < l.length; i++) {
+      // puntos intermedios: el trazado viene simplificado
+      const a = l[i], b = l[i + 1], steps = b ? Math.max(1, Math.ceil(km({ lat: a[0], lon: a[1] }, { lat: b[0], lon: b[1] }) / .5)) : 1;
+      for (let k = 0; k < steps; k++) {
+        n++;
+        const m = near({ lat: b ? a[0] + (b[0] - a[0]) * k / steps : a[0], lon: b ? a[1] + (b[1] - a[1]) * k / steps : a[1] }, .5);
+        if (m) { hit++; from = Math.min(from, m.p.cum); to = Math.max(to, m.p.cum); }
+      }
+    }
+    // un cruce toca la ruta en un punto; un tramo recorrido la acompaña
+    if (hit >= 3 && (to - from > 1.5 || hit / n > .6)) {
+      segs.push({ ...s, from, to });
+      if (s.code !== 'OTHEKKT') for (let k = Math.floor(from); k <= Math.min(covered.length - 1, Math.ceil(to)); k++) covered[k] = 1;
+    }
+  }
+  segs.sort((a, b) => a.from - b.from);
+  const coverage = covered.reduce((a, b) => a + b, 0) / covered.length;
+
+  const along = (list, max) => (list || []).map(x => { const m = near(x, max); return m && { ...x, at: m.p.cum }; }).filter(Boolean).sort((a, b) => a.at - b.at);
+  const points = along(live.points, .5), cams = along(live.cams, .8), fuel = along((live.services || []).filter(s => s.k === 'fuel'), 1.5);
+
+  // viento previsto a la hora de pasar por cada lugar
+  let gust = null, missWind = !live.grid;
+  for (let i = 0; i < pts.length; i += 40) {
+    const t = depart + rt.h * 3600e3 * pts[i].cum / total, g = gridAt(pts[i], 'g', hourIdx(t));
+    if (g == null) { missWind = true; continue; }
+    if (!gust || g > gust.g) gust = { g, t, at: pts[i].cum, src: 'previsto' };
+  }
+  if (depart - Date.now() < 3600e3) for (const s of along(live.stations, 3)) if (s.fg != null && (!gust || s.fg > gust.g)) gust = { g: s.fg, t: s.time, at: s.at, src: 'medido', n: s.n };
+
+  const arrive = depart + rt.h * 3600e3, end = pts[pts.length - 1], sun = sunTimes(isoDay(arrive), end.lat, end.lon);
+  const ah = (arrive - new Date(isoDay(arrive) + 'T00:00:00Z')) / 3600e3, dark = sun ? ah > sun.set || ah < sun.rise : false;
+
+  const closed = segs.filter(s => s.sev >= 8), ban = points.filter(p => p.ban), bad = segs.filter(s => s.sev >= 2 && s.sev < 8);
+  const noRoads = !live.roads || roadsStale() || coverage < .5, gl = windLvl(gust && gust.g);
+  const worst = Math.max(0, ...segs.map(s => s.sev));
+  const level = closed.length || ban.length || gl === 3 ? 'stop' : worst >= 4 || gl === 2 ? 'hard' : noRoads || missWind ? 'unknown' : bad.length || gl === 1 || dark ? 'care' : 'ok';
+  const TITLE = { stop: gl === 3 && !closed.length && !ban.length ? 'No salgas: viento peligroso' : 'No se puede pasar', hard: 'Mejor esperar', care: 'Se puede, con cuidado', ok: 'Camino despejado', unknown: 'Faltan datos para decirte' };
+  const why = [];
+  if (closed.length) why.push(closed.length === 1 ? `${closed[0].name}: ${closed[0].label.toLowerCase()}` : `${closed.length} tramos cerrados o intransitables`);
+  if (ban.length) why.push('Prohibido circular en un punto del camino');
+  if (gust && gl) why.push(`Ráfagas de ${Math.round(gust.g)} m/s`);
+  if (bad.length) why.push(`${bad.length === 1 ? 'Un tramo' : bad.length + ' tramos'} con ${[...new Set(bad.map(s => s.label.toLowerCase()))].slice(0, 3).join(', ')}`);
+  if (dark) why.push('Llegás de noche');
+  if (!live.roads) why.push('No hay estado de rutas'); else if (roadsStale()) why.push('El estado de rutas está viejo');
+  else if (coverage < .5) why.push('Vegagerðin no informa buena parte del recorrido');
+  if (missWind) why.push('Falta el viento de una parte del viaje');
+  if (!why.length) why.push('Sin hielo, cierres ni viento fuerte informados');
+  return { level, title: TITLE[level], why, segs, points, cams, fuel, gust, arrive, dark, sun, coverage, total };
+}
