@@ -139,7 +139,7 @@ export async function initMap() {
     const holes = f.features.filter(x => x.properties.k === 'land').map(x => x.geometry.coordinates[0]);
     baseData = FC([{ type: 'Feature', properties: { k: 'sea' }, geometry: { type: 'Polygon', coordinates: [[[-60, 50], [20, 50], [20, 75], [-60, 75], [-60, 50]], ...holes] } }, ...f.features.filter(x => x.properties.k !== 'land')]);
   } catch {}
-  map = new ml.Map({ container: 'map', style: style(), bounds: [[-24.6, 63.2], [-13.4, 66.6]], maxBounds: [[-40, 54], [2, 72.5]], minZoom: 3.6, maxZoom: 18, dragRotate: false, pitchWithRotate: false, attributionControl: false });
+  map = new ml.Map({ container: 'map', style: style(), bounds: [[-24.6, 63.2], [-13.4, 66.6]], maxBounds: [[-62, 30], [24, 79]], minZoom: 3.6, maxZoom: 18, dragRotate: false, pitchWithRotate: false, attributionControl: false });
   map.touchZoomRotate.disableRotation();
   map.addControl(new ml.AttributionControl({ compact: true }), 'top-left');
   map.once('idle', () => document.querySelector('.maplibregl-ctrl-attrib')?.classList.remove('maplibregl-compact-show'));

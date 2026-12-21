@@ -17,7 +17,7 @@ const TOOLS = ['rutas', 'clima', 'parking', 'cerca', 'viaje'];
 
 export function open(name, args = {}, { replace = false, to } = {}) {
   const prev = current(); prev.scroll = $('#body').scrollTop;
-  if (TOOLS.includes(name)) stack = [{ name, args }];
+  if (TOOLS.includes(name)) { const gone = stack; stack = [{ name, args }]; gone.slice(1).reverse().forEach(g => views[g.name].leave?.()); }
   else if (replace || prev.name === name) stack[stack.length - 1] = { name, args };
   else stack.push({ name, args });
   enter(to || views[name].snap || 'mid');
