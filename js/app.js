@@ -1,0 +1,53 @@
+// Arranque: ubicación, barra superior y actualización de datos.
+import { $, esc, store, on, emit, windLvl, toast, inIceland } from './core.js';
+import { live, loadRoads, loadVedur, loadGrid, loadKp, gridAt, hourIdx, loadServices } from './feeds.js';
+import * as M from './map.js';
+import { state, here, open, act, render, current, setSnap, lv } from './ui.js';
+import { parkChanged, tick, focusSearch, drawRoads } from './tools.js';
+import './trip.js';
+
+/* ---------- ubicación ---------- */
+let watch = null, wantCenter = false;
+function locate(center) {
+  if (!navigator.geolocation) return toast('Este teléfono no da ubicación');
+  wantCenter = center;
+  if (center && state.pos && Date.now() - state.pos.t < 6e4) { wantCenter = false; goMe(); }
+  if (watch != null) return;
+  watch = navigator.geolocation.watchPosition(p => {
+    const first = !here();
+    state.pos = { lat: p.coords.latitude, lon: p.coords.longitude, acc: p.coords.accuracy, t: Date.now() };
+    store.set('lastpos', state.pos); M.drawMe(state.pos);
+    if (wantCenter) { wantCenter = false; goMe(); }
+    if (first) { chips(); if (['rutas', 'parking', 'cerca', 'sos'].includes(current().name)) render(); }
+  }, err => { navigator.geolocation.clearWatch(watch); watch = null; if (wantCenter) toast(err.code === 1 ? 'Activá la ubicación en los permisos del navegador' : 'No llega la señal de GPS'); }, { enableHighAccuracy: true, maximumAge: 15000, timeout: 30000 });
+}
+function goMe() { if (inIceland(state.pos)) M.flyTo(state.pos, 11); else { toast('Todavía no estás en Islandia'); M.fitIceland(); } }
+act('locate', () => locate(true));
+
+/* ---------- barra superior ---------- */
+function chips() {
+  const out = [], p = here(), i = hourIdx(Date.now());
+  if (p && live.grid && i >= 0) { const g = gridAt(p, 'g', i), t = gridAt(p, 't', i); if (g != null) out.push(`<button data-act="chip:clima">${Math.round(t)}° acá, ráfagas ${lv(g)} m/s</button>`); }
+  if (live.warnings && live.warnings.length) out.push(`<button class="w" data-act="chip:clima">${live.warnings.length === 1 ? '1 alerta' : live.warnings.length + ' alertas'} de clima</button>`);
+  const k = store.get('park', null);
+  if (k) { const m = Math.ceil((k.start + k.mins * 6e4 - Date.now()) / 6e4); out.push(`<button class="${m <= 0 ? 'x' : m <= 10 ? 'w' : ''}" data-act="chip:parking">${m <= 0 ? 'Parking vencido' : `Parking: ${m < 60 ? m + ' min' : Math.floor(m / 60) + ' h ' + m % 60 + ' min'}`}</button>`); }
+  if (navigator.onLine === false) out.push('<span>Sin señal, datos guardados</span>');
+  const h = out.join(''); if ($('#chips').innerHTML !== h) $('#chips').innerHTML = h;
+}
+act('chip', v => open(v, {}, { to: 'mid' }));
+$('#q').addEventListener('focus', focusSearch);
+on('chips', chips); on('wx', chips); addEventListener('online', () => { chips(); refresh(); }); addEventListener('offline', chips);
+
+/* ---------- datos ---------- */
+let last = 0;
+async function refresh() { last = Date.now(); await Promise.allSettled([loadRoads(), loadVedur(), loadGrid(), loadKp()]); chips(); }
+on('refresh', refresh);
+
+await M.initMap();
+const tab = { rutas: 'rutas', clima: 'clima', parking: 'parking', cerca: 'cerca', viaje: 'viaje', grupo: 'viaje' }[location.hash.slice(1)] || 'rutas';
+M.drawParks(ISL.parkings); open(tab); if (tab !== 'viaje') M.fitIceland(); M.drawMe(here()); parkChanged(); chips();
+setTimeout(loadServices, store.get('c.osm', null) ? 0 : 5000); // nafta y hospitales también sirven en otras pantallas
+refresh(); locate(false);
+setInterval(tick, 1000); setInterval(chips, 20e3); setInterval(() => { if (!document.hidden) refresh(); }, 10 * 6e4);
+document.addEventListener('visibilitychange', () => { if (!document.hidden && Date.now() - last > 5 * 6e4) refresh(); });
+if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) navigator.serviceWorker.register('sw.js').catch(() => {});

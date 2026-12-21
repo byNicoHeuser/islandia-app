@@ -1,0 +1,82 @@
+// Utilidades, almacenamiento y pedidos de datos con respaldo local.
+export const $ = (s, r = document) => r.querySelector(s);
+export const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+export const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+export const store = {
+  get(k, d) { try { const v = localStorage.getItem('isl.' + k); return v == null ? d : JSON.parse(v); } catch { return d; } },
+  set(k, v) { try { localStorage.setItem('isl.' + k, JSON.stringify(v)); return true; } catch { return false; } },
+  del(k) { try { localStorage.removeItem('isl.' + k); } catch {} }
+};
+
+const bus = new EventTarget();
+export const on = (n, f) => bus.addEventListener(n, e => f(e.detail));
+export const emit = (n, d) => bus.dispatchEvent(new CustomEvent(n, { detail: d }));
+
+/* ---------- geografía ---------- */
+export const rad = d => d * Math.PI / 180;
+export function km(a, b) {
+  const dLat = rad(b.lat - a.lat), dLon = rad(b.lon - a.lon);
+  const h = Math.sin(dLat / 2) ** 2 + Math.cos(rad(a.lat)) * Math.cos(rad(b.lat)) * Math.sin(dLon / 2) ** 2;
+  return 12742 * Math.asin(Math.sqrt(h));
+}
+export const inIceland = p => !!p && p.lat > 62.8 && p.lat < 67.3 && p.lon > -25.5 && p.lon < -12.5;
+export const navUrl = (s, mode = 'driving') => `https://www.google.com/maps/dir/?api=1&destination=${s.lat},${s.lon}&travelmode=${mode}`;
+export const appleUrl = s => `https://maps.apple.com/?daddr=${s.lat},${s.lon}&dirflg=d`;
+
+/* ---------- formato ---------- */
+export const pad2 = n => String(n).padStart(2, '0');
+export const fmtKm = d => d < 1 ? Math.round(d * 1000) + ' m' : (d < 10 ? d.toFixed(1).replace('.', ',') : Math.round(d)) + ' km';
+export const fmtDur = h => { const m = Math.round(h * 60); return m < 60 ? m + ' min' : Math.floor(m / 60) + ' h' + (m % 60 ? ' ' + pad2(m % 60) : ''); };
+export const plural = (n, a, b) => n + ' ' + (n === 1 ? a : b);
+export const DIAS = ['dom', 'lun', 'mar', 'mié', 'jue', 'vie', 'sáb'];
+// Islandia usa UTC todo el año: todas las horas de la app son hora islandesa.
+export const isoDay = (t = Date.now()) => new Date(t).toISOString().slice(0, 10);
+export const hUTC = t => { const d = new Date(t); return pad2(d.getUTCHours()) + ':' + pad2(d.getUTCMinutes()); };
+export const dayLabel = t => { const d = isoDay(t); return d === isoDay() ? 'hoy' : d === isoDay(Date.now() + 864e5) ? 'mañana' : DIAS[new Date(t).getUTCDay()] + ' ' + new Date(t).getUTCDate(); };
+export const hm = h => { const m = Math.round(h * 60); return pad2(Math.floor(m / 60) % 24) + ':' + pad2(m % 60); };
+export function ago(t) { const m = Math.round((Date.now() - t) / 6e4); return m < 2 ? 'recién' : m < 60 ? `hace ${m} min` : m < 48 * 60 ? `hace ${Math.round(m / 60)} h` : `hace ${Math.round(m / 1440)} días`; }
+
+/* ---------- viento ---------- */
+export const windLvl = g => g == null ? 0 : g < 13 ? 0 : g < 20 ? 1 : g < 25 ? 2 : 3;
+export const WIND_TXT = ['Viento tranquilo', 'Viento fuerte: agarrá las puertas al abrir', 'Viento muy fuerte: evitá zonas expuestas', 'Viento peligroso: no salgas a la ruta'];
+const DIRS = ['N', 'NNE', 'NE', 'ENE', 'E', 'ESE', 'SE', 'SSE', 'S', 'SSO', 'SO', 'OSO', 'O', 'ONO', 'NO', 'NNO'];
+export const dirTxt = d => d == null || isNaN(d) ? '' : DIRS[Math.round(d / 22.5) % 16];
+
+// Amanecer y atardecer (algoritmo NOAA simplificado), en horas UTC
+export function sunTimes(dateISO, lat, lon) {
+  const d = new Date(dateISO + 'T12:00:00Z');
+  const n = Math.floor((d - Date.UTC(d.getUTCFullYear(), 0, 0)) / 864e5);
+  const g = 2 * Math.PI / 365 * (n - 1);
+  const eq = 229.18 * (0.000075 + 0.001868 * Math.cos(g) - 0.032077 * Math.sin(g) - 0.014615 * Math.cos(2 * g) - 0.040849 * Math.sin(2 * g));
+  const dec = 0.006918 - 0.399912 * Math.cos(g) + 0.070257 * Math.sin(g) - 0.006758 * Math.cos(2 * g) + 0.000907 * Math.sin(2 * g) - 0.002697 * Math.cos(3 * g) + 0.00148 * Math.sin(3 * g);
+  const c = (Math.cos(rad(90.833)) / (Math.cos(rad(lat)) * Math.cos(dec))) - Math.tan(rad(lat)) * Math.tan(dec);
+  if (c > 1 || c < -1) return null;
+  const ha = Math.acos(c) * 180 / Math.PI;
+  return { rise: (720 - 4 * (lon + ha) - eq) / 60, set: (720 - 4 * (lon - ha) - eq) / 60 };
+}
+
+/* ---------- avisos en pantalla ---------- */
+export function toast(msg) { const t = $('#toast'); t.textContent = msg; t.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(() => t.hidden = true, 2800); }
+export async function copy(txt, okMsg) { try { await navigator.clipboard.writeText(txt); toast(okMsg); return true; } catch { toast('No se pudo copiar'); return false; } }
+
+/* ---------- pedidos ---------- */
+export const sources = {};
+export async function getData(name, url, { timeout = 15000, cacheKey, maxAge = 0, valid = d => !!d, init } = {}) {
+  const c = cacheKey ? store.get(cacheKey) : null;
+  if (c && maxAge && Date.now() - c.t < maxAge) { sources[name] = { ok: true, t: c.t }; return { d: c.d, t: c.t, stale: false }; }
+  const ctl = new AbortController(), to = setTimeout(() => ctl.abort(), timeout);
+  try {
+    const r = await fetch(url, { signal: ctl.signal, ...init });
+    if (!r.ok) throw new Error('error ' + r.status);
+    const d = r.status === 204 ? [] : await r.json(); // Veður contesta 204 cuando no hay alertas
+    if (!valid(d)) throw new Error('respuesta vacía');
+    const t = Date.now();
+    if (cacheKey) store.set(cacheKey, { t, d });
+    sources[name] = { ok: true, t }; emit('sources');
+    return { d, t, stale: false };
+  } catch (e) {
+    sources[name] = { ok: false, t: Date.now(), msg: e.name === 'AbortError' ? 'tardó demasiado' : navigator.onLine === false ? 'sin conexión' : /429/.test(e.message) ? 'muchos pedidos juntos' : e instanceof TypeError ? 'no respondió' : e.message, last: c ? c.t : null };
+    emit('sources');
+    return c ? { d: c.d, t: c.t, stale: true } : null;
+  } finally { clearTimeout(to); }
+}

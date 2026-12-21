@@ -1,5 +1,18 @@
-# Ísland · Viaje
+# Ísland
 
-App web instalable (PWA) para un road trip por Islandia: mapa con el progreso del día, clima (Open-Meteo + Veðurstofa Íslands), estado de rutas (Vegagerðin), parkings pagos con recordatorio, y SOS.
+App web instalable (PWA) para moverse por Islandia: un solo mapa con las herramientas del viaje.
 
-Se publica con GitHub Pages desde la rama `main`. En el iPhone: abrir el link en Safari → Compartir → "Agregar a inicio".
+- **Rutas**: estado de cada tramo y cámaras (Vegagerðin).
+- **Clima**: viento, lluvia, nieve y nubes hora por hora sobre el mapa (Open-Meteo), mediciones y alertas (Veðurstofa Íslands), auroras (NOAA).
+- **Parking**: precios, pago con la patente ya copiada y recordatorio.
+- **Cerca**: nafta, baños, súper, piletas, campings y salud (OpenStreetMap).
+- **Viaje**: itinerario, gastos, pendientes y ajustes.
+- **¿Cómo está el camino?**: cruza un recorrido (OSRM) con rutas, viento a la hora de paso, cámaras y luz.
+
+## Cómo está hecha
+
+Sin compilación: HTML, CSS y módulos en `js/`. El mapa usa MapLibre (`vendor/`) con teselas de OpenFreeMap y una base mínima de Natural Earth (`assets/iceland.json`) para cuando no hay señal.
+
+`scripts/fetch-roads.mjs` corre en GitHub Actions cada 30 minutos y publica `data/roads.json`, porque Vegagerðin no acepta pedidos desde el navegador. Si se agrega un archivo a la app, sumarlo a `SHELL` en `sw.js` y subir `V`.
+
+En el iPhone: abrir https://bynicoheuser.github.io/islandia-app/ en Safari, tocar Compartir y elegir "Agregar a inicio".
