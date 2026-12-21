@@ -6,7 +6,7 @@ const SHELL = ['./', 'index.html', 'style.css', 'data.js', 'manifest.webmanifest
   'vendor/maplibre-gl.mjs', 'vendor/maplibre-gl-worker.mjs', 'vendor/maplibre-gl.css', 'assets/iceland.json',
   'assets/overpass-latin-wght-normal.woff2', 'assets/overpass-latin-ext-wght-normal.woff2', 'assets/overpass-latin-600-normal.woff2', 'assets/overpass-latin-800-normal.woff2'];
 const tileKey = u => u.replace(/(\/planet\/)[^/]+(\/\d+\/\d+\/\d+)/, '$1v$2'); // igual que en js/map.js
-self.addEventListener('install', e => e.waitUntil(caches.open(V).then(c => c.addAll(SHELL)).then(() => self.skipWaiting())));
+self.addEventListener('install', e => e.waitUntil(caches.open(V).then(c => c.addAll(SHELL).then(() => c.add('data/roads.json').catch(() => {}))).then(() => self.skipWaiting())));
 self.addEventListener('activate', e => e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== V && k !== T).map(k => caches.delete(k)))).then(() => self.clients.claim())));
 self.addEventListener('fetch', e => {
   if (e.request.method !== 'GET') return;

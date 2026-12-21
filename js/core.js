@@ -68,14 +68,14 @@ export async function getData(name, url, { timeout = 15000, cacheKey, maxAge = 0
   try {
     const r = await fetch(url, { signal: ctl.signal, ...init });
     if (!r.ok) throw new Error('error ' + r.status);
-    const d = await r.json();
+    const d = r.status === 204 ? [] : await r.json(); // Veður contesta 204 cuando no hay alertas
     if (!valid(d)) throw new Error('respuesta vacía');
     const t = Date.now();
     if (cacheKey) store.set(cacheKey, { t, d });
     sources[name] = { ok: true, t }; emit('sources');
     return { d, t, stale: false };
   } catch (e) {
-    sources[name] = { ok: false, t: Date.now(), msg: e.name === 'AbortError' ? 'tardó demasiado' : navigator.onLine === false ? 'sin conexión' : e.message, last: c ? c.t : null };
+    sources[name] = { ok: false, t: Date.now(), msg: e.name === 'AbortError' ? 'tardó demasiado' : navigator.onLine === false ? 'sin conexión' : /429/.test(e.message) ? 'muchos pedidos juntos' : e instanceof TypeError ? 'no respondió' : e.message, last: c ? c.t : null };
     emit('sources');
     return c ? { d: c.d, t: c.t, stale: true } : null;
   } finally { clearTimeout(to); }

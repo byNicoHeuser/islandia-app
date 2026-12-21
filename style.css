@@ -99,7 +99,7 @@ svg{flex:none}
 .tagx{padding:10px 0;font-weight:650}
 .legend{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:14.5px;padding-top:8px}.legend span{display:flex;align-items:center;gap:7px}.legend i{width:20px;height:7px;border-radius:4px;background:var(--c)}
 .legend.tight{padding:0;gap:4px 14px;font-size:13.5px;color:var(--soft)}
-details summary{font-weight:700;min-height:44px;display:flex;align-items:center;cursor:pointer;color:var(--lupin)}
+#body details summary{font-weight:700;min-height:44px;display:flex;align-items:center;cursor:pointer;color:var(--lupin)}
 
 /* rutas */
 .tally{display:grid;grid-template-columns:repeat(3,auto);justify-content:space-between;gap:12px;font-size:15px;line-height:1.2}
@@ -122,7 +122,7 @@ input[type=range]{flex:1;height:44px;accent-color:var(--lupin)}
 .hours>div{flex:none;width:52px;display:flex;flex-direction:column;align-items:center;gap:3px}
 .hours .col{height:54px;display:flex;align-items:flex-end}.hours .col i{width:14px;border-radius:4px 4px 0 0;background:#24805a}.hours .col .b1{background:var(--sign)}.hours .col .b2{background:#c4520f}.hours .col .b3{background:var(--red)}
 .days li{display:grid;grid-template-columns:3.6em 1fr auto auto;gap:10px;align-items:center;padding:9px 0;border-bottom:1px solid var(--rule);font-size:15px}.days li:last-child{border:0}
-.warn{display:flex;gap:12px;padding:12px;border-radius:14px;background:light-dark(#fff3c0,#453c13)}.warn svg{width:42px;height:42px}.warn b{display:block;line-height:1.25}.warn small{color:inherit}
+.warn{display:flex;gap:12px;padding:12px;border-radius:14px;background:light-dark(#fff3c0,#453c13)}.warn svg{width:42px;height:42px}.warn b{display:block;line-height:1.25}.warn small{color:inherit}.warn p{font-size:14px;line-height:1.35;margin:3px 0 10px}.plain .ko{white-space:normal;text-align:right}
 
 /* camino */
 .verdict{display:flex;align-items:center;gap:14px;padding:16px;border-radius:16px;background:var(--well)}

@@ -19,7 +19,7 @@ const line = (coords, props) => ({ type: 'Feature', properties: props || {}, geo
 export const TOWNS = [['Reykjavík', 64.146, -21.94], ['Keflavík (aeropuerto)', 63.985, -22.605], ['Selfoss', 63.933, -21.003], ['Vík', 63.419, -19.006], ['Kirkjubæjarklaustur', 63.79, -18.058], ['Höfn', 64.254, -15.208], ['Egilsstaðir', 65.265, -14.395], ['Mývatn (Reykjahlíð)', 65.642, -16.91], ['Húsavík', 66.045, -17.338], ['Akureyri', 65.684, -18.09], ['Blönduós', 65.66, -20.28], ['Borgarnes', 64.538, -21.92], ['Stykkishólmur', 65.075, -22.73], ['Ísafjörður', 66.075, -23.135]].map(t => ({ n: t[0], lat: t[1], lon: t[2] }));
 
 const empty = () => ({ type: 'geojson', data: FC() });
-const blank = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==';
+const blank = Object.assign(document.createElement('canvas'), { width: 2, height: 2 }).toDataURL();
 const BOX = { w: -25.4, e: -12.6, s: 62.9, n: 66.9 };
 const vis = v => ({ visibility: v ? 'visible' : 'none' });
 const z = (...a) => ['interpolate', ['exponential', 1.5], ['zoom'], ...a];
@@ -36,7 +36,7 @@ function style() {
       base: { type: 'geojson', data: baseData || FC() }, towns: { type: 'geojson', data: FC(TOWNS.map(t => pt(t, { n: t.n.split(' (')[0] }))) },
       omt: { type: 'vector', url: 'https://tiles.openfreemap.org/planet', attribution: '<a href="https://openfreemap.org">OpenFreeMap</a> © <a href="https://www.openmaptiles.org/">OpenMapTiles</a> © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>' },
       field: { type: 'image', url: blank, coordinates: [[BOX.w, BOX.n], [BOX.e, BOX.n], [BOX.e, BOX.s], [BOX.w, BOX.s]] },
-      roads: empty(), points: empty(), cams: empty(), wind: empty(), stations: empty(), parks: empty(), services: empty(), trip: empty(), stops: empty(), route: empty(), me: empty(), acc: empty(), car: empty(), pin: empty()
+      roads: empty(), points: empty(), alerts: empty(), cams: empty(), wind: empty(), stations: empty(), parks: empty(), services: empty(), trip: empty(), stops: empty(), route: empty(), me: empty(), acc: empty(), car: empty(), pin: empty()
     },
     layers: [
       { id: 'bg', type: 'background', paint: { 'background-color': C.land } },
@@ -54,6 +54,8 @@ function style() {
       omt('road-case', 'line', 'transportation', { filter: ['in', ['get', 'class'], ['literal', ['motorway', 'trunk', 'primary', 'secondary']]], layout: { 'line-cap': 'round' }, paint: { 'line-color': C.roadCase, 'line-width': z(5, 1.4, 10, 5, 16, 18) } }),
       omt('road', 'line', 'transportation', { filter: ['in', ['get', 'class'], ['literal', ['motorway', 'trunk', 'primary', 'secondary']]], layout: { 'line-cap': 'round' }, paint: { 'line-color': C.road, 'line-width': z(5, .6, 10, 3, 16, 14) } }),
       omt('building', 'fill', 'building', { minzoom: 14, paint: { 'fill-color': C.roadCase, 'fill-opacity': .6 } }),
+      { id: 'alerts', type: 'fill', source: 'alerts', layout: vis(false), paint: { 'fill-color': ['get', 'c'], 'fill-opacity': .14 } },
+      { id: 'alerts-line', type: 'line', source: 'alerts', layout: vis(false), paint: { 'line-color': ['get', 'c'], 'line-width': 2.5 } },
       { id: 'trip', type: 'line', source: 'trip', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': C.me, 'line-width': ['case', ['get', 'on'], 5, 2.5], 'line-opacity': ['case', ['get', 'on'], .95, .45] } },
       { id: 'route', type: 'line', source: 'route', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': C.ink, 'line-width': z(5, 7, 12, 14), 'line-opacity': .9 } },
       { id: 'roads-case', type: 'line', source: 'roads', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': C.halo, 'line-width': z(5, 3, 12, 10) } },
@@ -72,7 +74,7 @@ function style() {
       { id: 'cams', type: 'symbol', source: 'cams', minzoom: 6.8, layout: { ...vis(false), 'icon-image': 'cam', 'icon-size': z(6, .55, 11, 1), 'icon-padding': 1 } },
       { id: 'points', type: 'symbol', source: 'points', layout: { ...vis(false), 'icon-image': ['case', ['get', 'ban'], 'closed', 'warn'], 'icon-size': z(5, .45, 11, 1), 'icon-allow-overlap': true } },
       { id: 'wind', type: 'symbol', source: 'wind', filter: ['any', ['>=', ['zoom'], 6], ['get', 'far']], layout: { ...vis(false), 'icon-image': 'arrow', 'icon-rotate': ['+', ['get', 'd'], 180], 'icon-size': ['interpolate', ['linear'], ['get', 'f'], 0, .55, 25, 1.05], 'icon-allow-overlap': true, 'text-field': ['get', 'l'], 'text-font': BOLD, 'text-size': 13, 'text-offset': [0, 1.25], 'text-anchor': 'top', 'text-optional': true, 'symbol-sort-key': ['-', 0, ['get', 'g']] }, paint: { ...halo(), 'icon-color': C.ink } },
-      { id: 'stations', type: 'symbol', source: 'stations', minzoom: 7.5, layout: { ...vis(false), 'icon-image': ['concat', 'st', ['get', 'lv']], 'text-field': ['get', 'l'], 'text-font': BOLD, 'text-size': 12, 'icon-padding': 1 }, paint: { 'text-color': ['match', ['get', 'lv'], 1, '#17303a', '#fff'] } },
+      { id: 'stations', type: 'symbol', source: 'stations', minzoom: 6, layout: { ...vis(false), 'icon-image': ['concat', 'st', ['get', 'lv']], 'text-field': ['get', 'l'], 'text-font': BOLD, 'text-size': 12, 'icon-padding': 1 }, paint: { 'text-color': ['match', ['get', 'lv'], 1, '#17303a', '#fff'] } },
       { id: 'stops', type: 'symbol', source: 'stops', layout: { 'icon-image': ['case', ['get', 'opt'], 'stopopt', 'stop'], 'icon-allow-overlap': true, 'text-allow-overlap': true, 'text-field': ['get', 'l'], 'text-font': BOLD, 'text-size': 13 }, paint: { 'text-color': ['case', ['get', 'opt'], '#4a3ba6', '#fff'] } },
       { id: 'car', type: 'symbol', source: 'car', layout: { 'icon-image': 'car', 'icon-allow-overlap': true } },
       { id: 'pin', type: 'symbol', source: 'pin', layout: { 'icon-image': 'pin', 'icon-anchor': 'bottom', 'icon-allow-overlap': true } },
@@ -138,6 +140,7 @@ export async function initMap() {
   map = new ml.Map({ container: 'map', style: style(), bounds: [[-24.6, 63.2], [-13.4, 66.6]], maxBounds: [[-40, 54], [2, 72.5]], minZoom: 3.6, maxZoom: 18, dragRotate: false, pitchWithRotate: false, attributionControl: false });
   map.touchZoomRotate.disableRotation();
   map.addControl(new ml.AttributionControl({ compact: true }), 'top-left');
+  map.once('idle', () => document.querySelector('.maplibregl-ctrl-attrib')?.classList.remove('maplibregl-compact-show'));
   const setup = async () => {
     await addImages(); ready = true; baseVisible();
     for (const k in data) map.getSource(k)?.setData(data[k]);
@@ -155,7 +158,7 @@ function baseVisible() { if (ready) for (const l of ['b-sea', 'b-ice', 'b-road',
 export function setData(k, features) { data[k] = FC(features); if (ready) map.getSource(k)?.setData(data[k]); }
 function setVis(k, v) { shown[k] = v; if (ready && map.getLayer(k)) map.setLayoutProperty(k, 'visibility', v ? 'visible' : 'none'); }
 // muestra solo las capas de la herramienta activa
-const TOOL_LAYERS = ['roads', 'roads-case', 'roads-closed', 'points', 'cams', 'field', 'wind', 'stations', 'parks', 'services', 'trip', 'stops', 'route'];
+const TOOL_LAYERS = ['alerts', 'alerts-line', 'roads', 'roads-case', 'roads-closed', 'points', 'cams', 'field', 'wind', 'stations', 'parks', 'services', 'trip', 'stops', 'route'];
 export function showLayers(list) { TOOL_LAYERS.forEach(l => setVis(l, list.includes(l))); }
 
 const HIT = ['pin', 'car', 'points', 'cams', 'parks', 'services', 'stops', 'stations', 'roads'];
@@ -173,6 +176,7 @@ export function drawRoads(only) {
   setData('cams', live.cams.map(c => pt(c, { id: c.id })));
 }
 export function drawStations() { setData('stations', live.stations.map((s, i) => pt(s, { id: i, l: String(Math.round(s.fg ?? s.f)), lv: windLvl(s.fg ?? s.f) }))); }
+export const drawAlerts = list => setData('alerts', list.filter(a => a.poly.length > 2).map(a => ({ type: 'Feature', properties: { c: ['', '#e0b400', '#e0671c', '#d3172f'][a.color] }, geometry: { type: 'Polygon', coordinates: [a.poly.map(p => [p[1], p[0]])] } })));
 export const drawParks = list => setData('parks', list.map((p, i) => pt(p, { id: i, n: p.n })));
 export const drawServices = k => setData('services', (live.services || []).map((s, i) => ({ s, i })).filter(x => x.s.k === k).map(x => pt(x.s, { id: x.i, k: x.s.k, o: x.s.n ? 0 : 1 })));
 export const drawTrip = (lines, stops) => { setData('trip', lines.map(l => line(l.c, { on: l.on }))); setData('stops', stops.map(s => pt(s, { id: s.id, l: String(s.num), opt: !!s.opt }))); };

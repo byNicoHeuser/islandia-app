@@ -62,14 +62,14 @@ export async function loadVedur() {
   const [st, ob, wr] = await Promise.all([
     getData('Estaciones (Veður)', 'https://api.vedur.is/weather/stations?active=true', { cacheKey: 'c.vstations', maxAge: 7 * 864e5, valid: Array.isArray }),
     getData('Mediciones (Veður)', 'https://api.vedur.is/weather/observations/aws/hour/latest?parameters=basic', { cacheKey: 'c.vobs', valid: Array.isArray }),
-    getData('Alertas (Veður)', 'https://api.vedur.is/cap/v1/capbroker/active/category/Met/', { valid: Array.isArray })
+    loadAlerts()
   ]);
   if (st && ob) {
     const by = new Map(st.d.map(s => [s.station, s]));
     live.vedur = ob.d.map(o => { const s = by.get(o.station); return s && { n: o.name || s.name, lat: +s.lat, lon: +s.lon, f: num(o.f), fg: num(o.fg), d: num(o.d), t: num(o.t), time: isDate(o.time) }; }).filter(o => o && o.lat && o.f != null);
   }
-  live.warnings = wr ? wr.d.map(readCap) : null;
-  mergeStations(); emit('wx');
+  live.warnings = wr;
+  live.wxTried = true; mergeStations(); emit('wx');
 }
 function mergeStations() {
   // solo mediciones de las últimas 3 horas; si dos estaciones coinciden gana la de ruta (trae temperatura del asfalto)
@@ -77,14 +77,31 @@ function mergeStations() {
   const road = (live.roadStations || []).filter(fresh);
   live.stations = road.concat((live.vedur || []).filter(s => fresh(s) && !road.some(r => Math.abs(r.lat - s.lat) < .01 && Math.abs(r.lon - s.lon) < .02)));
 }
-// El aviso CAP puede venir en varios formatos: se toma lo que haya.
-function readCap(w) {
-  const a = w.alert || w, infos = [].concat(a.info || a.infos || a);
-  const i = infos.find(x => /^en/i.test(x.language || '')) || infos[0] || {};
-  const areas = [].concat(i.area || i.areas || []).map(x => typeof x === 'string' ? x : x.areaDesc || '').filter(Boolean);
-  const color = /red|extreme/i.test(JSON.stringify([i.severity, i.parameter, i.color])) ? 'roja' : /orange|severe/i.test(JSON.stringify([i.severity, i.parameter, i.color])) ? 'naranja' : 'amarilla';
-  return { title: i.headline || i.event || 'Alerta meteorológica', txt: i.description || '', areas, color, from: +new Date(i.onset || i.effective) || 0, to: +new Date(i.expires) || 0 };
+// La lista trae solo identificadores: el detalle de cada alerta se pide aparte.
+const CAP = 'https://api.vedur.is/cap/v1/capbroker/', capSeen = store.get('c.caps', {});
+async function loadAlerts() {
+  const l = await getData('Alertas (Veður)', CAP + 'active/category/Met', { valid: Array.isArray });
+  if (!l) return null;
+  const all = await Promise.all(l.d.slice(0, 30).map(async m => {
+    if (!capSeen[m.identifier]) try { const r = await fetch(`${CAP}sender/${encodeURIComponent(m.sender)}/identifier/${encodeURIComponent(m.identifier)}/sent/${encodeURIComponent(m.sent)}/json`); if (r.ok) capSeen[m.identifier] = (await r.json()).alert; } catch {}
+    return capSeen[m.identifier] ? readCap(capSeen[m.identifier]) : { title: 'Alerta sin detalle', txt: '', area: '', color: 1, from: 0, to: 0, poly: [] };
+  }));
+  const ids = new Set(l.d.map(m => m.identifier)); for (const k in capSeen) if (!ids.has(k)) delete capSeen[k];
+  store.set('c.caps', capSeen);
+  return all.filter(a => a && (!a.to || a.to > Date.now())).sort((a, b) => b.color - a.color || a.from - b.from);
 }
+const EVENT = { Wind: 'Viento', Snow: 'Nieve', Rain: 'Lluvia', SnowIce: 'Nieve y hielo', 'Snow-ice': 'Nieve y hielo', Thunderstorm: 'Tormenta eléctrica', Fog: 'Niebla', Coastalevent: 'Oleaje', 'Extreme low temperature': 'Frío extremo' };
+export const ALERT = ['', 'amarilla', 'naranja', 'roja'];
+function readCap(a) {
+  if (a.msgType === 'Cancel') return null;
+  const all = [].concat(a.info || []), i = all.find(x => /^en/i.test(x.language || '')) || all[0]; if (!i) return null;
+  const one = x => [].concat(x || [])[0] || {}, area = one(i.area), code = one(i.eventCode).value, col = String(one(i.parameter).value || '') + i.severity;
+  const time = t => +new Date(String(t || '').replace(/[+-]00:00$/, 'Z')) || 0;
+  return { title: EVENT[code] || String(i.event || 'Mal tiempo').replace(/^Weather Warning: /, ''), txt: i.description || i.headline || '', area: area.areaDesc || '',
+    color: /red|extreme/i.test(col) ? 3 : /orange|severe/i.test(col) ? 2 : 1, from: time(i.onset), to: time(i.expires),
+    poly: String([].concat(area.polygon || [])[0] || '').trim().split(/\s+/).map(p => p.split(',').map(Number)).filter(p => p.length === 2 && !p.some(isNaN)) };
+}
+export function inPoly(p, poly) { let c = false; for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) { const [a, b] = poly[i], [d, e] = poly[j]; if ((a > p.lat) !== (d > p.lat) && p.lon < (e - b) * (p.lat - a) / (d - a) + b) c = !c; } return c; }
 export const nearest = (list, p, ok = () => true) => { let b = null, bd = 1e9; for (const x of list || []) if (ok(x)) { const d = km(p, x); if (d < bd) { bd = d; b = x; } } return b && { x: b, d: bd }; };
 
 /* ---------- pronóstico en grilla para todo el mapa ---------- */
@@ -94,7 +111,7 @@ const HOURS = 'wind_speed_10m,wind_gusts_10m,wind_direction_10m,precipitation,sn
 export async function loadGrid() {
   const r = await getData('Pronóstico del mapa (Open-Meteo)', `${OM}&latitude=${GRID.map(g => g[0])}&longitude=${GRID.map(g => g[1])}&hourly=${HOURS}&forecast_days=3`,
     { cacheKey: 'c.grid2', maxAge: 3600e3, timeout: 25000, valid: d => Array.isArray(d) && d.length === GRID.length });
-  if (!r) return emit('wx');
+  live.gridTried = true; if (!r) return emit('wx');
   const h0 = r.d[0].hourly;
   live.grid = { t: r.t, stale: r.stale, times: h0.time.map(t => +new Date(t + 'Z')),
     pts: r.d.map((x, i) => ({ lat: GRID[i][0], lon: GRID[i][1], f: x.hourly.wind_speed_10m, g: x.hourly.wind_gusts_10m, d: x.hourly.wind_direction_10m, p: x.hourly.precipitation, s: x.hourly.snowfall, c: x.hourly.cloud_cover, t: x.hourly.temperature_2m })) };
@@ -146,7 +163,8 @@ export async function loadServices(force) {
   const q = `[out:json][timeout:60];area["ISO3166-1"="IS"][admin_level=2]->.a;(nwr[amenity~"^(fuel|toilets|hospital|clinic|pharmacy)$"](area.a);nwr[shop~"^(supermarket|convenience)$"](area.a);nwr[tourism=camp_site](area.a);nwr[leisure=sports_centre][sport=swimming](area.a);nwr[amenity=public_bath](area.a););out tags center qt;`;
   const old = store.get('c.osm', null);
   if (old && !force && Date.now() - old.t < 30 * 864e5) { live.services = old.d; return emit('services'); }
-  const r = await getData('Nafta, baños y súper (OpenStreetMap)', 'https://overpass-api.de/api/interpreter?data=' + encodeURIComponent(q), { timeout: 70000, valid: d => d.elements && d.elements.length });
+  let r = null; // dos servidores públicos: el principal a veces rechaza pedidos
+  for (const h of ['overpass-api.de', 'overpass.private.coffee']) if (!r) r = await getData('Nafta, baños y súper (OpenStreetMap)', `https://${h}/api/interpreter?data=${encodeURIComponent(q)}`, { timeout: 70000, valid: d => d.elements && d.elements.length });
   if (r) {
     live.services = r.d.elements.map(e => {
       const t = e.tags || {}, c = e.center || e; if (t.access === 'private') return null;

@@ -1,6 +1,6 @@
 // "¿Cómo está el camino?": cruza el recorrido con estado de rutas, viento a la hora de paso, cámaras y luz.
 import { getData, store, km, sunTimes, isoDay, windLvl } from './core.js';
-import { live, gridAt, hourIdx, roadsStale } from './feeds.js';
+import { live, gridAt, hourIdx, roadsStale, inPoly, ALERT } from './feeds.js';
 
 const routeKey = pts => pts.map(p => p.lat.toFixed(4) + ',' + p.lon.toFixed(4)).join(';');
 export async function route(pts) {
@@ -70,15 +70,21 @@ export function analyze(rt, depart) {
   const arrive = depart + rt.h * 3600e3, end = pts[pts.length - 1], sun = sunTimes(isoDay(arrive), end.lat, end.lon);
   const ah = (arrive - new Date(isoDay(arrive) + 'T00:00:00Z')) / 3600e3, dark = sun ? ah > sun.set || ah < sun.rise : false;
 
+  // alertas de Veður vigentes a la hora de pasar por cada zona
+  const alerts = (live.warnings || []).filter(a => a.poly.length > 2 && pts.some((p, i) => { if (i % 20 && i < pts.length - 1) return false; const t = depart + rt.h * 3600e3 * p.cum / total; return t >= a.from - 1800e3 && (!a.to || t <= a.to) && inPoly(p, a.poly); }));
+  const al = Math.max(0, ...alerts.map(a => a.color));
+
   const closed = segs.filter(s => s.sev >= 8), ban = points.filter(p => p.ban), bad = segs.filter(s => s.sev >= 2 && s.sev < 8);
   const noRoads = !live.roads || roadsStale() || coverage < .5, gl = windLvl(gust && gust.g);
   const worst = Math.max(0, ...segs.map(s => s.sev));
-  const level = closed.length || ban.length || gl === 3 ? 'stop' : worst >= 4 || gl === 2 ? 'hard' : noRoads || missWind ? 'unknown' : bad.length || gl === 1 || dark ? 'care' : 'ok';
-  const TITLE = { stop: gl === 3 && !closed.length && !ban.length ? 'No salgas: viento peligroso' : 'No se puede pasar', hard: 'Mejor esperar', care: 'Se puede, con cuidado', ok: 'Camino despejado', unknown: 'Faltan datos para decirte' };
+  const level = closed.length || ban.length || gl === 3 || al === 3 ? 'stop' : worst >= 4 || gl === 2 || al === 2 ? 'hard' : noRoads || missWind || live.warnings === null ? 'unknown' : bad.length || gl === 1 || al === 1 || dark ? 'care' : 'ok';
+  const TITLE = { stop: closed.length || ban.length ? 'No se puede pasar' : gl === 3 ? 'No salgas: viento peligroso' : 'No salgas: alerta roja', hard: 'Mejor esperar', care: 'Se puede, con cuidado', ok: 'Camino despejado', unknown: 'Faltan datos para decirte' };
   const why = [];
   if (closed.length) why.push(closed.length === 1 ? `${closed[0].name}: ${closed[0].label.toLowerCase()}` : `${closed.length} tramos cerrados o intransitables`);
   if (ban.length) why.push('Prohibido circular en un punto del camino');
   if (gust && gl) why.push(`Ráfagas de ${Math.round(gust.g)} m/s`);
+  for (const a of alerts.slice(0, 2)) why.push(`Alerta ${ALERT[a.color]} en ${a.area || 'el camino'}: ${a.title.toLowerCase()}`);
+  if (live.warnings === null) why.push('No se pudieron ver las alertas de Veður');
   if (bad.length) why.push(`${bad.length === 1 ? 'Un tramo' : bad.length + ' tramos'} con ${[...new Set(bad.map(s => s.label.toLowerCase()))].slice(0, 3).join(', ')}`);
   if (dark) why.push('Llegás de noche');
   if (!live.roads) why.push('No hay estado de rutas'); else if (roadsStale()) why.push('El estado de rutas está viejo');
