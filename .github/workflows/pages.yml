@@ -26,6 +26,9 @@ jobs:
       - name: Bajar estado de rutas de Vegagerðin
         run: node scripts/fetch-roads.mjs
         continue-on-error: true
+      - name: Bajar pronóstico de Veður
+        run: node scripts/fetch-forecast.mjs
+        continue-on-error: true
       - name: Bajar estado de campings de Parka
         run: node scripts/fetch-camps.mjs
         continue-on-error: true

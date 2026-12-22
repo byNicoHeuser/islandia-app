@@ -12,5 +12,7 @@ jobs:
           node-version: 22
       - name: Sintaxis
         run: for f in js/*.js scripts/*.mjs data.js sw.js; do node --check "$f"; done
+      - name: Leer el pronóstico de Veður
+        run: node scripts/fetch-forecast.mjs
       - name: Leer el estado de campings de Parka
         run: node scripts/fetch-camps.mjs && cat data/campings.json
