@@ -1,10 +1,11 @@
 // Herramientas del mapa: Rutas, Clima, Parking, Cerca, un lugar, el camino y SOS.
-import { $, esc, store, on, km, fmtKm, fmtDur, plural, hUTC, hm, dayLabel, isoDay, ago, toast, copy, navUrl, appleUrl, windLvl, meanLvl, WIND_TXT, dirTxt, sunTimes, DIAS, inIceland, emit, pad2 } from './core.js';
-import { live, COND, roadsStale, nearest, pointForecast, placeGusts, gustIdx, aurora, hourIdx, gridAt, SERV, ALERT, loadServices, campShut, loadRoads, searchPlaces } from './feeds.js';
+import { $, esc, store, on, km, fmtKm, fmtDur, plural, hUTC, hm, dayLabel, isoDay, ago, toast, copy, navUrl, appleUrl, U, inIceland, emit, pad2 } from './core.js';
+import { live, CLS, roadsStale, nearest, pointForecast, SERV, loadServices, loadGas, campShut, loadRoads, searchPlaces } from './feeds.js';
 import * as M from './map.js';
-import { state, here, view, act, onInput, open, back, render, current, relayer, setSnap, seg, chips, lv, lvm, SIGN } from './ui.js';
+import { state, here, view, act, onInput, open, back, render, current, seg, chips, lv, lvm, SIGN, wxIcon } from './ui.js';
+import { forecast, stationLine, legend, pickSpot } from './wx.js';
 import { route, analyze, routeGusts } from './route.js';
-import { trip, dayIndex, dayStops } from './trip.js';
+import { trip, dayStops } from './trip.js';
 
 const from = () => here() || M.center();
 const dist = p => { const h = here(); return h ? fmtKm(km(h, p)) : ''; };
@@ -17,25 +18,26 @@ const place = p => { open('lugar', p); };
 const camPic = (c, s = c.shots[0]) => `<button class="cam" data-act="cam:${esc(c.id)}"><img loading="lazy" src="${esc(s.url)}" alt="" data-cam><span>${esc(c.n)}</span></button>`;
 let onlyBad = store.get('onlyBad', false);
 view('rutas', {
-  title: 'Estado de rutas', snap: 'peek', layers: () => ['roads', 'roads-case', 'roads-closed', 'points', 'cams'],
+  title: 'Estado de rutas', snap: 'peek', layers: () => ['roads', 'roads-mont', 'roads-case', 'roads-closed', 'points', 'cams'],
+  legend: () => legend(['Rutas', ...['ok', 'ice', 'hard', 'shut', 'mont'].map(k => [CLS[k].color, CLS[k].short])]),
   html() {
     if (!live.roads) return `<p class="lead">${live.roadsTried ? 'No se pudo bajar el estado de rutas.' : 'Bajando el estado de rutas…'}</p><div class="row wrap"><button class="btn" data-act="reload">Probar de nuevo</button><a class="btn alt" href="https://umferdin.is/en" target="_blank" rel="noopener">Abrir Umferðin</a></div>`;
     const seen = live.roads.filter(r => r.geo && r.geo.some(l => l.some((c, i) => i % 3 === 0 && M.inView({ lat: c[0], lon: c[1] }))));
-    const shut = seen.filter(r => r.sev >= 8), bad = seen.filter(r => r.sev >= 2 && r.sev < 8), pts = live.points.filter(M.inView), cams = live.cams.filter(M.inView);
+    const of = k => seen.filter(r => r.cls === k), shut = of('shut'), hard = of('hard'), ice = of('ice'), mont = of('mont'), pts = live.points.filter(M.inView), cams = live.cams.filter(M.inView);
     const me = from(); cams.sort((a, b) => km(me, a) - km(me, b));
-    const list = [...shut, ...bad];
-    return `<div class="tally"><div class="${shut.length ? 'bad' : ''}"><b>${shut.length}</b> ${shut.length === 1 ? 'cerrada' : 'cerradas'}</div><div><b>${bad.length}</b> con hielo o nieve</div><div><b>${seen.length - list.length}</b> sin problemas</div></div>
-      <p class="note ${roadsStale() ? 'old' : ''}">En lo que ves del mapa. Vegagerðin, ${ago(live.roadsT)}.${roadsStale() ? ' Puede haber cambiado: confirmá en <a href="https://umferdin.is/en" target="_blank" rel="noopener">Umferðin</a>.' : ''}</p>
+    const list = [...shut, ...hard, ...ice], n = (k, l, t) => `<div style="--c:${CLS[k].color}"><b>${l.length}</b> ${t}</div>`;
+    return `<div class="tally">${n('shut', shut, shut.length === 1 ? 'cerrada' : 'cerradas')}${n('hard', hard, hard.length === 1 ? 'difícil' : 'difíciles')}${n('ice', ice, 'hielo o nieve')}${n('ok', of('ok'), of('ok').length === 1 ? 'libre' : 'libres')}</div>
+      <p class="note ${roadsStale() ? 'old' : ''}">Tramos en lo que ves del mapa. Vegagerðin, ${ago(live.roadsT)}.${mont.length ? ` Aparte hay ${plural(mont.length, 'camino', 'caminos')} sin servicio invernal, intransitables.` : ''}${roadsStale() ? ' Puede haber cambiado: confirmá en <a href="https://umferdin.is/en" target="_blank" rel="noopener">Umferðin</a>.' : ''}</p>
       <button class="switch" role="switch" aria-checked="${onlyBad}" data-act="onlybad"><span>Mostrar solo rutas con problemas</span><i></i></button>
       ${cams.length ? `<h3>Cámaras en esta zona</h3><div class="strip cams">${cams.slice(0, 12).map(c => camPic(c)).join('')}</div>` : ''}
       ${list.length ? `<h3>Para tener en cuenta</h3><ul class="list">${list.slice(0, 40).map(r => `<li><button data-act="road:${r.id}"><i class="sw" style="--c:${r.color}"></i><span><b>${esc(r.name)}</b><small>${esc(r.label)}${r.extra ? ', ' + esc(r.extra) : ''}</small></span></button></li>`).join('')}</ul>${list.length > 40 ? `<p class="note">Hay ${list.length - 40} más. Acercá el mapa para verlos.</p>` : ''}` : ''}
       ${pts.length ? `<h3>Avisos</h3><ul class="list">${pts.slice(0, 20).map(p => `<li><button data-act="point:${live.points.indexOf(p)}"><i class="sw" style="--c:#ffcf1f"></i><span><b>${esc(p.label)}</b><small>${esc(p.txt)}</small></span></button></li>`).join('')}</ul>` : ''}
-      <details><summary>Qué significa cada color</summary><div class="legend">${Object.entries(COND).filter(([k]) => !/^OFAERT_ANNAD$/.test(k)).map(([, c]) => `<span><i style="--c:${c[1]}"></i>${c[0]}</span>`).join('')}</div></details>
+      <details><summary>Qué significa cada color</summary><ul class="plain">${Object.values(CLS).map(c => `<li><i class="sw" style="--c:${c.color}"></i><span><b>${c.short[0].toUpperCase() + c.short.slice(1)}</b><small>${c.long}</small></span></li>`).join('')}</ul></details>
       <div class="row wrap"><a class="btn alt" href="https://umferdin.is/en" target="_blank" rel="noopener">Umferðin</a><a class="btn alt" href="tel:1777">Llamar al 1777</a></div>`;
   }
 });
 act('onlybad', () => { onlyBad = !onlyBad; store.set('onlyBad', onlyBad); drawRoads(); render(); });
-export const drawRoads = () => M.drawRoads(onlyBad && live.roads ? live.roads.filter(r => r.sev >= 2) : null);
+export const drawRoads = () => M.drawRoads(onlyBad && live.roads ? live.roads.filter(r => ['ice', 'hard', 'shut'].includes(r.cls)) : null);
 act('reload', () => { toast('Actualizando…'); emit('refresh'); });
 act('road', id => {
   const r = (live.roads || []).find(x => String(x.id) === String(id)); if (!r) return;
@@ -66,65 +68,6 @@ view('camara', {
   }
 });
 document.addEventListener('error', e => { if (e.target.dataset?.cam !== undefined) e.target.closest('.cam, figure')?.classList.add('off'); }, true);
-const stationLine = ({ x, d }) => `<div class="meas"><span>Medido en <b>${esc(x.n)}</b>, a ${fmtKm(d)}<small>${hUTC(x.time)}</small></span><span>${x.t == null ? '' : `<b>${Math.round(x.t)}°</b>`} ráfagas ${lv(x.fg ?? x.f)}${x.road == null ? '' : `<small>Asfalto ${Math.round(x.road)}°${x.road <= 0 ? ', puede haber hielo' : ''}</small>`}</span></div>`;
-
-/* ================= CLIMA ================= */
-let mode = 'wind', step = 0, playing = null, spot = null;
-const t0 = () => Math.floor(Date.now() / 3600e3) * 3600e3;
-const when = () => t0() + step * 3600e3;
-const wxLayers = () => ['alerts', 'alerts-line', ...((mode === 'gust' ? live.gust : live.grid) ? ['field', ...(mode === 'wind' || mode === 'gust' ? ['wind'] : [])] : []), ...(mode === 'gust' && step === 0 ? ['stations'] : [])];
-const LEG = { wind: ['#ffcf1f', 'fuerte, 10', '#e0671c', 'muy fuerte, 15', '#d3172f', 'peligroso, 20 m/s'], gust: ['#ffcf1f', 'fuerte, 13', '#e0671c', 'muy fuerte, 20', '#d3172f', 'peligroso, 25 m/s'], rain: ['#1e50be', 'lluvia', '#6e46d2', 'nieve'], sky: ['#28c88c', 'despejado', '#8c9ba5', 'nublado'] };
-view('clima', {
-  title: 'Clima en el mapa', snap: 'peek', layers: wxLayers,
-  enter() { step = Math.min(step, 47); drawField(); M.zoomOut(6.4); const p = here(); if (p) loadSpot(p, 'Donde estás'); else loadSpot(dayStops()[0] || M.TOWNS[0]); },
-  html() {
-    const g = mode === 'gust' ? live.gust : live.grid, i = fieldIdx(), t = when(), L = LEG[mode], tried = mode === 'gust' ? live.gustTried : live.gridTried;
-    return `${seg('wxmode', [['wind', 'Viento'], ['gust', 'Ráfagas'], ['rain', 'Lluvia'], ['sky', 'Cielo']], mode)}
-      ${g ? `<div class="time"><button class="ic" data-act="play" aria-label="${playing ? 'Pausar' : 'Ver cómo cambia'}">${playing ? '<svg viewBox="0 0 24 24"><path d="M8 5v14M16 5v14"/></svg>' : '<svg viewBox="0 0 24 24"><path d="M8 5l11 7-11 7z" fill="currentColor"/></svg>'}</button>
-        <input type="range" min="0" max="47" value="${step}" data-input="step" aria-label="Hora del pronóstico"><output id="when">${dayLabel(t)} ${hUTC(t)}</output></div>
-        <div class="legend tight">${[0, 2, 4].filter(k => L[k]).map(k => `<span><i style="--c:${L[k]}"></i>${L[k + 1]}</span>`).join('')}</div>${i < 0 ? '<p class="note old">Este pronóstico guardado ya no cubre esa hora. Conectate para actualizarlo.</p>' : ''}` : tried ? '<p class="lead">No se pudo bajar el pronóstico del mapa.</p><button class="btn alt" data-act="reload">Probar de nuevo</button>' : '<p class="lead">Bajando el pronóstico…</p>'}
-      <p class="note">${mode === 'gust' ? `Ráfagas previstas por <b>Open-Meteo</b>${g ? ', ' + ago(g.t) : ''}: Veður no las publica. Es una estimación entre puntos separados por unos 45 km.${step === 0 ? ' Etiquetas de color, al acercarte: ráfagas medidas.' : ''}` : `${mode === 'wind' ? 'Viento medio previsto' : 'Pronóstico'} de <b>Veður</b>${live.grid ? `, de las ${hUTC(live.grid.run)}` : ''}.`}</p>
-      ${warnHtml()}${spotHtml()}${auroraHtml()}
-      <p class="note">Pronóstico, mediciones y alertas de Veðurstofa Íslands${live.grid ? `, pronóstico copiado ${ago(live.grid.t)}` : ''}. Ráfagas previstas de Open-Meteo. Actividad solar de NOAA. Detalle oficial en <a href="https://en.vedur.is/" target="_blank" rel="noopener">vedur.is</a>.</p>`;
-  }
-});
-const fieldIdx = () => mode === 'gust' ? gustIdx(when()) : hourIdx(when());
-const drawField = () => { M.drawField(mode, fieldIdx()); };
-act('wxmode', m => { mode = m; if (m === 'sky' && step === 0) { const h = new Date().getUTCHours(); step = h < 2 ? 0 : (22 - h + 24) % 24; } drawField(); relayer(); render(true); });
-function moveTo(v) { const was = step === 0; step = v; drawField(); if (was !== (step === 0)) relayer(); const o = $('#when'); if (o) o.textContent = `${dayLabel(when())} ${hUTC(when())}`; }
-onInput('step', el => moveTo(+el.value));
-act('play', () => { if (playing) { clearInterval(playing); playing = null; } else playing = setInterval(() => { if (current().name !== 'clima' || document.hidden) { clearInterval(playing); playing = null; return; } moveTo((step + 1) % 48); const r = $('input[type=range]', $('#body')); if (r) r.value = step; }, 550); render(true); });
-export function warnHtml() {
-  const w = live.warnings;
-  if (!w) return live.wxTried ? '<p class="note old">No se pudieron bajar las alertas de Veður. Mirá <a href="https://en.vedur.is/alerts" target="_blank" rel="noopener">vedur.is</a>.</p>' : '';
-  if (!w.length) return '';
-  return `<div class="warn">${SIGN.care}<div>${w.slice(0, 6).map(a => `<b>Alerta ${ALERT[a.color]}: ${esc(a.title.toLowerCase())}</b><small>${esc(a.area)}${a.from > Date.now() ? `, desde ${dayLabel(a.from)} ${hUTC(a.from)}` : ''}${a.to ? `, hasta ${dayLabel(a.to)} ${hUTC(a.to)}` : ''}</small><p lang="en">${esc(a.txt)}</p>`).join('')}<a href="https://en.vedur.is/alerts" target="_blank" rel="noopener">Ver en Veður</a></div></div>`;
-}
-function loadSpot(p, name) { spot = { ...p, n: name || p.n || 'Este lugar' }; render(); }
-const fcFrom = f => `Veður para ${esc(f.n)}, a ${fmtKm(f.km)}${f.e > 300 ? ` y a ${f.e} m de altura` : ''}`;
-const gustNote = g => g === undefined ? 'Bajando las ráfagas de Open-Meteo…' : g ? 'Ráfagas: Open-Meteo, para este punto.' : 'No se pudieron bajar las ráfagas de Open-Meteo.';
-function hours(f, G, n = 24) {
-  const l = f.steps.filter(x => x.t < t0() + n * 3600e3), max = Math.max(20, ...l.map(x => x.f));
-  return `<div class="key"><span>Arriba, viento medio (Veður)</span>${G ? '<span>Abajo, ráfagas (Open-Meteo)</span>' : ''}</div><div class="strip hours" role="list">${l.map(x => `<div role="listitem"><small>${hUTC(x.t)}</small><b>${x.c == null ? '' : Math.round(x.c) + '°'}</b><span class="col"><i class="b${meanLvl(x.f)}" style="height:${100 * x.f / max}%"></i></span>${lvm(x.f)}${G ? `<span class="gu">${G.get(x.t) == null ? '' : lv(G.get(x.t))}</span>` : ''}<small>${x.r ? x.r.toFixed(1).replace('.', ',') + ' mm' : ''}</small></div>`).join('')}</div>`;
-}
-const noFc = () => live.grid ? 'Veður no tiene una estación con pronóstico a menos de 40 km, o la copia guardada ya venció.' : live.gridTried ? 'No se pudo bajar el pronóstico de Veður.' : 'Bajando pronóstico…';
-function spotHtml() {
-  if (!spot) return '';
-  const f = pointForecast(spot); if (!f) return `<h3>${esc(spot.n)}</h3><p class="note">${noFc()}</p>`;
-  const c = f.now, s = nearest(live.stations, spot), dir = dirTxt(c.d), G = placeGusts(spot), g0 = G && G.get(c.t), top = day => G ? Math.max(-1, ...[...G].filter(([t, v]) => v != null && t >= c.t && isoDay(t) === day).map(x => x[1])) : -1;
-  return `<h3>${esc(spot.n)}</h3>
-    <div class="now"><b class="big">${c.c == null ? '' : Math.round(c.c) + '°'}</b><span><b>${esc(c.w)}</b><small>previsto para las ${hUTC(c.t)}</small></span><span class="end">viento ${lvm(c.f)} m/s<small>${dir ? 'del ' + dir : 'sin dirección fija'}</small>${g0 == null ? '' : `ráfagas ${lv(g0)} m/s`}</span></div>
-    <p class="note">${WIND_TXT[Math.max(meanLvl(c.f), windLvl(g0))]}. Pronóstico de ${fcFrom(f)}. ${gustNote(G)}</p>
-    ${s && s.d < 40 ? stationLine(s) : ''}
-    <h3>Próximas 24 horas, viento en m/s</h3>${hours(f, G)}
-    <h3>Próximos días</h3><ul class="days">${f.days.map((d, i) => `<li><b>${d.day === isoDay() ? 'Hoy' : DIAS[new Date(d.day).getUTCDay()] + ' ' + new Date(d.day).getUTCDate()}</b><span>${esc(d.w)}</span><span>${Math.round(d.min)}° a ${Math.round(d.max)}°</span><span class="two">${lvm(d.f)}${top(d.day) < 0 ? '' : lv(top(d.day))}</span></li>`).join('')}</ul>
-    <p class="note">El primer número es el viento medio más fuerte del día (Veður)${G ? '; el segundo, la ráfaga más fuerte (Open-Meteo, hasta 7 días)' : ''}. Después del tercer día Veður da un dato cada 3 o 6 horas.</p>`;
-}
-function auroraHtml() {
-  if (!spot) return ''; const a = aurora(spot); if (!a) return '';
-  return `<h3>Auroras esta noche</h3><div class="now"><span><b>${a.label}</b><small>Nubes ${a.cloud}% entre las 21 y las 2</small></span><span class="end">${a.kp == null ? '' : `Kp <b>${a.kp.toFixed(1).replace('.', ',')}</b>`}</span></div><button class="btn alt" data-act="skymap">Ver dónde se despeja</button>`;
-}
-act('skymap', () => { mode = 'sky'; const a = aurora(spot); step = Math.max(0, Math.min(47, Math.round(((a ? a.from : Date.now()) + 3600e3 - t0()) / 3600e3))); if (current().name !== 'clima') open('clima', {}, { to: 'peek' }); drawField(); relayer(); setSnap('peek'); M.fitIceland(); render(true); });
 
 /* ================= PARKING ================= */
 const DUR = [30, 60, 120, 180, 240, 480];
@@ -185,18 +128,28 @@ export function parkChanged() {
 export function tick() { if (current().name === 'parking' && store.get('park', null)) { const c = $('#clock'); if (c) { const d = document.createElement('div'); d.innerHTML = timer(); c.textContent = $('#clock', d).textContent; } } }
 
 /* ================= CERCA ================= */
-let kind = store.get('kind', 'fuel'); if (kind === 'camp') kind = 'fuel';
+let kind = store.get('kind', 'fuel'), fuel = store.get('fuel', 'd'), order = 'near'; if (kind === 'camp') kind = 'fuel';
+const kr = v => v == null ? 'sin dato' : v.toFixed(1).replace('.', ',') + ' kr';
+const drawServ = () => M.drawServices(kind, kind === 'fuel' ? fuel : null);
+const mine = () => (live.services || []).map((s, i) => ({ s, i })).filter(x => x.s.k === kind);
 view('cerca', {
   title: 'Cerca', snap: 'mid', layers: () => ['services'],
-  enter() { M.drawServices(kind); if (!live.services) loadServices(); else fitNear(live.services.filter(s => s.k === kind)); },
+  enter() { drawServ(); if (!live.services) loadServices(); loadGas(); fitNear(mine().map(x => x.s)); },
   html() {
-    const f = from(), l = (live.services || []).map((s, i) => ({ s, i })).filter(x => x.s.k === kind).map(x => ({ ...x, d: km(f, x.s) })).sort((a, b) => a.d - b.d).slice(0, 25);
+    const f = from(), all = mine().map(x => ({ ...x, d: km(f, x.s), v: x.s.gas ? x.s.gas[fuel] : null })).sort((a, b) => a.d - b.d), F = kind === 'fuel' && live.gas;
+    // "más barata" compara solo lo que queda a mano: 40 km a la redonda, o las 10 más cercanas si no hay tantas
+    const zone = F ? all.filter((x, i) => x.v != null && (x.d < 40 || i < 10)) : [], best = zone.length ? zone.reduce((a, b) => b.v < a.v ? b : a) : null, near = zone[0];
+    const l = (F && order === 'cheap' ? zone.slice().sort((a, b) => a.v - b.v || a.d - b.d) : all).slice(0, 25), ready = kind === 'fuel' ? live.services && all.length : live.osm;
     return `${chips('kind', Object.entries(SERV), kind)}
-      ${live.services ? l.length ? `<ul class="list">${l.map(({ s, i, d }) => `<li><button data-act="serv:${i}"><svg class="pic" viewBox="0 0 28 28"><rect width="28" height="28" rx="6" fill="${kind === 'health' ? '#c4152b' : '#1457a8'}"/>${M.PICTO[kind]}</svg><span><b>${esc(s.n || SERV[kind])}</b><small>${esc([s.x, s.h].filter(Boolean).join(', '))}</small></span><em>${fmtKm(d)}</em></button></li>`).join('')}</ul>` : '<p class="lead">No hay ninguno cargado.</p>' : live.servTried ? '<p class="lead">No se pudo bajar la lista.</p><button class="btn" data-act="servload">Probar de nuevo</button>' : '<p class="lead">Bajando la lista de toda Islandia. Queda guardada para usarla sin señal.</p>'}
-      <p class="note">${here() ? 'Ordenado por distancia desde donde estás.' : 'Ordenado desde el centro del mapa.'} Datos de OpenStreetMap; en invierno confirmá los horarios.</p>`;
+      ${F ? `${seg('fuel', [['d', 'Diésel'], ['b', 'Nafta 95']], fuel)}${seg('order', [['near', 'Más cerca'], ['cheap', 'Más barata']], order)}
+        ${best ? `<button class="best" data-act="serv:${best.i}"><span><small>La más barata a mano</small><b>${esc(best.s.n)}</b><small>${fmtKm(best.d)}${near && (near.v - best.v) * 50 >= 100 ? `. En 50 litros ahorrás ${Math.round((near.v - best.v) * 50).toLocaleString('es')} kr contra la más cercana` : ''}</small></span><b class="price">${kr(best.v)}</b></button>` : ''}` : kind === 'fuel' && live.gasTried ? '<p class="note old">No se pudieron bajar los precios de Gasvaktin.</p>' : ''}
+      ${ready ? l.length ? `<ul class="list">${l.map(({ s, i, d, v }) => `<li><button data-act="serv:${i}"><svg class="pic" viewBox="0 0 28 28"><rect width="28" height="28" rx="6" fill="${kind === 'health' ? '#c4152b' : '#1457a8'}"/>${M.PICTO[kind]}</svg><span><b>${esc(s.n || SERV[kind])}</b><small>${esc([s.x, s.h].filter(Boolean).join(', '))}</small></span><em>${v != null ? `<b class="price">${kr(v)}</b><small>${fmtKm(d)}</small>` : fmtKm(d)}</em></button></li>`).join('')}</ul>` : '<p class="lead">No hay ninguno cargado.</p>' : live.servTried ? '<p class="lead">No se pudo bajar la lista.</p><button class="btn" data-act="servload">Probar de nuevo</button>' : '<p class="lead">Bajando la lista de toda Islandia. Queda guardada para usarla sin señal.</p>'}
+      <p class="note">${here() ? 'Distancia en línea recta desde donde estás.' : 'Distancia desde el centro del mapa.'} ${F ? `Precios por litro de <a href="https://gasvaktin.is/" target="_blank" rel="noopener">Gasvaktin</a>, sin descuentos, bajados ${ago(live.gasT)}.` : 'Datos de OpenStreetMap; en invierno confirmá los horarios.'}</p>`;
   }
 });
-act('kind', k => { if (k === 'camp') return open('campings'); kind = k; store.set('kind', k); M.drawServices(k); render(true); fitNear((live.services || []).filter(s => s.k === k)); });
+act('kind', k => { if (k === 'camp') return open('campings'); kind = k; store.set('kind', k); drawServ(); render(true); fitNear(mine().map(x => x.s)); });
+act('fuel', k => { fuel = k; store.set('fuel', k); drawServ(); render(); });
+act('order', o => { order = o; render(); });
 act('servload', () => { live.servTried = false; render(); loadServices(true); });
 act('serv', i => { const s = live.services[i]; if (!s) return; M.flyTo(s, 12); place({ lat: s.lat, lon: s.lon, n: s.n || SERV[s.k], serv: s }); });
 
@@ -205,7 +158,9 @@ const camp = id => ISL.winterCamps.find(c => c.id === id), CHECKED = ISL.CAMPS_C
 const campPic = ok => ok ? `<svg class="pic" viewBox="0 0 28 28"><rect width="28" height="28" rx="6" fill="#1457a8"/>${M.PICTO.camp}</svg>` : `<svg class="pic" viewBox="0 0 28 28"><rect x="1" y="1" width="26" height="26" rx="6" fill="#fff" stroke="#1457a8" stroke-width="2" stroke-dasharray="3 2.200"/>${M.PICTO.camp.replaceAll('#fff', '#1457a8')}</svg>`;
 const campLink = w => /parka\.is/.test(w) ? 'Ver y reservar en Parka' : /campeasy/.test(w) ? 'Ver ficha en CampEasy' : /ferdalag|\/\/www\.(east|west|northiceland)\./.test(w) ? 'Ficha oficial de turismo' : 'Página oficial';
 const campSays = c => c.ok ? 'Abre en invierno' : 'Sin confirmar: llamá antes';
-const campRow = (c, sub, f) => `<li><button data-act="camp:${c.id}">${campPic(c.ok)}<span><b>${esc(c.n)}</b><small>${esc(sub)}</small></span><em>${f ? fmtKm(km(f, c)) : ''}</em></button></li>`;
+// clima de esta noche en el camping: mínima y viento más fuerte de las próximas 18 horas
+const night = c => { const f = pointForecast(c); if (!f) return ''; const l = f.steps.filter(x => x.t < Date.now() + 18 * 3600e3), t = l.map(x => x.c).filter(x => x != null); return l.length && t.length ? `${Math.round(Math.min(...t))}° ${lvm(Math.max(...l.map(x => x.f)))}` : ''; };
+const campRow = (c, sub, f) => `<li><button data-act="camp:${c.id}">${campPic(c.ok)}<span><b>${esc(c.n)}</b><small>${esc(sub)}</small></span><em>${f ? fmtKm(km(f, c)) : ''}${f && night(c) ? `<small>${night(c)}</small>` : ''}</em></button></li>`;
 const openCamps = () => ISL.winterCamps.filter(c => !campShut(c));
 // aviso para las noches del viaje que caen en un camping cerrado o dudoso
 export function nightWarn(i) {
@@ -214,10 +169,10 @@ export function nightWarn(i) {
 }
 view('campings', {
   title: 'Campings en invierno', snap: 'mid', layers: () => ['camps'],
-  enter() { const l = openCamps(); M.drawCamps(l); if (here()) fitNear(l); else M.fitIceland(); },
+  enter() { const l = openCamps(); M.drawPin(null); M.drawCamps(l); if (here()) fitNear(l); else M.fitIceland(); },
   html() {
     const f = from(), by = l => l.sort((a, b) => km(f, a) - km(f, b)), shut = by(ISL.winterCamps.filter(c => campShut(c)));
-    return `<ul class="list">${by(openCamps()).map(c => campRow(c, campSays(c), f)).join('')}</ul>
+    return `<p class="note">${here() ? 'Del más cercano al más lejano.' : 'Desde el centro del mapa.'} A la derecha, la mínima y el viento más fuerte (${U()}) de las próximas 18 horas.</p><ul class="list">${by(openCamps()).map(c => campRow(c, campSays(c), f)).join('')}</ul>
       ${shut.length ? `<h3>Cerrados hoy, no están en el mapa</h3><ul class="list">${shut.map(c => campRow(c, campShut(c), f)).join('')}</ul>` : ''}
       <p class="note">Apertura revisada a mano el ${CHECKED}. ${live.camps ? `Los que usan Parka se comparan además con su estado allí, copiado ${ago(live.camps.t)}.` : 'No se pudo bajar el estado del día de Parka.'} No hay una fuente en vivo para todos: llamá antes de contar con uno.</p>`;
   }
@@ -233,7 +188,7 @@ view('camping', {
       <a class="btn main" href="${esc(c.w)}" target="_blank" rel="noopener">${campLink(c.w)}</a>
       ${campLink(c.w) === 'Página oficial' ? '' : '<p class="note">No encontré una página propia de este camping.</p>'}
       <div class="row wrap">${c.ph ? `<a class="btn alt" href="tel:${c.ph.replace(/ /g, '')}">Llamar</a>` : ''}${go(c)}<button class="btn alt" data-act="check:${c.lat}:${c.lon}:${encodeURIComponent(c.n)}">¿Cómo está el camino?</button></div>
-      ${c.ph ? `<p class="note">${esc(c.ph)}</p>` : ''}`;
+      ${c.ph ? `<p class="note">${esc(c.ph)}</p>` : ''}${forecast(c)}`;
   }
 });
 act('camp', id => { const c = camp(id); if (!c) return; M.drawCamps(openCamps()); M.flyTo(c, 10); open('camping', c); });
@@ -246,17 +201,17 @@ view('lugar', {
   leave: () => M.drawPin(null),
   html(a) {
     const near = (live.roads || []).filter(r => r.geo).map(r => ({ r, d: Math.min(...r.geo.map(l => Math.min(...l.map(c => Math.abs(c[0] - a.lat) < .3 ? km(a, { lat: c[0], lon: c[1] }) : 99)))) })).filter(x => x.d < 8).sort((x, y) => x.d - y.d).slice(0, 2);
-    const cam = nearest(live.cams, a), pk = nearest(ISL.parkings, a), fu = nearest((live.services || []).filter(s => s.k === 'fuel'), a), f = pointForecast(a), G = placeGusts(a), s = a.serv;
+    const cam = nearest(live.cams, a), pk = nearest(ISL.parkings, a), fu = nearest((live.services || []).filter(s => s.k === 'fuel'), a), s = a.serv, g = s && s.gas;
     const rows = [
       ...near.map(({ r }) => `<li><button data-act="road:${r.id}"><i class="sw" style="--c:${r.color}"></i><span><b>${esc(r.name)}</b><small>${esc(r.label)}${r.extra ? ', ' + esc(r.extra) : ''}</small></span></button></li>`),
       pk && pk.d < 3 ? `<li><button data-act="park:${parkIdx(pk.x)}"><span class="pp">P</span><span><b>${esc(pk.x.n)}</b><small>${esc(pk.x.price)}</small></span><em>${fmtKm(pk.d)}</em></button></li>` : '',
-      fu && !(s && s.k === 'fuel') ? `<li><button data-act="serv:${live.services.indexOf(fu.x)}"><svg class="pic" viewBox="0 0 28 28"><rect width="28" height="28" rx="6" fill="#1457a8"/>${M.PICTO.fuel}</svg><span><b>${esc(fu.x.n || 'Nafta')}</b><small>Nafta más cercana</small></span><em>${fmtKm(fu.d)}</em></button></li>` : ''
+      fu && !(s && s.k === 'fuel') ? `<li><button data-act="serv:${live.services.indexOf(fu.x)}"><svg class="pic" viewBox="0 0 28 28"><rect width="28" height="28" rx="6" fill="#1457a8"/>${M.PICTO.fuel}</svg><span><b>${esc(fu.x.n || 'Nafta')}</b><small>Nafta más cercana${fu.x.gas ? `. Diésel ${kr(fu.x.gas.d)}, 95 ${kr(fu.x.gas.b)}` : ''}</small></span><em>${fmtKm(fu.d)}</em></button></li>` : ''
     ].join('');
-    return `${dist(a) ? `<p class="note">A ${dist(a)} de donde estás, en línea recta.</p>` : ''}
+    return `${g ? `<div class="facts"><div><b>${kr(g.d)}</b><small>diésel, por litro</small></div><div><b>${kr(g.b)}</b><small>nafta 95, por litro</small></div></div>${g.dd ? `<p class="note">Con llavero o app de ${esc(g.co)}: diésel ${kr(g.dd)}, nafta ${kr(g.bd)}.</p>` : ''}<p class="note">Gasvaktin, precios bajados ${ago(live.gasT)}. En el surtidor puede haber cambiado.</p>` : ''}${dist(a) ? `<p class="note">A ${dist(a)} de donde estás, en línea recta.</p>` : ''}
       <button class="btn main" data-act="check:${a.lat}:${a.lon}:${encodeURIComponent(a.n || 'este punto')}">¿Cómo está el camino?</button>
       <div class="row wrap">${go(a)}<a class="btn alt" href="${appleUrl(a)}" target="_blank" rel="noopener">Apple Maps</a><button class="btn alt" data-act="addstop">Sumar al viaje</button></div>
       ${s && (s.h || s.ph || /^https?:/.test(s.w)) ? `<p>${s.h ? `Horario: ${esc(s.h)}<br>` : ''}${s.ph ? `<a href="tel:${esc(s.ph.replace(/[^+\d]/g, ''))}">${esc(s.ph)}</a><br>` : ''}${/^https?:/.test(s.w) ? `<a href="${esc(s.w)}" target="_blank" rel="noopener">Sitio web</a>` : ''}</p>` : ''}
-      ${f ? `<h3>${f.now.c == null ? '' : Math.round(f.now.c) + '°, '}${esc(f.now.w.toLowerCase())}. Viento en m/s</h3>${hours(f, G, 18)}<p class="note">Pronóstico de ${fcFrom(f)}. ${gustNote(G)}</p>` : `<p class="note">${noFc()}</p>`}
+      ${forecast(a)}
       ${rows ? `<h3>Alrededor</h3><ul class="list">${rows}</ul>` : ''}
       ${cam && cam.d < 25 ? `<h3>Cámara a ${fmtKm(cam.d)}</h3><div class="strip cams">${cam.x.shots.slice(0, 3).map(x => camPic(cam.x, x)).join('')}</div>` : ''}`;
   }
@@ -298,13 +253,13 @@ view('camino', {
       ${head}
       <div class="facts"><div><b>${fmtKm(c.rt.km)}</b><small>de ruta</small></div><div><b>${fmtDur(c.rt.h)}</b><small>sin paradas ni nieve</small></div><div><b>${hUTC(r.arrive)}</b><small>${r.sun ? (r.dark ? 'llegás de noche' : `anochece ${hm(r.sun.set)}`) : 'llegada'}</small></div></div>
       ${bar(r)}
-      ${r.wind ? `<p>Lo más ventoso: viento medio de ${lvm(r.wind.f)} m/s previsto por Veður para las ${hUTC(r.wind.t)} cerca del km ${Math.round(r.wind.at)}, según ${esc(r.wind.n)}.</p>` : ''}
-      ${r.om ? `<p>Ráfaga más fuerte prevista por Open-Meteo: ${lv(r.om.g)} m/s para las ${hUTC(r.om.t)} cerca del km ${Math.round(r.om.at)}.</p>` : ''}
-      ${r.gust ? `<p>Ráfaga más fuerte medida en el camino: ${lv(r.gust.g)} m/s en ${esc(r.gust.n)} a las ${hUTC(r.gust.t)}.</p>` : ''}
+      ${r.wind ? `<p>Lo más ventoso: viento medio de ${lvm(r.wind.f)} ${U()} previsto por Veður para las ${hUTC(r.wind.t)} cerca del km ${Math.round(r.wind.at)}, según ${esc(r.wind.n)}.</p>` : ''}
+      ${r.om ? `<p>Ráfaga más fuerte prevista por Open-Meteo: ${lv(r.om.g)} ${U()} para las ${hUTC(r.om.t)} cerca del km ${Math.round(r.om.at)}.</p>` : ''}
+      ${r.gust ? `<p>Ráfaga más fuerte medida en el camino: ${lv(r.gust.g)} ${U()} en ${esc(r.gust.n)} a las ${hUTC(r.gust.t)}.</p>` : ''}
       ${bad.length ? `<h3>Tramos con problemas</h3><ul class="list">${bad.map(s => `<li><button data-act="road:${s.id}"><i class="sw" style="--c:${s.color}"></i><span><b>${esc(s.name)}</b><small>${esc(s.label)}${s.extra ? ', ' + esc(s.extra) : ''}</small></span><em>km ${Math.round(s.from)}</em></button></li>`).join('')}</ul>` : ''}
       ${r.points.length ? `<h3>Avisos en el camino</h3><ul class="list">${r.points.map(p => `<li><div><i class="sw" style="--c:#ffcf1f"></i><span><b>${esc(p.label)}</b><small>${esc(p.txt)}</small></span><em>km ${Math.round(p.at)}</em></div></li>`).join('')}</ul>` : ''}
       ${r.cams.length ? `<h3>Cámaras en orden de paso</h3><div class="strip cams">${r.cams.slice(0, 20).map(x => camPic(x)).join('')}</div>` : ''}
-      ${r.fuel.length ? `<p>Nafta en el camino: ${r.fuel.filter((x, i, a) => !i || x.at - a[i - 1].at > 3).slice(0, 8).map(x => `${esc(x.n || 'estación')} (km ${Math.round(x.at)})`).join(', ')}.</p>` : ''}
+      ${r.fuel.length ? `<p>Nafta en el camino: ${r.fuel.filter((x, i, a) => !i || x.at - a[i - 1].at > 3).slice(0, 8).map(x => `${esc(x.n || 'estación')} (km ${Math.round(x.at)}${x.gas ? `, diésel ${kr(x.gas.d)}` : ''})`).join(', ')}.</p>` : ''}
       <div class="row wrap">${go(to)}<a class="btn alt" href="https://umferdin.is/en" target="_blank" rel="noopener">Confirmar en Umferðin</a></div>
       <p class="note">Es una ayuda con datos públicos, no una garantía. El viento medio es de Veður; las ráfagas previstas, de Open-Meteo, porque Veður no las publica. El estado de rutas es el de ahora${live.roadsT ? ` (${ago(live.roadsT)})` : ''}, aunque salgas más tarde.${r.coverage < .95 && live.roads ? ` Vegagerðin informa el ${Math.round(r.coverage * 100)}% de este recorrido.` : ''} Con cierres manda siempre la barrera.</p>`;
   }
@@ -352,6 +307,7 @@ act('share', async () => {
 
 /* ================= TOQUES EN EL MAPA ================= */
 on('maptap', ({ hit, lat, lon }) => {
+  if (current().name === 'clima') { const s = hit && hit.layer === 'stations' && live.stations[hit.id]; if (inIceland({ lat, lon })) pickSpot(s || { lat, lon }); return; }
   if (hit) {
     const { layer, id } = hit;
     if (layer === 'cams') { const c = live.cams.find(x => x.id === String(id)); if (c) return open('camara', c); }
@@ -359,7 +315,7 @@ on('maptap', ({ hit, lat, lon }) => {
     if (layer === 'camps') { const c = camp(id); if (c) return open('camping', c); }
     if (layer === 'services') { const s = live.services[id]; return place({ lat: s.lat, lon: s.lon, n: s.n || SERV[s.k], serv: s }); }
     if (layer === 'points') return open('aviso', live.points[id]);
-    if (layer === 'roads') { const r = live.roads.find(x => x.id === id); if (r) return open('tramo', { r, mid: { lat, lon } }); }
+    if (layer.startsWith('roads')) { const r = live.roads.find(x => x.id === id); if (r) return open('tramo', { r, mid: { lat, lon } }); }
     if (layer === 'stations') { const s = live.stations[id]; return place({ lat: s.lat, lon: s.lon, n: s.n }); }
     if (layer === 'stops') { const s = dayStops()[id]; if (s) return place({ lat: s.lat, lon: s.lon, n: s.n }); }
     if (layer === 'car') return open('parking');
@@ -368,8 +324,8 @@ on('maptap', ({ hit, lat, lon }) => {
   if (!inIceland({ lat, lon })) return;
   place({ lat, lon });
 });
-on('wx', () => { M.drawStations(); M.drawAlerts(live.warnings || []); if (live.grid || live.gust) drawField(); if (current().name === 'clima') relayer(); recheck(); if (['clima', 'lugar', 'tramo', 'camara', 'viaje'].includes(current().name)) render(); });
+on('wx', () => { recheck(); if (['clima', 'lugar', 'tramo', 'camara', 'viaje', 'camping', 'campings'].includes(current().name)) render(); });
 on('roads', () => { live.roadsTried = true; drawRoads(); M.drawStations(); recheck(); if (['rutas', 'lugar', 'camara'].includes(current().name)) render(); });
-on('services', () => { live.servTried = true; M.drawServices(kind); recheck(); if (['cerca', 'lugar', 'sos'].includes(current().name)) render(); });
+on('services', () => { live.servTried = true; drawServ(); recheck(); if (['cerca', 'lugar', 'sos'].includes(current().name)) render(); });
 let mv; on('mapmove', () => { clearTimeout(mv); mv = setTimeout(() => { if (current().name === 'rutas' || (['parking', 'cerca'].includes(current().name) && !here())) render(); }, 180); });
 export { loadRoads };

@@ -14,5 +14,9 @@ jobs:
         run: for f in js/*.js scripts/*.mjs data.js sw.js; do node --check "$f"; done
       - name: Leer el pronóstico de Veður
         run: node scripts/fetch-forecast.mjs
+      - name: Leer rutas de Vegagerðin
+        run: node scripts/fetch-roads.mjs && ls -l data
+      - name: Leer servicios de OpenStreetMap
+        run: node scripts/fetch-services.mjs
       - name: Leer el estado de campings de Parka
         run: node scripts/fetch-camps.mjs && cat data/campings.json

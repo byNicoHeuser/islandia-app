@@ -1,5 +1,5 @@
 // Panel sobre el mapa: una sola pantalla, con herramientas abajo y un panel que se arrastra.
-import { $, $$, esc, emit, store, inIceland, meanLvl } from './core.js';
+import { $, $$, esc, emit, store, inIceland, windLvl, meanLvl, spd } from './core.js';
 import { setPad, showLayers } from './map.js';
 
 export const state = { pos: store.get('lastpos', null), geoErr: null };
@@ -29,7 +29,7 @@ function enter(to) {
   $('#camps').setAttribute('aria-pressed', /^camping/.test(c.name));
   showLayers(v.layers ? v.layers(c.args) : views[tool].layers ? views[tool].layers(stack[0].args) : []);
   $('#back').hidden = stack.length < 2;
-  setSnap(to); render(true); v.enter?.(c.args);
+  setSnap(to); v.enter?.(c.args); render(true);
   if (TOOLS.includes(tool)) history.replaceState(null, '', '#' + tool);
 }
 export const relayer = () => { const c = current(), v = views[c.name]; showLayers(v.layers ? v.layers(c.args) : views[stack[0].name].layers(stack[0].args)); };
@@ -40,11 +40,16 @@ export function render(force) {
   if (!force && body.contains(document.activeElement) && /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)) return;
   $('#title').textContent = typeof v.title === 'function' ? v.title(c.args) : v.title;
   const sc = $$('.strip', body).map(x => x.scrollLeft), top = body.scrollTop;
-  const det = $$('details', body).map(d => d.open);
+  const det = $$('details', body).map(d => d.open), act = body.contains(document.activeElement) && document.activeElement.dataset.act;
   body.innerHTML = v.html(c.args);
-  if (!force) { $$('.strip', body).forEach((x, i) => x.scrollLeft = sc[i] || 0); $$('details', body).forEach((d, i) => d.open = det[i] ?? d.open); body.scrollTop = top; } else body.scrollTop = 0;
+  const root = views[stack[0].name], leg = (v.legend || (v.layers ? null : root.legend))?.(c.args) || ''; $('#legend').innerHTML = leg; $('#legend').hidden = !leg;
+  const x = v.extra?.(c.args) || ''; if (!$('#extra').contains(document.activeElement)) $('#extra').innerHTML = x;
+  if (!force) { $$('.strip', body).forEach((x, i) => x.scrollLeft = sc[i] || 0); $$('details', body).forEach((d, i) => d.open = det[i] ?? d.open); body.scrollTop = top; if (act) body.querySelector(`[data-act="${CSS.escape(act)}"]`)?.focus({ preventScroll: true }); } else { body.scrollTop = 0; aim('[data-aim]'); }
   v.after?.(c.args);
 }
+
+// corre las tiras horizontales para que lo elegido quede a la vista
+export function aim(sel) { for (const x of $$(sel, $('#body'))) { const e = $('[aria-pressed=true]', x); if (e) x.scrollLeft = e.offsetLeft - (x.classList.contains('hours') ? 130 : 18); } }
 
 document.addEventListener('click', e => {
   const b = e.target.closest('[data-act]'); if (!b) return;
@@ -56,13 +61,13 @@ for (const ev of ['input', 'change', 'submit']) document.addEventListener(ev, e 
 /* ---------- alturas del panel ---------- */
 const sheet = $('#sheet');
 const dockH = () => $('#dock').offsetHeight;
-const heights = () => { const H = innerHeight - dockH(); return { peek: Math.min(214, H * .4), mid: Math.round(H * .56), full: H - 64 }; };
+const heights = () => { const H = innerHeight - dockH(); return { peek: Math.min(views[current().name]?.peek || 214, H * .46), mid: Math.round(H * .56), full: H - 64 }; };
 function apply(h) { sheet.style.height = h + 'px'; document.documentElement.style.setProperty('--sheet', h + 'px'); }
 export function setSnap(s) { snap = s; const h = heights()[s]; sheet.dataset.snap = s; apply(h); setPad(Math.min(h, heights().mid) + dockH()); $('#grab').setAttribute('aria-expanded', s !== 'peek'); emit('mapmove'); }
 addEventListener('resize', () => setSnap(snap));
 let drag = null;
 const head = $('#head');
-head.addEventListener('pointerdown', e => { if (e.target.closest('button:not(#grab)')) return; drag = { y: e.clientY, h: sheet.offsetHeight, t: Date.now(), moved: false }; head.setPointerCapture(e.pointerId); });
+head.addEventListener('pointerdown', e => { if (e.target.closest('button:not(#grab),select')) return; drag = { y: e.clientY, h: sheet.offsetHeight, t: Date.now(), moved: false }; head.setPointerCapture(e.pointerId); });
 head.addEventListener('pointermove', e => { if (!drag) return; const d = drag.y - e.clientY; if (Math.abs(d) > 5) drag.moved = true; if (drag.moved) { sheet.classList.add('drag'); const h = heights(); apply(Math.max(120, Math.min(h.full, drag.h + d))); } });
 const end = e => {
   if (!drag) return; sheet.classList.remove('drag');
@@ -80,8 +85,15 @@ $$('#dock button').forEach(b => b.onclick = () => stack.length === 1 && stack[0]
 /* ---------- piezas ---------- */
 export const seg = (action, items, on) => `<div class="seg">${items.map(([k, t]) => `<button data-act="${action}:${k}" aria-pressed="${k === on}">${esc(t)}</button>`).join('')}</div>`;
 export const chips = (action, items, on) => `<div class="strip chips">${items.map(([k, t]) => `<button class="chip" data-act="${action}:${k}" aria-pressed="${String(k) === String(on)}">${t}</button>`).join('')}</div>`;
-export const lv = (g, txt) => `<b class="g g${g < 13 ? 0 : g < 20 ? 1 : g < 25 ? 2 : 3}">${txt ?? Math.round(g)}</b>`;
-export const lvm = f => `<b class="g g${meanLvl(f)}">${Math.round(f)}</b>`; // viento medio previsto
+export const lv = g => `<b class="g g${windLvl(g)}">${spd(g)}</b>`; // ráfaga
+export const lvm = f => `<b class="g g${meanLvl(f)}">${spd(f)}</b>`; // viento medio previsto
+// dibujos del clima
+const CLOUD = '<path class="c" d="M8 23a5.500 5.500 0 0 1-.6-10.960A7.500 7.500 0 0 1 22 11.500a5.800 5.800 0 0 1 1 11.500z"/>', SUN = '<circle class="s" cx="15" cy="15" r="6"/><path class="r" d="M15 4.500v-2M15 27.500v-2M4.500 15h-2M27.500 15h-2M7.600 7.600 6.200 6.200M23.800 23.800l-1.400-1.400M7.600 22.400l-1.400 1.400M23.800 6.200l-1.400 1.400"/>', MOON = '<path class="m" d="M19 5a10.500 10.500 0 1 0 7 14.500A9 9 0 0 1 19 5z"/>';
+const UP = `<g transform="translate(0 -4)">${CLOUD}</g>`, drop = x => `<path class="d" d="M${x} 21.500l-1.600 4.500"/>`, flake = (x, y) => `<circle class="f" cx="${x}" cy="${y}" r="1.700"/>`;
+const WXI = { clear: SUN, night: MOON, partly: `<g transform="translate(9 -3) scale(.7)">${SUN}</g>${CLOUD}`, partlyn: `<g transform="translate(9 -2) scale(.7)">${MOON}</g>${CLOUD}`, cloud: CLOUD, rain: UP + drop(10) + drop(15.500) + drop(21), snow: UP + flake(9.500, 23) + flake(15, 26) + flake(20.500, 23), sleet: UP + drop(10) + flake(15.500, 25) + drop(21), fog: `${UP}<path class="r g" d="M6 22.500h18M9 26.500h12"/>`, storm: `${UP}<path class="b" d="M16.500 18.500l-4 5.500h4l-2 4.500"/>` };
+export const wxIcon = (k, night) => `<svg class="wx" viewBox="0 0 30 30" aria-hidden="true">${WXI[night && k === 'clear' ? 'night' : night && k === 'partly' ? 'partlyn' : k] || CLOUD}</svg>`;
+// flecha hacia donde sopla (el dato dice de dónde viene)
+export const arrow = d => `<svg class="ar" viewBox="0 0 16 16" aria-hidden="true" style="rotate:${d + 180}deg"><path d="M8 14V3M3.500 7 8 2.500 12.500 7"/></svg>`;
 // señales de tránsito islandesas para el veredicto
 export const SIGN = {
   ok: '<svg viewBox="0 0 60 60" aria-hidden="true"><circle cx="30" cy="30" r="27" fill="#1457a8" stroke="#fff" stroke-width="3"/><path d="M30 46V16M18 28l12-13 12 13" fill="none" stroke="#fff" stroke-width="6"/></svg>',

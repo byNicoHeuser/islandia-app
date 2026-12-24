@@ -1,8 +1,9 @@
 // "¿Cómo está el camino?": cruza el recorrido con estado de rutas, viento a la hora de paso, cámaras y luz.
-import { getData, store, km, sunTimes, isoDay, windLvl, meanLvl } from './core.js';
+import { getData, store, km, sunTimes, isoDay, windLvl, meanLvl, spd, U } from './core.js';
 import { live, fcAt, gustsAt, hourIdx, roadsStale, inPoly, ALERT } from './feeds.js';
 
 const routeKey = pts => pts.map(p => p.lat.toFixed(4) + ',' + p.lon.toFixed(4)).join(';');
+export const savedLine = pts => store.get('routes2', []).find(r => r.k === routeKey(pts))?.r.line;
 export async function route(pts) {
   const k = routeKey(pts), saved = store.get('routes2', []), hit = saved.find(r => r.k === k);
   if (hit) return hit.r;
@@ -83,9 +84,9 @@ export function analyze(rt, depart) {
   const why = [];
   if (closed.length) why.push(closed.length === 1 ? `${closed[0].name}: ${closed[0].label.toLowerCase()}` : `${closed.length} tramos cerrados o intransitables`);
   if (ban.length) why.push('Prohibido circular en un punto del camino');
-  if (wl) why.push(`Viento medio de ${Math.round(wind.f)} m/s previsto`);
-  if (om && windLvl(om.g)) why.push(`Ráfagas de ${Math.round(om.g)} m/s previstas por Open-Meteo`);
-  if (gust && windLvl(gust.g)) why.push(`Ráfagas de ${Math.round(gust.g)} m/s medidas`);
+  if (wl) why.push(`Viento medio de ${spd(wind.f)} ${U()} previsto`);
+  if (om && windLvl(om.g)) why.push(`Ráfagas de ${spd(om.g)} ${U()} previstas por Open-Meteo`);
+  if (gust && windLvl(gust.g)) why.push(`Ráfagas de ${spd(gust.g)} ${U()} medidas`);
   for (const a of alerts.slice(0, 2)) why.push(`Alerta ${ALERT[a.color]} en ${a.area || 'el camino'}: ${a.title.toLowerCase()}`);
   if (live.warnings === null) why.push('No se pudieron ver las alertas de Veður');
   if (bad.length) why.push(`${bad.length === 1 ? 'Un tramo' : bad.length + ' tramos'} con ${[...new Set(bad.map(s => s.label.toLowerCase()))].slice(0, 3).join(', ')}`);

@@ -37,6 +37,12 @@ export const hm = h => { const m = Math.round(h * 60); return pad2(Math.floor(m 
 export function ago(t) { const m = Math.round((Date.now() - t) / 6e4); return m < 2 ? 'recién' : m < 60 ? `hace ${m} min` : m < 48 * 60 ? `hace ${Math.round(m / 60)} h` : `hace ${Math.round(m / 1440)} días`; }
 
 /* ---------- viento ---------- */
+// los datos vienen siempre en m/s; acá se elige cómo mostrarlos
+let kmh = store.get('unit', 'kmh') !== 'ms';
+export const unit = () => kmh ? 'kmh' : 'ms';
+export const setUnit = u => { kmh = u !== 'ms'; store.set('unit', u); };
+export const U = () => kmh ? 'km/h' : 'm/s';
+export const spd = v => Math.round(kmh ? v * 3.6 : v);
 export const windLvl = g => g == null ? 0 : g < 13 ? 0 : g < 20 ? 1 : g < 25 ? 2 : 3;
 // viento medio previsto: con el mismo nivel de peligro, el medio es más bajo que la ráfaga
 export const meanLvl = f => f == null ? 0 : f < 10 ? 0 : f < 15 ? 1 : f < 20 ? 2 : 3;

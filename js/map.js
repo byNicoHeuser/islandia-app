@@ -1,6 +1,6 @@
 // Mapa: estilo propio sobre teselas vectoriales de OpenFreeMap, con una base mínima incluida en la app.
 import * as ml from '../vendor/maplibre-gl.mjs';
-import { emit, km, rad, windLvl } from './core.js';
+import { emit, km, rad, windLvl, spd } from './core.js';
 import { live, SERV } from './feeds.js';
 ml.setWorkerUrl(new URL('../vendor/maplibre-gl-worker.mjs', import.meta.url).href);
 
@@ -58,9 +58,10 @@ function style() {
       { id: 'alerts-line', type: 'line', source: 'alerts', layout: vis(false), paint: { 'line-color': ['get', 'c'], 'line-width': 2.5 } },
       { id: 'trip', type: 'line', source: 'trip', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': C.me, 'line-width': ['case', ['get', 'on'], 5, 2.5], 'line-opacity': ['case', ['get', 'on'], .95, .45] } },
       { id: 'route', type: 'line', source: 'route', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': C.ink, 'line-width': z(5, 7, 12, 14), 'line-opacity': .9 } },
-      { id: 'roads-case', type: 'line', source: 'roads', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': C.halo, 'line-width': z(5, 3, 12, 10) } },
-      { id: 'roads', type: 'line', source: 'roads', layout: { 'line-cap': 'round', 'line-join': 'round', 'line-sort-key': ['get', 'sev'] }, paint: { 'line-color': ['get', 'color'], 'line-width': z(5, 1.8, 12, 6.5) } },
-      { id: 'roads-closed', type: 'line', source: 'roads', filter: ['>=', ['get', 'sev'], 8], paint: { 'line-color': '#fff', 'line-width': z(5, .8, 12, 2.6), 'line-dasharray': [2, 2] } },
+      { id: 'roads-mont', type: 'line', source: 'roads', minzoom: 5.2, filter: ['get', 'mont'], paint: { 'line-color': ['get', 'color'], 'line-width': z(5, .8, 12, 3), 'line-dasharray': [3, 2], 'line-opacity': .75 } },
+      { id: 'roads-case', type: 'line', source: 'roads', filter: ['!', ['get', 'mont']], layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': C.halo, 'line-width': z(5, 4, 12, 10.5) } },
+      { id: 'roads', type: 'line', source: 'roads', filter: ['!', ['get', 'mont']], layout: { 'line-cap': 'round', 'line-join': 'round', 'line-sort-key': ['get', 'sev'] }, paint: { 'line-color': ['get', 'color'], 'line-width': z(5, 2.6, 12, 7) } },
+      { id: 'roads-closed', type: 'line', source: 'roads', filter: ['all', ['>=', ['get', 'sev'], 8], ['!', ['get', 'mont']]], paint: { 'line-color': '#fff', 'line-width': z(5, .8, 12, 2.6), 'line-dasharray': [2, 2] } },
       { id: 'acc', type: 'fill', source: 'acc', paint: { 'fill-color': C.me, 'fill-opacity': .12 } },
       omt('shield', 'symbol', 'transportation_name', { minzoom: 7, filter: ['all', ['has', 'ref'], ['<=', ['length', ['get', 'ref']], 4]], layout: { 'symbol-placement': 'line', 'symbol-spacing': 350, 'text-field': ['get', 'ref'], 'text-font': BOLD, 'text-size': 11, 'text-rotation-alignment': 'viewport', 'icon-image': 'shield', 'icon-rotation-alignment': 'viewport', 'icon-text-fit': 'both', 'icon-text-fit-padding': [2, 5, 1, 5] }, paint: { 'text-color': '#17303a' } }),
       omt('l-water', 'symbol', 'water_name', { minzoom: 8, layout: txt(12), paint: { ...halo(C.seaInk), 'text-halo-color': C.sea } }),
@@ -69,12 +70,13 @@ function style() {
       omt('l-village', 'symbol', 'place', { minzoom: 6, filter: ['==', ['get', 'class'], 'village'], layout: txt(z(6, 11, 12, 16)), paint: halo() }),
       omt('l-town', 'symbol', 'place', { filter: ['in', ['get', 'class'], ['literal', ['city', 'town']]], layout: txt(z(5, 13, 12, 20), { 'text-font': BOLD }), paint: halo() }),
       { id: 'b-label', type: 'symbol', source: 'towns', layout: { ...txt(13), 'text-field': ['get', 'n'] }, paint: halo() },
-      { id: 'services', type: 'symbol', source: 'services', layout: { ...vis(false), 'icon-image': ['concat', 's-', ['get', 'k']], 'icon-size': z(6, .55, 11, 1), 'icon-padding': 0, 'symbol-sort-key': ['get', 'o'] } },
+      { id: 'services', type: 'symbol', source: 'services', layout: { ...vis(false), 'icon-image': ['concat', 's-', ['get', 'k']], 'icon-size': z(6, .55, 11, 1), 'icon-padding': 0, 'symbol-sort-key': ['get', 'o'], 'text-field': ['step', ['zoom'], '', 7, ['get', 'l']], 'text-font': BOLD, 'text-size': 13, 'text-offset': [0, 1.2], 'text-anchor': 'top', 'text-optional': true }, paint: halo() },
       { id: 'camps', type: 'symbol', source: 'camps', layout: { ...vis(false), 'icon-image': ['case', ['get', 'ok'], 's-camp', 'campq'], 'icon-size': z(5, .8, 10, 1.1), 'icon-allow-overlap': true, 'text-field': ['step', ['zoom'], '', 7.5, ['get', 'n']], 'text-font': FONT, 'text-size': 12.5, 'text-offset': [0, 1.5], 'text-anchor': 'top', 'text-optional': true }, paint: halo() },
       { id: 'parks', type: 'symbol', source: 'parks', layout: { ...vis(false), 'icon-image': 'parking', 'icon-size': z(6, .65, 10, 1), 'icon-allow-overlap': true, 'text-field': ['step', ['zoom'], '', 9, ['get', 'n']], 'text-font': FONT, 'text-size': 12, 'text-offset': [0, 1.5], 'text-anchor': 'top', 'text-optional': true }, paint: halo() },
       { id: 'cams', type: 'symbol', source: 'cams', minzoom: 6.8, layout: { ...vis(false), 'icon-image': 'cam', 'icon-size': z(6, .55, 11, 1), 'icon-padding': 1 } },
-      { id: 'points', type: 'symbol', source: 'points', layout: { ...vis(false), 'icon-image': ['case', ['get', 'ban'], 'closed', 'warn'], 'icon-size': z(5, .45, 11, 1), 'icon-allow-overlap': true } },
+      { id: 'points', type: 'symbol', source: 'points', layout: { ...vis(false), 'icon-image': ['step', ['zoom'], ['case', ['get', 'ban'], 'closed', ''], 6.3, ['case', ['get', 'ban'], 'closed', 'warn']], 'icon-size': z(5, .45, 11, 1), 'icon-allow-overlap': true } },
       { id: 'wind', type: 'symbol', source: 'wind', filter: ['!', ['get', 'calm']], layout: { ...vis(false), 'icon-image': 'arrow', 'icon-rotate': ['+', ['get', 'd'], 180], 'icon-size': ['interpolate', ['linear'], ['get', 'f'], 0, .55, 20, 1.05], 'icon-padding': 9, 'text-field': ['get', 'l'], 'text-font': BOLD, 'text-size': 13, 'text-offset': [0, 1.25], 'text-anchor': 'top', 'symbol-sort-key': ['-', 0, ['get', 'f']] }, paint: { ...halo(), 'icon-color': C.ink } },
+      { id: 'nums', type: 'symbol', source: 'wind', layout: { ...vis(false), 'text-field': ['get', 'l'], 'text-font': BOLD, 'text-size': 13, 'text-padding': 8, 'symbol-sort-key': ['get', 'o'] }, paint: halo() },
       { id: 'stations', type: 'symbol', source: 'stations', minzoom: 6, layout: { ...vis(false), 'icon-image': ['concat', 'st', ['get', 'lv']], 'text-field': ['get', 'l'], 'text-font': BOLD, 'text-size': 12, 'icon-padding': 1 }, paint: { 'text-color': ['match', ['get', 'lv'], 1, '#17303a', '#fff'] } },
       { id: 'stops', type: 'symbol', source: 'stops', layout: { 'icon-image': ['case', ['get', 'opt'], 'stopopt', 'stop'], 'icon-allow-overlap': true, 'text-allow-overlap': true, 'text-field': ['get', 'l'], 'text-font': BOLD, 'text-size': 13 }, paint: { 'text-color': ['case', ['get', 'opt'], '#4a3ba6', '#fff'] } },
       { id: 'car', type: 'symbol', source: 'car', layout: { 'icon-image': 'car', 'icon-allow-overlap': true } },
@@ -133,18 +135,24 @@ async function addImages() {
 let baseData = null, omtOk = false, ready = false;
 export let map;
 const data = {}, shown = {};
-export async function initMap() {
+const mainBounds = [[-24.4, 63.3], [-13.6, 66.6]];
+// contorno, glaciares y rutas principales incluidos en la app: se ven antes que las teselas y sin señal
+async function loadBase() {
   try {
     const f = await (await fetch(abs('assets/iceland.json'))).json();
     const holes = f.features.filter(x => x.properties.k === 'land').map(x => x.geometry.coordinates[0]);
     baseData = FC([{ type: 'Feature', properties: { k: 'sea' }, geometry: { type: 'Polygon', coordinates: [[[-60, 50], [20, 50], [20, 75], [-60, 75], [-60, 50]], ...holes] } }, ...f.features.filter(x => x.properties.k !== 'land')]);
+    if (ready) map.getSource('base')?.setData(baseData);
   } catch {}
-  map = new ml.Map({ container: 'map', style: style(), bounds: [[-24.6, 63.2], [-13.4, 66.6]], maxBounds: [[-62, 30], [24, 79]], minZoom: 3.6, maxZoom: 18, dragRotate: false, pitchWithRotate: false, attributionControl: false });
+}
+export function initMap() {
+  loadBase();
+  map = new ml.Map({ container: 'map', style: style(), bounds: mainBounds, maxBounds: [[-62, 30], [24, 79]], minZoom: 3.6, maxZoom: 18, dragRotate: false, pitchWithRotate: false, attributionControl: false });
   map.touchZoomRotate.disableRotation();
-  map.addControl(new ml.AttributionControl({ compact: true }), 'top-left');
+  map.addControl(new ml.AttributionControl({ compact: true }), 'top-right');
   map.once('idle', () => document.querySelector('.maplibregl-ctrl-attrib')?.classList.remove('maplibregl-compact-show'));
   const setup = async () => {
-    await addImages(); ready = true; baseVisible();
+    await addImages(); ready = true; baseVisible(); if (baseData) map.getSource('base')?.setData(baseData);
     for (const k in data) map.getSource(k)?.setData(data[k]);
     for (const k in shown) setVis(k, shown[k]);
     emit('mapstyle');
@@ -160,10 +168,10 @@ function baseVisible() { if (ready) for (const l of ['b-sea', 'b-ice', 'b-road',
 export function setData(k, features) { data[k] = FC(features); if (ready) map.getSource(k)?.setData(data[k]); }
 function setVis(k, v) { shown[k] = v; if (ready && map.getLayer(k)) map.setLayoutProperty(k, 'visibility', v ? 'visible' : 'none'); }
 // muestra solo las capas de la herramienta activa
-const TOOL_LAYERS = ['alerts', 'alerts-line', 'roads', 'roads-case', 'roads-closed', 'points', 'cams', 'field', 'wind', 'stations', 'parks', 'services', 'camps', 'trip', 'stops', 'route'];
+const TOOL_LAYERS = ['alerts', 'alerts-line', 'nums', 'roads-mont', 'roads', 'roads-case', 'roads-closed', 'points', 'cams', 'field', 'wind', 'stations', 'parks', 'services', 'camps', 'trip', 'stops', 'route'];
 export function showLayers(list) { TOOL_LAYERS.forEach(l => setVis(l, list.includes(l))); }
 
-const HIT = ['pin', 'car', 'points', 'cams', 'parks', 'services', 'camps', 'stops', 'stations', 'roads'];
+const HIT = ['pin', 'car', 'points', 'cams', 'parks', 'services', 'camps', 'stops', 'stations', 'roads', 'roads-mont'];
 function onTap(e) {
   const { x, y } = e.point, layers = HIT.filter(l => map.getLayer(l) && shown[l] !== false);
   const f = map.queryRenderedFeatures([[x - 11, y - 11], [x + 11, y + 11]], { layers }).sort((a, b) => HIT.indexOf(a.layer.id) - HIT.indexOf(b.layer.id))[0];
@@ -173,14 +181,15 @@ function onTap(e) {
 /* ---------- capas ---------- */
 export function drawRoads(only) {
   const list = only || live.roads || [];
-  setData('roads', list.flatMap(r => (r.geo || []).filter(l => l.length > 1).map(l => line(l.map(c => [c[1], c[0]]), { id: r.id, color: r.color, sev: r.sev }))));
+  setData('roads', list.flatMap(r => (r.geo || []).filter(l => l.length > 1).map(l => line(l.map(c => [c[1], c[0]]), { id: r.id, color: r.color, sev: r.sev, mont: r.cls === 'mont' }))));
   setData('points', live.points.map((p, i) => pt(p, { id: i, ban: p.ban })));
   setData('cams', live.cams.map(c => pt(c, { id: c.id })));
 }
-export function drawStations() { setData('stations', live.stations.map((s, i) => pt(s, { id: i, l: String(Math.round(s.fg ?? s.f)), lv: windLvl(s.fg ?? s.f) }))); }
+export function drawStations() { setData('stations', live.stations.map((s, i) => pt(s, { id: i, l: String(spd(s.fg ?? s.f)), lv: windLvl(s.fg ?? s.f) }))); }
 export const drawAlerts = list => setData('alerts', list.filter(a => a.poly.length > 2).map(a => ({ type: 'Feature', properties: { c: ['', '#e0b400', '#e0671c', '#d3172f'][a.color] }, geometry: { type: 'Polygon', coordinates: [a.poly.map(p => [p[1], p[0]])] } })));
 export const drawParks = list => setData('parks', list.map((p, i) => pt(p, { id: i, n: p.n })));
-export const drawServices = k => setData('services', (live.services || []).map((s, i) => ({ s, i })).filter(x => x.s.k === k).map(x => pt(x.s, { id: x.i, k: x.s.k, o: x.s.n ? 0 : 1 })));
+// fuel: 'd' o 'b' escribe el precio debajo de cada estación; si no entran todos, ganan los más baratos
+export const drawServices = (k, fuel) => setData('services', (live.services || []).map((s, i) => ({ s, i, v: fuel && s.gas ? s.gas[fuel] : null })).filter(x => x.s.k === k).map(x => pt(x.s, { id: x.i, k: x.s.k, o: x.v ?? (x.s.n ? 998 : 999), l: x.v == null ? '' : x.v.toFixed(1).replace('.', ',') })));
 export const drawCamps = list => setData('camps', list.map(c => pt(c, { id: c.id, n: c.n, ok: !!c.ok })));
 export const drawTrip = (lines, stops) => { setData('trip', lines.map(l => line(l.c, { on: l.on }))); setData('stops', stops.map(s => pt(s, { id: s.id, l: String(s.num), opt: !!s.opt }))); };
 export const drawRoute = coords => setData('route', coords ? [line(coords)] : []);
@@ -204,10 +213,11 @@ const RAMP = {
   gust: ramp([[9, [255, 207, 31, 0]], [13, [255, 207, 31, 170]], [18, [250, 160, 30, 200]], [22, [226, 96, 28, 220]], [25, [211, 23, 47, 230]], [35, [120, 10, 70, 240]]]),
   rain: ramp([[.05, [60, 130, 210, 0]], [.4, [60, 130, 210, 120]], [2, [30, 80, 190, 200]], [6, [70, 30, 150, 235]]]),
   snow: ramp([[.05, [150, 120, 240, 0]], [.3, [150, 120, 240, 140]], [1.5, [110, 70, 210, 215]], [4, [70, 20, 150, 240]]]),
+  temp: ramp([[-15, [50, 60, 190, 225]], [-6, [80, 140, 230, 200]], [-1, [150, 190, 240, 130]], [.5, [235, 235, 230, 40]], [4, [250, 200, 130, 150]], [9, [240, 130, 50, 205]], [16, [200, 50, 40, 230]]]),
   sky: ramp([[0, [40, 200, 140, 205]], [30, [40, 200, 140, 120]], [60, [140, 155, 165, 60]], [100, [90, 105, 118, 190]]])
 };
 let cv; const cache = {};
-const KEY = { wind: 'f', gust: 'g', rain: 'p', sky: 'c' };
+const KEY = { wind: 'f', gust: 'g', rain: 'p', temp: 't', sky: 'c' };
 const W = 110, H = 84, mercY = lat => Math.log(Math.tan(Math.PI / 4 + rad(lat) / 2));
 export function drawField(mode, i) {
   const g = mode === 'gust' ? live.gust : live.grid; if (!g || i < 0 || !map) return;
@@ -235,13 +245,15 @@ export function drawField(mode, i) {
   cx.putImageData(im, 0, 0);
   const src = map.getSource('field'); if (src) src.updateImage({ url: cv.toDataURL() });
   const k = KEY[mode];
-  setData('wind', mode === 'wind' || mode === 'gust' ? g.pts.filter(p => p[k][i] != null).map(p => pt(p, { f: p[k][i], d: p.d[i] ?? 0, calm: p.d[i] == null, l: String(Math.round(p[k][i])) })) : []);
+  setData('wind', mode === 'wind' || mode === 'gust' ? g.pts.filter(p => p[k][i] != null).map(p => pt(p, { f: p[k][i], d: p.d[i] ?? 0, calm: p.d[i] == null, l: String(spd(p[k][i])) })) :
+    mode === 'temp' ? g.pts.filter(p => p.t[i] != null).map(p => pt(p, { l: Math.round(p.t[i]) + '°', o: p.e > 500 ? 1 : 0 })) :
+    mode === 'rain' ? g.pts.map(p => ({ p, v: (p.p[i] || 0) + (p.s[i] || 0) })).filter(x => x.v >= .2).map(({ p, v }) => pt(p, { l: v.toFixed(1).replace('.', ','), o: -v })) : []);
 }
 
 /* ---------- cámara ---------- */
 export let padBottom = 0;
 export const setPad = b => { padBottom = b; };
-const pads = () => ({ top: 130, left: 30, right: 30, bottom: Math.min(padBottom + 30, innerHeight - 260) });
+const pads = () => ({ top: 168, left: 14, right: 14, bottom: Math.min(padBottom + 30, innerHeight - 260) });
 const calm = matchMedia('(prefers-reduced-motion: reduce)');
 export const flyTo = (p, zoom) => map.easeTo({ center: [p.lon, p.lat], zoom: Math.max(map.getZoom(), zoom || 0), offset: [0, -(padBottom - 60) / 2], duration: calm.matches ? 0 : 600 });
 export function fit(coords, maxZoom = 12) {
@@ -250,7 +262,7 @@ export function fit(coords, maxZoom = 12) {
   map.fitBounds(b, { padding: pads(), maxZoom, duration: calm.matches ? 0 : 600 });
 }
 export const zoomOut = z => { if (map.getZoom() > z + 1) map.easeTo({ zoom: z, duration: calm.matches ? 0 : 600 }); };
-export const fitIceland = () => fit([[-24.4, 63.4], [-13.6, 66.5]]);
+export const fitIceland = () => fit(mainBounds);
 // parte del mapa que no tapa el panel
 export function inView(p) { const q = map.project([p.lon, p.lat]); return q.x > 0 && q.y > 60 && q.x < innerWidth && q.y < innerHeight - padBottom; }
 export const center = () => { const c = map.unproject([innerWidth / 2, (innerHeight - padBottom + 60) / 2]); return { lat: c.lat, lon: c.lng }; };

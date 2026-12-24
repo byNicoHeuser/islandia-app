@@ -1,10 +1,12 @@
 // Viaje: día a día, gastos, pendientes y ajustes. Usa las mismas claves guardadas que la versión anterior.
-import { $, $$, esc, store, on, emit, getData, km, fmtKm, fmtDur, hm, DIAS, sunTimes, toast, copy, sources, ago, plural, inIceland } from './core.js';
+import { $, $$, esc, store, on, emit, getData, km, fmtKm, fmtDur, hm, DIAS, sunTimes, toast, copy, sources, ago, plural, inIceland, unit } from './core.js';
 import { live, loadServices, pointForecast } from './feeds.js';
 import * as M from './map.js';
 import { here, view, act, onInput, open, render, current, seg, chips, lvm } from './ui.js';
-import { route } from './route.js';
-import { openCheck, warnHtml, nightWarn } from './tools.js';
+import { route, savedLine } from './route.js';
+import { setDay } from './wx.js';
+import { openCheck, nightWarn } from './tools.js';
+import { warnHtml } from './wx.js';
 
 let T = store.get('trip', null);
 if (!T || !T.days || (T.v || 0) < ISL.TRIP_VERSION) { T = structuredClone(ISL.sampleTrip); store.set('trip', T); }
@@ -22,9 +24,11 @@ const save = () => { store.set('trip', T); };
 /* ---------- mapa del viaje ---------- */
 async function drawTrip(fit) {
   const i = dayIndex(), mine = d => d.stops.map(s => [s.lon, s.lat]);
-  const paint = () => M.drawTrip(T.days.map((d, k) => ({ c: lines[k] || mine(d), on: k === i })).filter(l => l.c.length > 1).sort((a, b) => a.on - b.on), dayStops(i));
+  // los otros días se dibujan solo con su recorrido real: una recta cruzando el mar confunde
+  const paint = () => M.drawTrip(T.days.map((d, k) => ({ c: (lines[k] ||= savedLine(d.stops)) || (k === i ? mine(d) : []), on: k === i })).filter(l => l.c.length > 1).sort((a, b) => a.on - b.on), dayStops(i));
   paint(); if (fit) M.fit(mine(T.days[i]));
   if (T.days[i].stops.length > 1) { const r = await route(T.days[i].stops); if (r) { lines[i] = r.line; if (i === dayIndex()) paint(); } }
+  for (let k = 0; k < T.days.length && navigator.onLine !== false; k++) { if (current().name !== 'viaje' || i !== dayIndex()) return; if (!lines[k] && T.days[k].stops.length > 1) { const r = await route(T.days[k].stops); if (!r) return; lines[k] = r.line; paint(); } }
 }
 const stopWx = x => { const m = midnight(dayIndex()), f = m != null && pointForecast(x), d = f && f.days.find(y => y.day === new Date(m).toISOString().slice(0, 10)); return d ? `${Math.round(d.max)}° ${lvm(d.f)}` : ''; };
 
@@ -57,7 +61,7 @@ function dia() {
 }
 act('day', n => { seen = clamp(dayIndex() + +n); if (!T.start) store.set('dayManual', seen); drawTrip(true); render(true); });
 act('today', () => { seen = null; drawTrip(true); render(true); });
-act('stop', i => { const s = dayStops()[i]; if (s) { M.flyTo(s, 11); open('lugar', { lat: s.lat, lon: s.lon, n: s.n }); } });
+act('stop', i => { const s = dayStops()[i]; if (s) { const m = midnight(dayIndex()); if (m != null) setDay(new Date(m).toISOString().slice(0, 10)); M.flyTo(s, 11); open('lugar', { lat: s.lat, lon: s.lon, n: s.n }); } });
 act('checkday', () => { const d = T.days[dayIndex()]; openCheck(d.stops.map(s => ({ n: s.n, lat: s.lat, lon: s.lon })), d.title, dayIndex()); });
 
 /* ---------- editar ---------- */
@@ -135,13 +139,35 @@ onInput('tnew', f => { const v = f.elements.t.value.trim(); if (!v) return; cons
 
 /* ---------- ajustes ---------- */
 let dl = null;
+const IS = 1; // fuente oficial islandesa
+const SRC = [
+  ['Estado de rutas y avisos', 'Vegagerðin', 'https://umferdin.is/en', IS, 'Copia automática', () => live.roadsT],
+  ['Cámaras de ruta', 'Vegagerðin', 'https://umferdin.is/en', IS, 'La foto llega directo; la lista, en la copia'],
+  ['Pronóstico: viento, temperatura, lluvia y nubes', 'Veðurstofa Íslands (Veður)', 'https://en.vedur.is/', IS, 'Copia automática', () => live.grid?.t],
+  ['Viento y temperatura medidos', 'Veður, cada 10 minutos', 'https://en.vedur.is/', IS, 'Directo'],
+  ['Temperatura del asfalto', 'Vegagerðin', 'https://umferdin.is/en', IS, 'Copia automática', () => live.roadsT],
+  ['Alertas de clima', 'Veður', 'https://en.vedur.is/alerts', IS, 'Directo'],
+  ['Ráfagas previstas', 'Open-Meteo (Veður no las publica)', 'https://open-meteo.com/', 0, 'Directo'],
+  ['Actividad solar para auroras', 'NOAA, Estados Unidos', 'https://www.swpc.noaa.gov/products/planetary-k-index', 0, 'Directo'],
+  ['Precios de nafta y diésel', 'Gasvaktin, desde las petroleras islandesas', 'https://gasvaktin.is/', 0, 'Directo', () => live.gasT],
+  ['Campings de invierno', 'Revisados a mano, con link en cada uno', '', 0, `Revisión del ${ISL.CAMPS_CHECKED.split('-').reverse().join('/')}`],
+  ['Camping abierto o cerrado hoy', 'Parka', 'https://parka.is/camping/', 0, 'Copia automática', () => live.camps?.t],
+  ['Precios de parking', 'icelandtours.is y reykjavik.is', '', 0, 'A mano, fines de 2026'],
+  ['Baños, súper, piletas, salud y buscador', 'OpenStreetMap', 'https://www.openstreetmap.org/', 0, 'Guardado en el teléfono'],
+  ['Mapa y recorridos', 'OpenFreeMap y OSRM, con datos de OpenStreetMap', 'https://openfreemap.org/', 0, 'Directo'],
+  ['Amanecer y atardecer', 'Cálculo de la app', '', 0, 'Fórmula de NOAA']
+];
+const fuentes = () => `<ul class="plain src">${SRC.map(([w, who, url, is, how, t]) => `<li><span><b>${w}</b><small>${url ? `<a href="${url}" target="_blank" rel="noopener">${who}</a>` : who}${is ? ' <i>Oficial</i>' : ''}</small></span><small>${how}${t?.() ? `<br>${ago(t())}` : ''}</small></li>`).join('')}</ul>`;
+view('fuentes', { title: 'De dónde sale cada dato', snap: 'full', html: () => fuentes() + '<button class="btn alt" data-act="reload">Actualizar todo</button>' });
+act('fuentes', () => open('fuentes'));
 function ajustes() {
   const saved = store.get('offline', 0), S = Object.entries(sources).sort();
   return `<h3>Usar sin señal</h3><p>${saved ? `Mapa de Islandia guardado ${ago(saved)}.` : 'Guardá el mapa de toda Islandia y los servicios en el teléfono. Hacelo con wifi antes de salir.'}</p>
     ${dl != null ? `<progress id="dl" max="1" value="${dl}">Descargando</progress>` : `<button class="btn ${saved ? 'alt' : ''}" data-act="offline">${saved ? 'Actualizar' : 'Guardar mapa'}</button>`}
     <h3>Itinerario</h3><label class="fld side">Primer día<input type="date" value="${esc(T.start || '')}" data-change="start"></label>
     <details><summary>Copiar o pegar el itinerario</summary><textarea id="json" rows="6" aria-label="Itinerario en texto">${esc(JSON.stringify(T))}</textarea><div class="row wrap"><button class="btn alt" data-act="jcopy">Copiar</button><button class="btn alt" data-act="jload">Cargar este texto</button><button class="btn alt danger" data-act="jreset">Volver al original</button></div></details>
-    <h3>De dónde salen los datos</h3><ul class="plain">${S.map(([n, s]) => `<li><span>${esc(n)}</span><b class="${s.ok ? '' : 'ko'}">${s.ok ? ago(s.t) : esc(s.msg)}</b></li>`).join('') || '<li>Todavía no se pidió nada.</li>'}</ul><button class="btn alt" data-act="reload">Actualizar todo</button>`;
+    <h3>Unidad del viento</h3>${seg('unit', [['kmh', 'km/h'], ['ms', 'm/s, como los carteles']], unit())}
+    <h3>De dónde sale cada dato</h3>${fuentes()}<details><summary>Estado de cada conexión</summary><ul class="plain">${S.map(([n, s]) => `<li><span>${esc(n)}</span><b class="${s.ok ? '' : 'ko'}">${s.ok ? ago(s.t) : esc(s.msg)}</b></li>`).join('') || '<li>Todavía no se pidió nada.</li>'}</ul></details><button class="btn alt" data-act="reload">Actualizar todo</button>`;
 }
 act('offline', async () => {
   if (dl != null) return; dl = 0; render();
