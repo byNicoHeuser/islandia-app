@@ -81,9 +81,10 @@ const VEDUR = 'https://api.vedur.is/';
 let detour = false;
 export async function get(url, opt) {
   const alt = RELAY && url.startsWith(VEDUR) ? RELAY + '/vedur/' + url.slice(VEDUR.length) : null;
-  if (alt && detour) return fetch(alt, opt);
+  const relay = async () => { const r = await fetch(alt, opt); if (r.status < 500) return r; await new Promise(ok => setTimeout(ok, 1000)); return fetch(alt, opt); }; // Veður a veces falla una vez suelta
+  if (alt && detour) return relay();
   try { return await fetch(url, opt); }
-  catch (e) { if (!alt || !(e instanceof TypeError) || navigator.onLine === false) throw e; const r = await fetch(alt, opt); detour = r.ok; return r; }
+  catch (e) { if (!alt || !(e instanceof TypeError) || navigator.onLine === false) throw e; const r = await relay(); detour ||= r.ok; return r; }
 }
 export async function getData(name, url, { timeout = 15000, cacheKey, maxAge = 0, valid = d => !!d, init } = {}) {
   const c = cacheKey ? store.get(cacheKey) : null;
