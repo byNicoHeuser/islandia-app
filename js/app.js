@@ -1,6 +1,7 @@
 // Arranque: ubicación, barra superior y actualización de datos.
 import { $, esc, store, on, emit, windLvl, toast, inIceland, U } from './core.js';
-import { live, loadRoads, loadVedur, loadForecast, loadGusts, loadKp, gridAt, hourIdx, loadServices, loadGas, loadCamps } from './feeds.js';
+import { live, loadRoads, loadVedur, loadForecast, loadKp, gridAt, hourIdx, loadServices, loadGas, loadCamps } from './feeds.js';
+import { loadRuns, tidy } from './grid.js';
 import * as M from './map.js';
 import { state, here, open, act, render, current, setSnap, lvm } from './ui.js';
 import { parkChanged, tick, focusSearch } from './tools.js';
@@ -40,15 +41,15 @@ on('chips', chips); on('wx', chips); addEventListener('online', () => { chips();
 
 /* ---------- datos ---------- */
 let last = 0;
-async function refresh() { last = Date.now(); await Promise.allSettled([loadRoads(), loadVedur(), loadForecast(), loadKp(), loadCamps(), live.gust && loadGusts(), live.gas && loadGas()]); chips(); }
+async function refresh() { last = Date.now(); await Promise.allSettled([loadRoads(), loadVedur(), loadForecast(), loadKp(), loadCamps(), loadRuns(), live.gas && loadGas()]); chips(); }
 on('refresh', refresh);
 
-['c.grid2', 'c.here', ...Array.from({ length: 20 }, (_, i) => 'c.day' + i)].forEach(store.del); // copias del pronóstico anterior
+['c.gustmap2', 'c.grid2', 'c.here', ...Array.from({ length: 20 }, (_, i) => 'c.day' + i)].forEach(store.del); // copias del pronóstico anterior
 M.initMap();
 const tab = { rutas: 'rutas', clima: 'clima', parking: 'parking', cerca: 'cerca', viaje: 'viaje', grupo: 'viaje' }[location.hash.slice(1)] || 'rutas';
 M.drawParks(ISL.parkings); open(tab); if (tab !== 'viaje') { if (here() && tab !== 'clima') M.flyTo(here(), 7.5); else M.fitIceland(); } M.drawMe(here()); parkChanged(); chips();
 setTimeout(() => { loadServices(); loadGas(); }, store.get('c.osm', null) ? 0 : 3000); // nafta y hospitales también sirven en otras pantallas
-refresh(); locate(false);
+refresh(); locate(false); tidy();
 setInterval(tick, 1000); setInterval(chips, 20e3); setInterval(() => { if (!document.hidden) refresh(); }, 5 * 6e4);
 document.addEventListener('visibilitychange', () => { if (!document.hidden && Date.now() - last > 6e4) refresh(); });
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {

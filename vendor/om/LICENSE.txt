@@ -1,0 +1,5 @@
+file-reader.mjs             @openmeteo/file-reader 0.0.21       GPL-2.0-only
+om_file_format.web.mjs/wasm @openmeteo/file-format-wasm         GPL-2.0-only
+Copia sin cambios de los paquetes publicados en npm, salvo la ruta del import en file-reader.mjs.
+Código fuente: https://github.com/open-meteo/typescript-omfiles y https://github.com/open-meteo/om-file-format
+Licencia completa: https://www.gnu.org/licenses/old-licenses/gpl-2.0.txt

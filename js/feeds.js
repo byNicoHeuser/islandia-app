@@ -181,21 +181,13 @@ export function pointForecast(p) {
 }
 
 /* ---------- ráfagas previstas (Open-Meteo): Veður no las publica, así que se muestran siempre aparte y con su fuente ---------- */
-const GRID = [[63.4,-20.6],[63.4,-19.65],[63.4,-18.7],[63.4,-17.75],[63.82,-22.5],[63.82,-21.55],[63.82,-20.6],[63.82,-19.65],[63.82,-18.7],[63.82,-17.75],[63.82,-16.8],[64.24,-22.5],[64.24,-21.55],[64.24,-20.6],[64.24,-19.65],[64.24,-18.7],[64.24,-17.75],[64.24,-16.8],[64.24,-15.85],[64.24,-14.9],[64.66,-23.45],[64.66,-22.5],[64.66,-21.55],[64.66,-20.6],[64.66,-19.65],[64.66,-18.7],[64.66,-17.75],[64.66,-16.8],[64.66,-15.85],[64.66,-14.9],[64.66,-13.95],[65.08,-23.45],[65.08,-22.5],[65.08,-21.55],[65.08,-20.6],[65.08,-19.65],[65.08,-18.7],[65.08,-17.75],[65.08,-16.8],[65.08,-15.85],[65.08,-14.9],[65.08,-13.95],[65.5,-24.4],[65.5,-23.45],[65.5,-22.5],[65.5,-21.55],[65.5,-20.6],[65.5,-19.65],[65.5,-18.7],[65.5,-17.75],[65.5,-16.8],[65.5,-15.85],[65.5,-14.9],[65.5,-13.95],[65.92,-24.4],[65.92,-23.45],[65.92,-22.5],[65.92,-21.55],[65.92,-20.6],[65.92,-19.65],[65.92,-18.7],[65.92,-17.75],[65.92,-16.8],[65.92,-15.85],[65.92,-14.9],[66.34,-23.45],[66.34,-22.5],[66.34,-21.55],[66.34,-18.7],[66.34,-17.75],[66.34,-16.8],[66.34,-15.85],[66.34,-14.9]];
-const OM = 'https://api.open-meteo.com/v1/forecast?wind_speed_unit=ms&timezone=GMT&hourly=wind_gusts_10m';
+// las primeras 60 h, del modelo de 2 km (el mismo del mapa); después, de ECMWF
+const OM = 'https://api.open-meteo.com/v1/forecast?wind_speed_unit=ms&timezone=GMT&hourly=wind_gusts_10m&models=dmi_harmonie_arome_europe,ecmwf_ifs';
 const omTime = t => +new Date(t + 'Z');
-export async function loadGusts() {
-  const r = await getData('Ráfagas del mapa (Open-Meteo)', `${OM},wind_direction_10m&latitude=${GRID.map(g => g[0])}&longitude=${GRID.map(g => g[1])}&forecast_days=10`,
-    { cacheKey: 'c.gustmap2', maxAge: HOUR, timeout: 25000, valid: d => Array.isArray(d) && d.length === GRID.length });
-  live.gustTried = true;
-  if (r) live.gust = { t: r.t, times: r.d[0].hourly.time.map(omTime), pts: r.d.map((x, i) => ({ lat: GRID[i][0], lon: GRID[i][1], g: x.hourly.wind_gusts_10m, d: x.hourly.wind_direction_10m })) };
-  emit('wx');
-}
-export const gustIdx = t => live.gust ? live.gust.times.findIndex(x => x === Math.floor(t / HOUR) * HOUR) : -1;
 // ráfagas por hora en puntos exactos: Map de hora a m/s para cada uno, o null si no se pudo
 export async function gustsAt(pts, opt) {
   const r = await getData('Ráfagas del lugar (Open-Meteo)', `${OM}&latitude=${pts.map(p => p.lat.toFixed(3))}&longitude=${pts.map(p => p.lon.toFixed(3))}&forecast_days=10`, { valid: d => !![].concat(d)[0]?.hourly, ...opt });
-  return r && [].concat(r.d).map(x => new Map(x.hourly.time.map((t, i) => [omTime(t), x.hourly.wind_gusts_10m[i]])));
+  return r && [].concat(r.d).map(x => new Map(x.hourly.time.map((t, i) => [omTime(t), x.hourly.wind_gusts_10m_dmi_harmonie_arome_europe?.[i] ?? x.hourly.wind_gusts_10m_ecmwf_ifs?.[i] ?? null])));
 }
 // para dibujar un lugar sin esperar: undefined mientras baja, null si falló (se vuelve a intentar a los 10 minutos)
 const gustMemo = new Map();

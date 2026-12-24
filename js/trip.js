@@ -141,13 +141,15 @@ onInput('tnew', f => { const v = f.elements.t.value.trim(); if (!v) return; cons
 let dl = null;
 const IS = 1; // fuente oficial islandesa
 const SRC = [
-  ['Estado de rutas y avisos', 'Vegagerðin', 'https://umferdin.is/en', IS, 'Copia automática', () => live.roadsT],
+  ['Estado de rutas y avisos', 'Vegagerðin', 'https://umferdin.is/en', IS, 'Copia, puede atrasar horas', () => live.roadsT],
   ['Cámaras de ruta', 'Vegagerðin', 'https://umferdin.is/en', IS, 'La foto llega directo; la lista, en la copia'],
-  ['Pronóstico: viento, temperatura, lluvia y nubes', 'Veðurstofa Íslands (Veður)', 'https://en.vedur.is/', IS, 'Copia automática', () => live.grid?.t],
+  ['Pronóstico de cada lugar, por hora y por día', 'Veðurstofa Íslands (Veður)', 'https://en.vedur.is/', IS, 'Copia, puede atrasar horas', () => live.grid?.t],
+  ['Mapa del clima, primeros dos días y medio', 'HARMONIE de 2 km, del servicio danés DMI, por Open-Meteo', 'https://open-meteo.com/en/docs/dmi-api', 0, 'Directo, corrida nueva cada 3 horas'],
+  ['Mapa del clima, días siguientes', 'ECMWF de 9 km, por Open-Meteo', 'https://open-meteo.com/en/docs/ecmwf-api', 0, 'Directo, corrida nueva cada 6 horas'],
   ['Viento y temperatura medidos', 'Veður, cada 10 minutos', 'https://en.vedur.is/', IS, 'Directo'],
   ['Temperatura del asfalto', 'Vegagerðin', 'https://umferdin.is/en', IS, 'Copia automática', () => live.roadsT],
   ['Alertas de clima', 'Veður', 'https://en.vedur.is/alerts', IS, 'Directo'],
-  ['Ráfagas previstas', 'Open-Meteo (Veður no las publica)', 'https://open-meteo.com/', 0, 'Directo'],
+  ['Ráfagas previstas', 'DMI y ECMWF, por Open-Meteo (Veður no las publica)', 'https://open-meteo.com/', 0, 'Directo'],
   ['Actividad solar para auroras', 'NOAA, Estados Unidos', 'https://www.swpc.noaa.gov/products/planetary-k-index', 0, 'Directo'],
   ['Precios de nafta y diésel', 'Gasvaktin, desde las petroleras islandesas', 'https://gasvaktin.is/', 0, 'Directo', () => live.gasT],
   ['Campings de invierno', 'Revisados a mano, con link en cada uno', '', 0, `Revisión del ${ISL.CAMPS_CHECKED.split('-').reverse().join('/')}`],
@@ -155,6 +157,7 @@ const SRC = [
   ['Precios de parking', 'icelandtours.is y reykjavik.is', '', 0, 'A mano, fines de 2026'],
   ['Baños, súper, piletas, salud y buscador', 'OpenStreetMap', 'https://www.openstreetmap.org/', 0, 'Guardado en el teléfono'],
   ['Mapa y recorridos', 'OpenFreeMap y OSRM, con datos de OpenStreetMap', 'https://openfreemap.org/', 0, 'Directo'],
+  ['Relieve del mapa', 'Terrain Tiles, en AWS', 'https://registry.opendata.aws/terrain-tiles/', 0, 'Guardado en el teléfono'],
   ['Amanecer y atardecer', 'Cálculo de la app', '', 0, 'Fórmula de NOAA']
 ];
 const fuentes = () => `<ul class="plain src">${SRC.map(([w, who, url, is, how, t]) => `<li><span><b>${w}</b><small>${url ? `<a href="${url}" target="_blank" rel="noopener">${who}</a>` : who}${is ? ' <i>Oficial</i>' : ''}</small></span><small>${how}${t?.() ? `<br>${ago(t())}` : ''}</small></li>`).join('')}</ul>`;
