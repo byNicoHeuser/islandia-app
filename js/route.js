@@ -7,7 +7,7 @@ export const savedLine = pts => store.get('routes2', []).find(r => r.k === route
 export async function route(pts) {
   const k = routeKey(pts), saved = store.get('routes2', []), hit = saved.find(r => r.k === k);
   if (hit) return hit.r;
-  const r = await getData('Recorridos (OSRM)', `https://router.project-osrm.org/route/v1/driving/${pts.map(p => p.lon + ',' + p.lat).join(';')}?overview=full&geometries=geojson`, { timeout: 20000, valid: d => d.routes && d.routes[0] });
+  const r = await getData('Recorridos (OSRM)', `https://router.project-osrm.org/route/v1/driving/${pts.map(p => p.lon + ',' + p.lat).join(';')}?overview=full&geometries=geojson&continue_straight=false`, { timeout: 20000, valid: d => d.routes && d.routes[0] });
   if (!r) return null;
   const x = r.d.routes[0], out = { km: x.distance / 1000, h: x.duration / 3600, line: x.geometry.coordinates.map(c => [+c[0].toFixed(4), +c[1].toFixed(4)]) };
   store.set('routes2', [{ k, r: out }, ...saved].slice(0, 20));
@@ -37,18 +37,18 @@ export function analyze(rt, depart) {
   const segs = []; const covered = new Uint8Array(Math.ceil(total) + 1);
   for (const s of live.roads || []) {
     if (!s.geo) continue;
-    let from = 1e9, to = -1, hit = 0, n = 0;
+    let from = 1e9, to = -1, hit = 0, n = 0, len = 0;
     for (const l of s.geo) for (let i = 0; i < l.length; i++) {
       // puntos intermedios: el trazado viene simplificado
-      const a = l[i], b = l[i + 1], steps = b ? Math.max(1, Math.ceil(km({ lat: a[0], lon: a[1] }, { lat: b[0], lon: b[1] }) / .5)) : 1;
+      const a = l[i], b = l[i + 1], long = b ? km({ lat: a[0], lon: a[1] }, { lat: b[0], lon: b[1] }) : 0, steps = Math.max(1, Math.ceil(long / .5));
       for (let k = 0; k < steps; k++) {
         n++;
         const m = near({ lat: b ? a[0] + (b[0] - a[0]) * k / steps : a[0], lon: b ? a[1] + (b[1] - a[1]) * k / steps : a[1] }, .5);
-        if (m) { hit++; from = Math.min(from, m.p.cum); to = Math.max(to, m.p.cum); }
+        if (m) { hit++; if (m.d < .1) len += long / steps; from = Math.min(from, m.p.cum); to = Math.max(to, m.p.cum); }
       }
     }
-    // un cruce toca la ruta en un punto; un tramo recorrido la acompaña
-    if (hit >= 3 && (to - from > 1.5 || hit / n > .6)) {
+    // un cruce toca la ruta en un punto, aunque se pase dos veces por ahí; un tramo recorrido la acompaña (len: km casi encima de la ruta)
+    if (hit >= 3 && (to - from > 1.5 && (hit / n > .15 || len > 1.5) || hit / n > .6)) {
       segs.push({ ...s, from, to });
       if (s.code !== 'OTHEKKT') for (let k = Math.floor(from); k <= Math.min(covered.length - 1, Math.ceil(to)); k++) covered[k] = 1;
     }

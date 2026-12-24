@@ -9,7 +9,13 @@ import { openCheck, nightWarn } from './tools.js';
 import { warnHtml } from './wx.js';
 
 let T = store.get('trip', null);
-if (!T || !T.days || (T.v || 0) < ISL.TRIP_VERSION) { T = structuredClone(ISL.sampleTrip); store.set('trip', T); }
+if (!T || !T.days || (T.v || 0) < ISL.TRIP_VERSION) { T = structuredClone(ISL.sampleTrip); store.set('trip', T);
+  // los pendientes ya guardados en el teléfono suman la reserva nueva
+  const td = store.get('todo', null), add = ISL.checklist.find(x => x.includes('Skeið')); if (td && !td.some(x => x.t === add)) store.set('todo', [...td, { t: add, ok: false }]); }
+{ // hasta la versión 2 los campings confirmados se guardaban por posición en la lista
+  const o = store.get('campOk', {}), OLD = ['hveragerdi', 'hamragardar', 'skogar', 'skaftafell', 'viking', 'egilsstadir', 'vogar', 'blonduos', 'grundarfjordur', 'reykjavik'];
+  if (Object.keys(o).some(k => OLD[k])) store.set('campOk', Object.fromEntries(Object.entries(o).map(([k, v]) => [OLD[k] || k, v])));
+}
 export const trip = () => T;
 let tab = 'dia', seen = null, lines = {};
 
@@ -19,18 +25,25 @@ const clamp = i => Math.min(Math.max(0, i), T.days.length - 1);
 export const dayIndex = () => clamp(seen ?? realDay() ?? store.get('dayManual', 0));
 const dateOf = i => { const t = midnight(i); if (t == null) return ''; const d = new Date(t); return `${DIAS[d.getUTCDay()]} ${d.getUTCDate()}/${d.getUTCMonth() + 1}`; };
 export const dayStops = (i = dayIndex()) => T.days[i].stops.filter(s => !s.via).map((s, k) => ({ ...s, num: k + 1, id: k }));
+// por dónde pasa el auto: algunas paradas quedan lejos de donde se estaciona
+const way = stops => stops.map(s => s.p ? { n: s.n, lat: s.p[0], lon: s.p[1] } : { n: s.n, lat: s.lat, lon: s.lon });
 const save = () => { store.set('trip', T); };
 
 /* ---------- mapa del viaje ---------- */
 async function drawTrip(fit) {
   const i = dayIndex(), mine = d => d.stops.map(s => [s.lon, s.lat]);
   // los otros días se dibujan solo con su recorrido real: una recta cruzando el mar confunde
-  const paint = () => M.drawTrip(T.days.map((d, k) => ({ c: (lines[k] ||= savedLine(d.stops)) || (k === i ? mine(d) : []), on: k === i })).filter(l => l.c.length > 1).sort((a, b) => a.on - b.on), dayStops(i));
+  const paint = () => M.drawTrip(T.days.map((d, k) => ({ c: (lines[k] ||= savedLine(way(d.stops))) || (k === i ? mine(d) : []), on: k === i })).filter(l => l.c.length > 1).sort((a, b) => a.on - b.on), dayStops(i));
   paint(); if (fit) M.fit(mine(T.days[i]));
-  if (T.days[i].stops.length > 1) { const r = await route(T.days[i].stops); if (r) { lines[i] = r.line; if (i === dayIndex()) paint(); } }
-  for (let k = 0; k < T.days.length && navigator.onLine !== false; k++) { if (current().name !== 'viaje' || i !== dayIndex()) return; if (!lines[k] && T.days[k].stops.length > 1) { const r = await route(T.days[k].stops); if (!r) return; lines[k] = r.line; paint(); } }
+  if (T.days[i].stops.length > 1) { const r = await route(way(T.days[i].stops)); if (r) { lines[i] = r.line; if (i === dayIndex()) paint(); } }
+  for (let k = 0; k < T.days.length && navigator.onLine !== false; k++) { if (current().name !== 'viaje' || i !== dayIndex()) return; if (!lines[k] && T.days[k].stops.length > 1) { const r = await route(way(T.days[k].stops)); if (!r) return; lines[k] = r.line; paint(); } }
 }
 const stopWx = x => { const m = midnight(dayIndex()), f = m != null && pointForecast(x), d = f && f.days.find(y => y.day === new Date(m).toISOString().slice(0, 10)); return d ? `${Math.round(d.max)}° ${lvm(d.f)}` : ''; };
+
+// volante más visitas contra las horas de luz: el itinerario es una lista de deseos, no entra todo
+const effort = (d, s, sun) => { const v = s.reduce((a, x) => a + (x.min || 0), 0) / 60; if (!v || !d.h) return ''; const all = v + d.h, day = sun && sun.set - sun.rise;
+  return `<p class="note">Son lugares que les gustaría ver, no hace falta ir a todos. Con todos serían unas ${Math.round(all)} h entre volante y visitas${day ? `, y hay ${fmtDur(day)} de luz` : ''}.</p>`; };
+const about = x => [x.min ? fmtDur(x.min / 60) : '', x.w || (x.opt ? 'Opcional, se recorta primero' : '')].filter(Boolean).join('. ');
 
 /* ---------- vista ---------- */
 view('viaje', {
@@ -51,18 +64,18 @@ function dia() {
     ${r != null && r < 0 && i === 0 ? `<p class="lead">${r === -1 ? 'Falta 1 día' : `Faltan ${-r} días`} para salir.</p>` : ''}${r != null && seen != null && r >= 0 && r < T.days.length && !today ? '<button class="btn alt" data-act="today">Volver a hoy</button>' : ''}
     ${ms.map(m => `<p class="lead">${esc(m.n)}: ${m.ms > 0 ? 'en ' + fmtDur(m.ms / 36e5) : 'ahora'}</p>`).join('')}
     ${today ? warnHtml() : ''}
-    <p>${d.km ? `${esc(d.km)} km. ` : ''}${light}${d.sleep && d.sleep !== '—' ? ` Duermen en ${esc(d.sleep)}.` : ''}</p>
+    <p>${d.km ? `${esc(d.km)} km${d.h ? `, unas ${String(d.h).replace('.', ',')} h al volante` : ''}. ` : ''}${light}${d.sleep && d.sleep !== '—' ? ` Duermen en ${esc(d.sleep)}.` : ''}</p>
     ${nightWarn(i)}
     ${(d.events || []).map(e => `<p class="ev"><b>${esc(e.t)}</b> ${esc(e.n)}</p>`).join('')}
     ${s.length > 1 ? `<button class="btn main" data-act="checkday">${today ? '¿Cómo está el camino hoy?' : '¿Cómo está este camino?'}</button>` : ''}
-    <ul class="list">${s.map(x => `<li><button data-act="stop:${x.id}"><span class="pp n ${x.opt ? 'o' : ''}">${x.num}</span><span><b>${esc(x.n)}</b>${x.opt ? '<small>Opcional, se recorta primero</small>' : ''}</span><em>${stopWx(x) || (here() ? fmtKm(km(here(), x)) : '')}</em></button></li>`).join('')}</ul>
+    ${effort(d, s, sun)}<ul class="list">${s.map(x => `<li><button data-act="stop:${x.id}"><span class="pp n ${x.opt ? 'o' : ''}">${x.num}</span><span><b>${esc(x.n)}</b>${about(x) ? `<small>${esc(about(x))}</small>` : ''}</span><em>${stopWx(x) || (here() ? fmtKm(km(here(), x)) : '')}</em></button></li>`).join('')}</ul>
     ${d.planB ? `<h3>Plan B${d.risk === 'ALTO' ? ', día de riesgo alto' : ''}</h3><p>${esc(d.planB)}</p>` : ''}
     <button class="btn alt" data-act="edit">Editar este día</button>`;
 }
 act('day', n => { seen = clamp(dayIndex() + +n); if (!T.start) store.set('dayManual', seen); drawTrip(true); render(true); });
 act('today', () => { seen = null; drawTrip(true); render(true); });
 act('stop', i => { const s = dayStops()[i]; if (s) { const m = midnight(dayIndex()); if (m != null) setDay(new Date(m).toISOString().slice(0, 10)); M.flyTo(s, 11); open('lugar', { lat: s.lat, lon: s.lon, n: s.n }); } });
-act('checkday', () => { const d = T.days[dayIndex()]; openCheck(d.stops.map(s => ({ n: s.n, lat: s.lat, lon: s.lon })), d.title, dayIndex()); });
+act('checkday', () => { const d = T.days[dayIndex()]; const on = d.stops.filter(s => !s.opt); openCheck(way(on.length > 1 ? on : d.stops), d.title, dayIndex(), on.length > 1 ? d.stops.filter(s => s.opt).map(s => s.n) : []); });
 
 /* ---------- editar ---------- */
 act('edit', () => open('editar', { i: dayIndex() }));
@@ -128,12 +141,12 @@ function listas() {
   const ok = store.get('campOk', {}), td = todos();
   return `<h3>Pendientes</h3><ul class="checks">${td.map((x, i) => `<li><label><input type="checkbox" data-change="todo:${i}" ${x.ok ? 'checked' : ''}><span>${esc(x.t)}</span></label><button class="ic" data-act="tdel:${i}" aria-label="Quitar ${esc(x.t)}"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></li>`).join('')}</ul>
     <form class="inline" data-submit="tnew"><input name="t" placeholder="Agregar pendiente" aria-label="Agregar pendiente" autocomplete="off"><button class="btn">Agregar</button></form>
-    <h3>Campings confirmados: ${ISL.campings.filter((_, i) => ok[i]).length} de ${ISL.campings.length}</h3><p class="note">Muchos cierran en invierno. Marcá cada uno cuando sepas que abre.</p><button class="btn alt" data-act="campings">Ver los que abren en invierno</button>
-    <ul class="checks">${ISL.campings.map((c, i) => `<li><label><input type="checkbox" data-change="camp:${i}" ${ok[i] ? 'checked' : ''}><span>${esc(c.n)}<small>Noche ${c.d + 1}, ${esc(c.where)}${c.note ? '. ' + esc(c.note) : ''}${c.bad ? '. ' + esc(c.bad) : ''}</small></span></label></li>`).join('')}</ul>
+    <h3>Campings confirmados: ${ISL.campings.filter(c => ok[c.id]).length} de ${ISL.campings.length}</h3><p class="note">Muchos cierran en invierno. Marcá cada uno cuando sepas que abre.</p><button class="btn alt" data-act="campings">Ver los que abren en invierno</button>
+    <ul class="checks">${ISL.campings.map(c => `<li><label><input type="checkbox" data-change="camp:${c.id}" ${ok[c.id] ? 'checked' : ''}><span>${esc(c.n)}<small>Noche ${c.d + 1}, ${esc(c.where)}${c.note ? '. ' + esc(c.note) : ''}${c.bad ? '. ' + esc(c.bad) : ''}</small></span></label></li>`).join('')}</ul>
     <h3>Vuelos</h3><ul class="plain">${ISL.flights.map(f => `<li><span>${esc(f.d)}, ${esc(f.f)}<small>${esc(f.r)}</small></span></li>`).join('')}</ul>`;
 }
 onInput('todo', (el, i) => { const t = todos(); t[i].ok = el.checked; store.set('todo', t); });
-onInput('camp', (el, i) => { const o = store.get('campOk', {}); o[i] = el.checked; store.set('campOk', o); el.blur(); render(); });
+onInput('camp', (el, id) => { const o = store.get('campOk', {}); o[id] = el.checked; store.set('campOk', o); el.blur(); render(); });
 act('tdel', i => { const t = todos(); t.splice(+i, 1); store.set('todo', t); render(); });
 onInput('tnew', f => { const v = f.elements.t.value.trim(); if (!v) return; const t = todos(); t.push({ t: v, ok: false }); store.set('todo', t); render(true); });
 

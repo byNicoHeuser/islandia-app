@@ -243,7 +243,7 @@ act('check', (lat, lon, n) => {
   if (!here() && km(f, to) < 1) f = o.find(x => km(x, to) > 1);
   openCheck([f, to], to.n);
 });
-export function openCheck(pts, title, day) { chk = { pts, title, dep: 0, day, res: null, rt: null, busy: true }; M.drawPin(null); open('camino', {}, { to: 'mid' }); runCheck(true); }
+export function openCheck(pts, title, day, skip = []) { chk = { pts, title, dep: 0, day, skip, res: null, rt: null, busy: true }; M.drawPin(null); open('camino', {}, { to: 'mid' }); runCheck(true); }
 async function runCheck(fit) {
   const c = chk; c.busy = true; c.fail = false; render();
   const rt = await route(c.pts); if (rt) await routeGusts(rt); if (c !== chk) return;
@@ -261,6 +261,7 @@ view('camino', {
     const bad = r.segs.filter(s => s.sev >= 2), to = c.pts[c.pts.length - 1];
     return `<div class="verdict v-${r.level}">${SIGN[r.level]}<div><h2>${r.title}</h2><p>${r.why.map(esc).join('. ')}.</p></div></div>
       ${head}
+      ${c.skip.length ? `<p class="note">Sin contar ${esc(c.skip.join(', '))}. Para revisar ese desvío, tocá el lugar en el día.</p>` : ''}
       <div class="facts"><div><b>${fmtKm(c.rt.km)}</b><small>de ruta</small></div><div><b>${fmtDur(c.rt.h)}</b><small>sin paradas ni nieve</small></div><div><b>${hUTC(r.arrive)}</b><small>${r.sun ? (r.dark ? 'llegás de noche' : `anochece ${hm(r.sun.set)}`) : 'llegada'}</small></div></div>
       ${bar(r)}
       ${r.wind ? `<p>Lo más ventoso: viento medio de ${lvm(r.wind.f)} ${U()} previsto por Veður para las ${hUTC(r.wind.t)} cerca del km ${Math.round(r.wind.at)}, según ${esc(r.wind.n)}.</p>` : ''}
