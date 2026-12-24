@@ -30,3 +30,7 @@ La app se abre desde el teléfono (`sw.js`) y pide los datos nuevos mientras tan
 Los datos de viento están siempre en m/s; `spd()` y `U()` en `js/core.js` los muestran en km/h o m/s según lo elegido.
 
 En el iPhone: abrir https://bynicoheuser.github.io/islandia-app/ en Safari, tocar Compartir y elegir "Agregar a inicio".
+
+## Rutas en vivo
+
+`relay/worker.js` es un Cloudflare Worker gratuito que pide a Vegagerðin el estado, los avisos y las estaciones, y se los pasa a la app con un minuto de memoria. `wrangler.jsonc` deja que Cloudflare lo publique solo al importar este repositorio. Su dirección va en `RELAY` (`js/core.js`); si está vacía o el relevo falla, la app usa la copia de GitHub. La app muestra siempre la hora que declara Vegagerðin.

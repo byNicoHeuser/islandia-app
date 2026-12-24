@@ -1,5 +1,5 @@
 // Fuentes de datos: rutas, cámaras, estaciones, viento, alertas, auroras y servicios.
-import { DATA, store, getData, emit, km, isoDay } from './core.js';
+import { DATA, RELAY, store, getData, emit, km, isoDay } from './core.js';
 import { readOsm, OSMQ } from './osm.js';
 
 export const live = { roads: null, roadsT: 0, points: [], cams: [], stations: [], stationsT: 0, warnings: null, kp: null, grid: null, services: null, osm: null, gas: null, gasT: 0, camps: null };
@@ -35,14 +35,33 @@ const isUrl = u => /^https:\/\/[^\s"'<>]+$/.test(u);
 // última copia guardada en el teléfono: se muestra al instante mientras se pide la nueva
 async function saved(url) { try { const r = await caches.match(new URL(url, location.href).href); return r ? await r.json() : null; } catch { return null; } }
 let geo = null;
-export async function loadRoads() {
+// Con el relevo (relay/worker.js) el estado llega directo de Vegagerðin. La copia de GitHub queda de respaldo, y siempre gana lo más nuevo.
+const LIVE = 'data/roads-live.json';
+async function relayRoads() {
+  if (!RELAY) return;
+  if (!live.roads) { const m = await saved(LIVE); if (m?.segs?.length) useRoads(m, geo || {}); }
+  const ask = (n, part) => getData(n, RELAY + part, { timeout: 20000, init: { cache: 'no-cache' }, valid: d => Array.isArray(d) && (part !== '/segs' || d.length > 50) }).then(r => r?.d);
+  const [segs, pts, stations] = await Promise.all([ask('Estado de rutas en vivo (Vegagerðin)', '/segs'), ask('Avisos de ruta en vivo (Vegagerðin)', '/pts'), ask('Estaciones de ruta en vivo (Vegagerðin)', '/stations')]);
+  if (!segs) return;
+  const t = Math.max(...segs.map(s => Date.parse(s.DagsKeyrtUt) || 0)); if (!t) return; // la hora es la que declara Vegagerðin, no la del pedido
+  const old = roadsRaw || {}, m = { t: new Date(t).toISOString(), segs, pts: pts || old.pts, stations: stations || old.stations, cams: old.cams };
+  useRoads(m, geo || {});
+  try { await (await caches.open('isl-data-v1')).put(new URL(LIVE, location.href).href, new Response(JSON.stringify(m))); } catch {}
+}
+let roadsRaw = null;
+export const loadRoads = () => Promise.all([copyRoads(), relayRoads()]);
+async function copyRoads() {
   const first = !live.roads, net = getData('Rutas, cámaras y estaciones (Vegagerðin)', DATA + 'roads.json', { timeout: 25000, init: { cache: 'no-cache' }, valid: d => d && d.segs && d.segs.length });
   const lines = geo || getData('Trazado de rutas (Vegagerðin)', DATA + 'roads-geo.json', { timeout: 40000, valid: d => d && Object.keys(d).length > 50 }).then(r => r && (geo = r.d));
   if (first) { const [m, g] = await Promise.all([saved(DATA + 'roads.json'), saved(DATA + 'roads-geo.json')]); if (m?.segs?.length && !live.roads) { geo ||= g; useRoads(m, geo || m.geo || {}); } }
   const [r, g] = await Promise.all([net, lines]);
-  if (r) useRoads(r.d, g || geo || r.d.geo || {}); else emit('roads');
+  if (r) useRoads(r.d, g || geo || r.d.geo || {}); else if (roadsRaw && geo) useRoads(roadsRaw, geo); else emit('roads');
 }
 function useRoads(m, geo) {
+  // si llega algo más viejo que lo que ya se ve, solo completa lo que faltaba (trazado, cámaras)
+  if (roadsRaw && Date.parse(m.t) < Date.parse(roadsRaw.t)) m = { ...roadsRaw, cams: m.cams || roadsRaw.cams, pts: roadsRaw.pts || m.pts, stations: roadsRaw.stations || m.stations };
+  else if (roadsRaw && !m.cams) m.cams = roadsRaw.cams;
+  roadsRaw = m;
   live.roadsT = +new Date(m.t);
   live.roads = m.segs.map(s => {
     const code = pick(s, 'AstandYfirbord') || 'OTHEKKT', extra = pick(s, 'AstandVidbotaruppl');
