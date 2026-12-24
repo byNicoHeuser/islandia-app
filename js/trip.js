@@ -101,7 +101,16 @@ on('addstop', ({ day, stop }) => { T.days[day].stops.push(stop); save(); delete 
 
 /* ---------- gastos ---------- */
 const CUR = ['ISK', 'EUR', 'USD', 'ARS'];
-const people = () => store.get('people', ['Nico', 'Persona 2', 'Persona 3', 'Persona 4', 'Persona 5']);
+// Nico va primero porque los gastos guardan la posición de quien pagó
+const GROUP = ['Nico', 'Salva', 'Fredo', 'Padilla', 'Cilley'];
+{ // solo se completan los "Persona N" que no figuran en ningún gasto: los nombres puestos a mano y los dueños no cambian
+  const p = store.get('people', null), ex = store.get('expenses', []);
+  if (p && p.some(n => /^Persona \d$/.test(n))) {
+    const paid = i => ex.some(e => e.payer === i || (e.split && e.split.length < p.length && e.split.includes(i))), left = GROUP.filter(n => !p.includes(n));
+    store.set('people', p.map((n, i) => /^Persona \d$/.test(n) && !paid(i) && left.length ? left.splice(left.includes(GROUP[i]) ? left.indexOf(GROUP[i]) : 0, 1)[0] : n));
+  }
+}
+const people = () => store.get('people', GROUP);
 const rates = () => store.get('rates', { ISK: 1, EUR: 145, USD: 125, ARS: 0.1 });
 const nf = v => Math.round(v).toLocaleString('es');
 function balance() {
