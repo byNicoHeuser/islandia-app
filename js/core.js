@@ -76,12 +76,21 @@ export async function copy(txt, okMsg) { try { await navigator.clipboard.writeTe
 
 /* ---------- pedidos ---------- */
 export const sources = {};
+// Hay redes donde api.vedur.is no se encuentra (visto en dic 2026): ahí se pide lo mismo por el relevo, y se sigue así hasta cerrar la app
+const VEDUR = 'https://api.vedur.is/';
+let detour = false;
+export async function get(url, opt) {
+  const alt = RELAY && url.startsWith(VEDUR) ? RELAY + '/vedur/' + url.slice(VEDUR.length) : null;
+  if (alt && detour) return fetch(alt, opt);
+  try { return await fetch(url, opt); }
+  catch (e) { if (!alt || !(e instanceof TypeError) || navigator.onLine === false) throw e; const r = await fetch(alt, opt); detour = r.ok; return r; }
+}
 export async function getData(name, url, { timeout = 15000, cacheKey, maxAge = 0, valid = d => !!d, init } = {}) {
   const c = cacheKey ? store.get(cacheKey) : null;
   if (c && maxAge && Date.now() - c.t < maxAge) { sources[name] = { ok: true, t: c.t }; return { d: c.d, t: c.t, stale: false }; }
   const ctl = new AbortController(), to = setTimeout(() => ctl.abort(), timeout);
   try {
-    const r = await fetch(url, { signal: ctl.signal, ...init });
+    const r = await get(url, { signal: ctl.signal, ...init });
     if (!r.ok) throw new Error('error ' + r.status);
     const d = r.status === 204 ? [] : await r.json(); // Veður contesta 204 cuando no hay alertas
     if (!valid(d)) throw new Error('respuesta vacía');
