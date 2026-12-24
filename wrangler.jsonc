@@ -1,2 +1,0 @@
-// Relevo de rutas en Cloudflare. El nombre tiene que coincidir con el del proyecto creado allí.
-{ "name": "islandia-app", "main": "relay/worker.js", "compatibility_date": "2026-12-01", "workers_dev": true }

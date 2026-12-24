@@ -1,5 +1,5 @@
 // Fuentes de datos: rutas, cámaras, estaciones, viento, alertas, auroras y servicios.
-import { DATA, RELAY, store, getData, emit, km, isoDay } from './core.js';
+import { DATA, RELAY, store, get, getData, emit, km, isoDay } from './core.js';
 import { readOsm, OSMQ } from './osm.js';
 
 export const live = { roads: null, roadsT: 0, points: [], cams: [], stations: [], stationsT: 0, warnings: null, kp: null, grid: null, services: null, osm: null, gas: null, gasT: 0, camps: null };
@@ -132,7 +132,7 @@ async function loadAlerts() {
   let l = null; for (const wait of [0, 1500, 5000]) { if (wait) await new Promise(ok => setTimeout(ok, wait)); if ((l = await getData('Alertas (Veður)', CAP + 'active/category/Met', { valid: Array.isArray, timeout: 12000 }))) break; }
   if (!l) return null;
   const all = await Promise.all(l.d.slice(0, 30).map(async m => {
-    if (!capSeen[m.identifier]) try { const r = await fetch(`${CAP}sender/${encodeURIComponent(m.sender)}/identifier/${encodeURIComponent(m.identifier)}/sent/${encodeURIComponent(m.sent)}/json`); if (r.ok) capSeen[m.identifier] = (await r.json()).alert; } catch {}
+    if (!capSeen[m.identifier]) try { const r = await get(`${CAP}sender/${encodeURIComponent(m.sender)}/identifier/${encodeURIComponent(m.identifier)}/sent/${encodeURIComponent(m.sent)}/json`); if (r.ok) capSeen[m.identifier] = (await r.json()).alert; } catch {}
     return capSeen[m.identifier] ? readCap(capSeen[m.identifier]) : { title: 'Alerta sin detalle', txt: '', area: '', color: 1, from: 0, to: 0, poly: [] };
   }));
   const ids = new Set(l.d.map(m => m.identifier)); for (const k in capSeen) if (!ids.has(k)) delete capSeen[k];
