@@ -1,5 +1,5 @@
 // Arranque: ubicación, barra superior y actualización de datos.
-import { $, esc, store, on, emit, windLvl, toast, inIceland, U } from './core.js';
+import { TRIAL, $, esc, store, on, emit, windLvl, toast, inIceland, U } from './core.js';
 import { live, loadRoads, loadVedur, loadForecast, loadKp, gridAt, hourIdx, loadServices, loadGas, loadCamps } from './feeds.js';
 import { loadRuns, tidy } from './grid.js';
 import * as M from './map.js';
@@ -27,7 +27,7 @@ act('locate', () => locate(true));
 
 /* ---------- barra superior ---------- */
 function chips() {
-  const out = [], p = here(), i = hourIdx(Date.now());
+  const out = TRIAL ? ['<span>Versión de prueba</span>'] : [], p = here(), i = hourIdx(Date.now());
   if (p && live.grid && i >= 0) { const f = gridAt(p, 'f', i), t = gridAt(p, 't', i); if (f != null && t != null) out.push(`<button data-act="chip:clima">${Math.round(t)}° acá, viento ${lvm(f)} ${U()}</button>`); }
   if (live.warnings && live.warnings.length) out.push(`<button class="w" data-act="chip:clima">${live.warnings.length === 1 ? '1 alerta' : live.warnings.length + ' alertas'} de clima</button>`);
   const k = store.get('park', null);
@@ -52,7 +52,7 @@ setTimeout(() => { loadServices(); loadGas(); }, store.get('c.osm', null) ? 0 : 
 refresh(); locate(false); tidy();
 setInterval(tick, 1000); setInterval(chips, 20e3); setInterval(() => { if (!document.hidden) refresh(); }, 5 * 6e4);
 document.addEventListener('visibilitychange', () => { if (!document.hidden && Date.now() - last > 6e4) refresh(); });
-if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
+if (!TRIAL && 'serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
   // la app abre desde el teléfono; si hay una versión nueva, se aplica sola al abrir o avisa si ya la estabas usando
   const had = navigator.serviceWorker.controller, born = Date.now(); let used = false, done = false; addEventListener('pointerdown', () => used = true, { once: true });
   navigator.serviceWorker.addEventListener('controllerchange', () => { if (!had || done) return; done = true; if (!used && Date.now() - born < 15e3) location.reload(); else toast('Hay una versión nueva: la ves la próxima vez que abras la app'); });

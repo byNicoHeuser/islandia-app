@@ -2,10 +2,15 @@
 export const $ = (s, r = document) => r.querySelector(s);
 export const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 export const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+// Versión de prueba: abierta fuera del sitio publicado (y de una compu de desarrollo). Usa los datos ya publicados
+// y olvida todo al cerrar la pestaña, porque ese dominio se comparte con páginas ajenas.
+export const TRIAL = !/(^|\.)github\.io$|^localhost$/.test(location.hostname);
+export const DATA = TRIAL ? 'https://bynicoheuser.github.io/islandia-app/data/' : 'data/';
+const box = TRIAL ? sessionStorage : localStorage;
 export const store = {
-  get(k, d) { try { const v = localStorage.getItem('isl.' + k); return v == null ? d : JSON.parse(v); } catch { return d; } },
-  set(k, v) { try { localStorage.setItem('isl.' + k, JSON.stringify(v)); return true; } catch { return false; } },
-  del(k) { try { localStorage.removeItem('isl.' + k); } catch {} }
+  get(k, d) { try { const v = box.getItem('isl.' + k); return v == null ? d : JSON.parse(v); } catch { return d; } },
+  set(k, v) { try { box.setItem('isl.' + k, JSON.stringify(v)); return true; } catch { return false; } },
+  del(k) { try { box.removeItem('isl.' + k); } catch {} }
 };
 
 const bus = new EventTarget();

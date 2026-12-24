@@ -1,5 +1,5 @@
 // Fuentes de datos: rutas, cámaras, estaciones, viento, alertas, auroras y servicios.
-import { store, getData, emit, km, isoDay } from './core.js';
+import { DATA, store, getData, emit, km, isoDay } from './core.js';
 import { readOsm, OSMQ } from './osm.js';
 
 export const live = { roads: null, roadsT: 0, points: [], cams: [], stations: [], stationsT: 0, warnings: null, kp: null, grid: null, services: null, osm: null, gas: null, gasT: 0, camps: null };
@@ -36,11 +36,11 @@ const isUrl = u => /^https:\/\/[^\s"'<>]+$/.test(u);
 async function saved(url) { try { const r = await caches.match(new URL(url, location.href).href); return r ? await r.json() : null; } catch { return null; } }
 let geo = null;
 export async function loadRoads() {
-  const first = !live.roads, net = getData('Rutas, cámaras y estaciones (Vegagerðin)', 'data/roads.json', { timeout: 25000, init: { cache: 'no-cache' }, valid: d => d && d.segs && d.segs.length });
-  const lines = geo || getData('Trazado de rutas (Vegagerðin)', 'data/roads-geo.json', { timeout: 40000, valid: d => d && Object.keys(d).length > 50 }).then(r => r && (geo = r.d));
-  if (first) { const [m, g] = await Promise.all([saved('data/roads.json'), saved('data/roads-geo.json')]); if (m?.segs?.length && !live.roads) { geo ||= g; useRoads(m, geo || m.geo || {}); } }
+  const first = !live.roads, net = getData('Rutas, cámaras y estaciones (Vegagerðin)', DATA + 'roads.json', { timeout: 25000, init: { cache: 'no-cache' }, valid: d => d && d.segs && d.segs.length });
+  const lines = geo || getData('Trazado de rutas (Vegagerðin)', DATA + 'roads-geo.json', { timeout: 40000, valid: d => d && Object.keys(d).length > 50 }).then(r => r && (geo = r.d));
+  if (first) { const [m, g] = await Promise.all([saved(DATA + 'roads.json'), saved(DATA + 'roads-geo.json')]); if (m?.segs?.length && !live.roads) { geo ||= g; useRoads(m, geo || m.geo || {}); } }
   const [r, g] = await Promise.all([net, lines]);
-  if (r) useRoads(r.d, g || geo || {}); else emit('roads');
+  if (r) useRoads(r.d, g || geo || r.d.geo || {}); else emit('roads');
 }
 function useRoads(m, geo) {
   live.roadsT = +new Date(m.t);
@@ -135,8 +135,8 @@ const WX = { 'Clear sky': 'Despejado', 'Partly cloudy': 'Algo nublado', Cloudy: 
 const kindOf = w => /thunder/i.test(w) ? 'storm' : /snow/i.test(w) ? 'snow' : /sleet|freezing/i.test(w) ? 'sleet' : /rain|drizzle|hail/i.test(w) ? 'rain' : /fog|dust/i.test(w) ? 'fog' : /clear/i.test(w) ? 'clear' : /partly/i.test(w) ? 'partly' : 'cloud';
 const HOUR = 3600e3, FAR = 40; // distancia máxima a una estación, en km
 export async function loadForecast() {
-  const net = getData('Pronóstico (Veður)', 'data/forecast.json', { timeout: 25000, init: { cache: 'no-cache' }, valid: d => d && d.st && d.st.length });
-  if (!live.grid) { const m = await saved('data/forecast.json'); if (m?.st?.length && !live.grid) useForecast(m); }
+  const net = getData('Pronóstico (Veður)', DATA + 'forecast.json', { timeout: 25000, init: { cache: 'no-cache' }, valid: d => d && d.st && d.st.length });
+  if (!live.grid) { const m = await saved(DATA + 'forecast.json'); if (m?.st?.length && !live.grid) useForecast(m); }
   const r = await net; live.gridTried = true;
   if (r) useForecast(r.d); else emit('wx');
 }
@@ -227,7 +227,7 @@ export async function loadServices(force) {
   if (old && !live.osm) { live.osm = old.d; mergeServices(); }
   if (old && !force && Date.now() - old.t < 30 * 864e5) return;
   // primero la copia ya preparada que publica la app; si falta, directo a los servidores de OpenStreetMap
-  const N = 'Baños, súper y salud (OpenStreetMap)', c = await getData(N, 'data/services.json', { valid: d => d && d.s && d.s.length > 100 });
+  const N = 'Baños, súper y salud (OpenStreetMap)', c = await getData(N, DATA + 'services.json', { valid: d => d && d.s && d.s.length > 100 });
   let l = c && c.d.s;
   for (const h of ['overpass-api.de', 'overpass.private.coffee']) if (!l) { const r = await getData(N, `https://${h}/api/interpreter?data=${encodeURIComponent(OSMQ)}`, { timeout: 70000, valid: d => d.elements && d.elements.length }); l = r && readOsm(r.d.elements); }
   if (l) { live.osm = l; store.set('c.osm', { t: Date.now(), d: l }); }
@@ -251,7 +251,7 @@ function mergeServices() {
 
 /* ---------- campings de invierno: lista revisada a mano + estado del día en Parka ---------- */
 export async function loadCamps() {
-  const r = await getData('Campings (Parka)', 'data/campings.json', { cacheKey: 'c.camps', init: { cache: 'no-cache' }, valid: d => d && d.s && Object.keys(d.s).length });
+  const r = await getData('Campings (Parka)', DATA + 'campings.json', { cacheKey: 'c.camps', init: { cache: 'no-cache' }, valid: d => d && d.s && Object.keys(d.s).length });
   if (r) { live.camps = { t: Date.parse(r.d.t), s: r.d.s }; emit('camps'); }
 }
 const md = t => new Date(t).toISOString().slice(5, 10);
