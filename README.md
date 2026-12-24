@@ -33,4 +33,4 @@ En el iPhone: abrir https://bynicoheuser.github.io/islandia-app/ en Safari, toca
 
 ## Rutas en vivo
 
-`relay/worker.js` es un Cloudflare Worker gratuito que pide a Vegagerðin el estado, los avisos y las estaciones, y se los pasa a la app con un minuto de memoria. `wrangler.jsonc` deja que Cloudflare lo publique solo al importar este repositorio. Su dirección va en `RELAY` (`js/core.js`); si está vacía o el relevo falla, la app usa la copia de GitHub. La app muestra siempre la hora que declara Vegagerðin.
+`relay/worker.js` es un Cloudflare Worker gratuito que pide a Vegagerðin el estado, los avisos y las estaciones, y se los pasa a la app con un minuto de memoria. Está publicado en Cloudflare como `islandia-app`, pegado a mano: si cambiás el archivo, pegalo de nuevo en **Edit code**. Su dirección va en `RELAY` (`js/core.js`); si está vacía o el relevo falla, la app usa la copia de GitHub. La app muestra siempre la hora que declara Vegagerðin.

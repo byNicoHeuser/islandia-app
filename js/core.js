@@ -7,7 +7,7 @@ export const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;'
 export const TRIAL = !/(^|\.)github\.io$|^localhost$/.test(location.hostname);
 export const DATA = TRIAL ? 'https://bynicoheuser.github.io/islandia-app/data/' : 'data/';
 // Dirección del relevo de rutas en Cloudflare (relay/worker.js), sin barra final. Vacía: se usa solo la copia de GitHub.
-export const RELAY = '';
+export const RELAY = 'https://islandia-app.nicoheuser16.workers.dev';
 const box = TRIAL ? sessionStorage : localStorage;
 export const store = {
   get(k, d) { try { const v = box.getItem('isl.' + k); return v == null ? d : JSON.parse(v); } catch { return d; } },
