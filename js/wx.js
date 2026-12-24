@@ -34,10 +34,14 @@ export function forecast(p, { days = true } = {}) {
   const G = placeGusts(p), today = day === isoDay(), sun = sunTimes(day, p.lat, p.lon), peak = d.steps.reduce((a, b) => b.f > a.f ? b : a);
   const gusts = G ? [...G].filter(([t, v]) => v != null && isoDay(t) === day && (!today || t >= f.now.t)) : [], gp = gusts.length ? gusts.reduce((a, b) => b[1] > a[1] ? b : a) : null;
   const danger = Math.max(meanLvl(d.f), windLvl(gp && gp[1])), s = today && nearest(live.stations, p);
+  // tramo de horas seguidas con ese mismo nivel, para saber cuándo conviene moverse
+  const L = d.steps.map(x => Math.max(meanLvl(x.f), windLvl(G && G.get(x.t)))), w = danger ? L.indexOf(danger) : -1; const a = w; let z = w;
+  if (w >= 0) while (L[z + 1] === danger) z++;
+  const again = w >= 0 && L.indexOf(danger, z + 1) > 0, span = w < 0 || d.steps.length < 3 || a === 0 && z === L.length - 1 ? '' : ` ${a === z ? `A las ${hUTC(d.steps[a].t)}` : `De ${hUTC(d.steps[a].t)} a ${hUTC(d.steps[z].t)}`}${again ? ' y en otros momentos del día' : ''}.`;
   return `${days ? strip(f) : ''}
     <h3>${today ? 'Hoy' : dayLong(day)}</h3>
     <div class="now">${wxIcon(today ? f.now.k : d.k)}<b class="big">${deg(today ? f.now.c : d.max)}</b><span><b>${esc(today ? f.now.w : d.w)}</b><small>${today ? 'Previsto para ahora' : `Mínima ${deg(d.min)}`}${d.mm >= .1 ? `. ${d.max <= 0 ? 'Nieve' : d.snow ? 'Nieve o lluvia' : 'Lluvia'}: ${mm(d.mm)} mm` : ''}</small></span></div>
-    <p class="say s${danger}"><b>${WIND_TXT[danger]}.</b> Hasta ${spd(d.f)} ${U()} a las ${hUTC(peak.t)}${gp ? `, con ráfagas de ${spd(gp[1])} a las ${hUTC(gp[0])}` : ''}.${sun ? ` Luz de ${hm(sun.rise)} a ${hm(sun.set)}.` : ''}</p>
+    <p class="say s${danger}"><b>${WIND_TXT[danger]}.</b>${span} Hasta ${spd(d.f)} ${U()} a las ${hUTC(peak.t)}${gp ? `, con ráfagas de ${spd(gp[1])} a las ${hUTC(gp[0])}` : ''}.${sun ? ` Luz de ${hm(sun.rise)} a ${hm(sun.set)}.` : ''}</p>
     ${table(d, G, p)}
     ${s && s.d < 40 ? stationLine(s) : ''}
     <p class="note">Viento en ${U()}. Pronóstico de Veður para ${esc(f.n)}, a ${fmtKm(f.km)}${f.e > 300 ? ` y a ${f.e} m de altura` : ''}, calculado ${ago(live.grid.run)}.${Date.parse(day) - Date.now() > 2 * DAY ? ' Tan lejos da un dato cada 3 o 6 horas y puede cambiar bastante.' : ''} ${G === undefined ? 'Bajando las ráfagas de Open-Meteo…' : G ? 'Ráfagas de Open-Meteo.' : 'No se pudieron bajar las ráfagas de Open-Meteo.'}</p>`;

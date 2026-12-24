@@ -138,7 +138,7 @@ view('cerca', {
   html() {
     const f = from(), all = mine().map(x => ({ ...x, d: km(f, x.s), v: x.s.gas ? x.s.gas[fuel] : null })).sort((a, b) => a.d - b.d), F = kind === 'fuel' && live.gas;
     // "más barata" compara solo lo que queda a mano: 40 km a la redonda, o las 10 más cercanas si no hay tantas
-    const zone = F ? all.filter((x, i) => x.v != null && (x.d < 40 || i < 10)) : [], best = zone.length ? zone.reduce((a, b) => b.v < a.v ? b : a) : null, near = zone[0];
+    const zone = F ? all.filter((x, i) => x.v != null && (x.d < 40 || i < 10)) : [], open = zone.filter(x => x.s.gas.co !== 'Costco'), best = open.length ? open.reduce((a, b) => b.v < a.v ? b : a) : null, near = open[0]; // Costco vende solo a socios: aparece en la lista, pero no se recomienda
     const l = (F && order === 'cheap' ? zone.slice().sort((a, b) => a.v - b.v || a.d - b.d) : all).slice(0, 25), ready = kind === 'fuel' ? live.services && all.length : live.osm;
     return `${chips('kind', Object.entries(SERV), kind)}
       ${F ? `${seg('fuel', [['d', 'Diésel'], ['b', 'Nafta 95']], fuel)}${seg('order', [['near', 'Más cerca'], ['cheap', 'Más barata']], order)}
