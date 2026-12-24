@@ -1,5 +1,6 @@
 // Fuentes de datos: rutas, cámaras, estaciones, viento, alertas, auroras y servicios.
-import { DATA, RELAY, store, get, getData, emit, km, isoDay } from './core.js';
+import { DATA, RELAY, store, get, getData, sources, emit, km, isoDay } from './core.js';
+import { parse, pack } from './forec.js';
 import { readOsm, OSMQ } from './osm.js';
 
 export const live = { roads: null, roadsT: 0, points: [], cams: [], stations: [], stationsT: 0, warnings: null, kp: null, grid: null, services: null, osm: null, gas: null, gasT: 0, camps: null };
@@ -162,12 +163,34 @@ const HOUR = 3600e3, FAR = 40; // distancia máxima a una estación, en km
 export async function loadForecast() {
   const net = getData('Pronóstico (Veður)', DATA + 'forecast.json', { timeout: 25000, init: { cache: 'no-cache' }, valid: d => d && d.st && d.st.length });
   if (!live.grid) { const m = await saved(DATA + 'forecast.json'); if (m?.st?.length && !live.grid) useForecast(m); }
+  if (RELAY && !fcRaw) { const m = await saved(FC_LIVE); if (m?.st?.length) useForecast(m); }
   const r = await net; live.gridTried = true;
   if (r) useForecast(r.d); else emit('wx');
+  await newerForecast().catch(() => {});
+}
+// Veður calcula el pronóstico unas pocas veces por día. Se le pregunta por una estación y solo si hay uno más nuevo que la copia se baja entero.
+const FC_LIVE = 'data/forecast-live.json', runOf = m => Date.parse(m.st[0].a.replace(' ', 'T') + 'Z');
+let fcRaw = null;
+async function newerForecast() {
+  if (!RELAY || !fcRaw) return;
+  const N = 'Pronóstico al momento (Veður)', ask = async ids => { const r = await fetch(`${RELAY}/forec?ids=${ids.join(';')}`, { signal: AbortSignal.timeout(25000) }); if (!r.ok) throw new Error('error ' + r.status); return parse(await r.text()); };
+  const base = fcRaw.st;
+  try {
+    const [one] = await ask([base[0].i]); if (!one) throw new Error('respuesta vacía');
+    if (runOf({ st: [one] }) > runOf(fcRaw)) {
+      const parts = []; for (let i = 0; i < base.length; i += 50) parts.push(base.slice(i, i + 50).map(s => s.i));
+      const all = (await Promise.all(parts.map(ask))).flat();
+      if (all.length < base.length * .9) throw new Error('respuesta incompleta');
+      const m = pack(all, base); useForecast(m);
+      try { await (await caches.open('isl-data-v1')).put(new URL(FC_LIVE, location.href).href, new Response(JSON.stringify(m))); } catch {}
+    }
+    live.gridChecked = Date.now(); sources[N] = { ok: true, t: Date.now() };
+  } catch (e) { sources[N] = { ok: false, t: Date.now(), msg: e instanceof TypeError ? 'no respondió' : e.name === 'TimeoutError' ? 'tardó demasiado' : e.message, last: live.gridChecked || null }; }
+  emit('sources'); emit('wx');
 }
 let gridT = '';
 function useForecast(m) {
-  if (m.t === gridT) return emit('wx'); gridT = m.t; // la misma copia: no hay nada que recalcular
+  if (m.t === gridT || fcRaw && runOf(m) < runOf(fcRaw)) return emit('wx'); gridT = m.t; fcRaw = m; // la misma copia: no hay nada que recalcular
   const h0 = Math.min(...m.hours.map(h => h[0])), SPAN = Math.max(...m.hours.map(h => h.at(-1))) - h0 + 1, kinds = m.words.map(kindOf), words = m.words.map(w => WX[w] || w), snow = m.words.map(w => /snow/i.test(w)), sleet = m.words.map(w => /sleet/i.test(w));
   // para cada hora del mapa, el paso del pronóstico más cercano (a lo sumo 3 h: después del tercer día viene cada 3 o 6 h)
   const slots = m.hours.map(h => Array.from({ length: SPAN }, (_, i) => { let b = -1, bd = 3.01; h.forEach((x, k) => { const d = Math.abs(x - h0 - i); if (d < bd) { bd = d; b = k; } }); return b; }));

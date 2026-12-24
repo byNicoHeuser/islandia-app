@@ -143,7 +143,7 @@ const IS = 1; // fuente oficial islandesa
 const SRC = [
   ['Estado de rutas y avisos', 'Vegagerðin', 'https://umferdin.is/en', IS, 'En vivo; si falla, una copia que puede atrasar horas', () => live.roadsT],
   ['Cámaras de ruta', 'Vegagerðin', 'https://umferdin.is/en', IS, 'La foto llega directo; la lista, en la copia'],
-  ['Pronóstico de cada lugar, por hora y por día', 'Veðurstofa Íslands (Veður)', 'https://en.vedur.is/', IS, 'Copia, puede atrasar horas', () => live.grid?.t],
+  ['Pronóstico de cada lugar, por hora y por día', 'Veðurstofa Íslands (Veður)', 'https://en.vedur.is/', IS, 'Pregunta a Veður cada vez; si falla, una copia que puede atrasar horas', () => live.gridChecked || live.grid?.t],
   ['Mapa del clima, primeros dos días y medio', 'HARMONIE de 2 km, del servicio danés DMI, por Open-Meteo', 'https://open-meteo.com/en/docs/dmi-api', 0, 'Directo, corrida nueva cada 3 horas'],
   ['Mapa del clima, días siguientes', 'ECMWF de 9 km, por Open-Meteo', 'https://open-meteo.com/en/docs/ecmwf-api', 0, 'Directo, corrida nueva cada 6 horas'],
   ['Viento y temperatura medidos', 'Veður, cada 10 minutos', 'https://en.vedur.is/', IS, 'Directo'],
