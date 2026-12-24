@@ -7,6 +7,7 @@ App web instalable (PWA) para moverse por Islandia: un solo mapa con las herrami
 - **Parking**: precios, pago con la patente ya copiada y recordatorio.
 - **Cerca**: precios de nafta y diésel por estación (Gasvaktin), baños, súper, piletas y salud (OpenStreetMap).
 - **Campings**: botón en el mapa con los que abren en invierno. La lista (`ISL.winterCamps` en `data.js`) está revisada a mano, con fuente, link y fecha; `scripts/fetch-camps.mjs` agrega el estado abierto/cerrado de Parka.
+- **Auroras** (`js/aurora.js`): puntaje propio de 0 a 100 por lugar y hora: cielo despejado × actividad magnética (Kp de NOAA) × cercanía al óvalo × oscuridad. No es una probabilidad medida.
 - **Viaje**: itinerario, gastos, pendientes y ajustes.
 - **¿Cómo está el camino?**: cruza un recorrido (OSRM) con rutas, viento a la hora de paso, cámaras y luz.
 
@@ -15,6 +16,8 @@ App web instalable (PWA) para moverse por Islandia: un solo mapa con las herrami
 Sin compilación: HTML, CSS y módulos en `js/`. El mapa usa MapLibre (`vendor/`) con teselas de OpenFreeMap y una base mínima de Natural Earth (`assets/iceland.json`) para cuando no hay señal.
 
 `scripts/fetch-forecast.mjs` copia el pronóstico por estación de Veður a `data/forecast.json`. La lluvia viene acumulada desde el paso anterior. Ese servicio no trae ráfagas: lo previsto es viento medio y usa su propia escala (`meanLvl`). Las ráfagas previstas vienen de Open-Meteo y se muestran siempre aparte, con su fuente.
+
+En el mapa del clima los números son los de Veður en sus estaciones; el color de fondo es el modelo. El filtro de la Ring Road usa la lista `ISL.ringRoad` de `data.js`, sacada de los tramos con `VEGNR` 1 del WFS de Vegagerðin.
 
 El mapa del clima (`js/grid.js`) lee directo desde el teléfono los archivos abiertos de Open-Meteo en S3: HARMONIE de 2 km del servicio danés (DMI) por hora hasta unas 60 h y ECMWF de 9 km después. Baja solo los bloques de Islandia (unos 100 a 150 KB por variable y hora), los pasa a la proyección del mapa y guarda lo ya visto en `isl-grid-v1`. No se usan las capas del mapa de Veður porque están en MapTiler con su clave privada. `js/flow.js` anima el viento. El lector de archivos (`vendor/om/`) es GPL-2.0.
 

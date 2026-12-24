@@ -1,6 +1,6 @@
 // Clima: elegir lugar, día y hora una sola vez, y verlo igual en el mapa y en el panel.
 import { $, $$, esc, on, emit, km, fmtKm, hUTC, hm, isoDay, dayLabel, ago, setUnit, unit, U, spd, windLvl, meanLvl, WIND_TXT, dirTxt, sunTimes, DIAS, pad2 } from './core.js';
-import { live, nearest, pointForecast, placeGusts, aurora, ALERT } from './feeds.js';
+import { live, nearest, pointForecast, placeGusts, loadVedur, hourIdx, ALERT } from './feeds.js';
 import { frame, valueAt, loadRuns, runs, MODEL } from './grid.js';
 import { flow, still } from './flow.js';
 import * as M from './map.js';
@@ -53,20 +53,27 @@ act('wxhour', h => { stop(); hour = +h; if (current().name === 'clima') { drawFi
 
 /* ---------- mapa del clima ---------- */
 // cada mapa es una hora de un modelo; `shown` es el que se ve y `state`, si el pedido está bajando o falló
+let obsTemp = false, painted = 0; // de qué copia de Veður son los números dibujados
 let shown = null, state = 'load', want = 0, soon = 0;
 const val = (f, v) => f.mode === 'wind' ? Math.hypot(v[0], v[1]) : v[0];
 const write = { wind: v => `${spd(v)}`, gust: v => `${spd(v)}`, temp: v => `${Math.round(v)}°`, rain: v => v < .05 ? '' : mm(v), sky: v => `${Math.round(v)}%` };
 const from = v => (Math.atan2(-v[0], -v[1]) * 180 / Math.PI + 360) % 360; // de dónde viene
 const uv = f => f.mode === 'wind' ? f.a : f.mode === 'gust' ? f.a.slice(1) : null;
 const GRID = []; for (let la = 63.4; la < 66.7; la += .28) for (let lo = -24.4; lo < -13.4; lo += .62) GRID.push({ lat: la, lon: lo });
+// lo que prevé Veður en sus estaciones para esa hora: donde existe, manda sobre el modelo. No publica ráfagas
+const VK = { wind: 'f', temp: 't', sky: 'c' };
+const vAt = (p, i) => i < 0 ? null : mode === 'rain' ? p.p[i] == null ? null : p.p[i] + (p.s[i] || 0) : VK[mode] ? p[VK[mode]][i] : null;
+const vedurNums = () => { const i = hourIdx(when()); return (live.grid?.pts || []).map(p => ({ p, v: vAt(p, i) })).filter(x => x.v != null); };
+const vedurHere = p => { const i = hourIdx(when()), n = live.grid && nearest(live.grid.pts, p, x => vAt(x, i) != null); return n && n.d < 10 ? vAt(n.x, i) : null; };
 function drawPin() {
-  if (!spot) return; const v = mode !== 'obs' && shown && shown.mode === mode && valueAt(shown, spot), t = v ? write[mode](val(shown, v)) || '0' : '';
+  if (!spot) return; const v = mode !== 'obs' && shown && shown.mode === mode && valueAt(shown, spot), of = v ? vedurHere(spot) : null, t = v ? write[mode](of ?? val(shown, v)) || '0' : '';
   M.drawPin(spot.me && !t ? null : { ...spot, l: t && t + (mode === 'wind' || mode === 'gust' ? ' ' + U() : mode === 'rain' ? ' mm' : '') });
 }
 function paint(f) {
-  shown = f; state = 'ok'; M.paintField(f); flow(uv(f)); drawPin();
-  const arrows = still() && uv(f), at = arrows ? GRID : M.TOWNS;
-  M.drawNums(at.map(p => ({ p, v: valueAt(f, p) })).filter(x => x.v).map(({ p, v }) => ({ ...p, l: write[mode](val(f, v)), f: arrows ? val(f, v) : 0, d: arrows ? from(f.mode === 'gust' ? v.slice(1) : v) : null })));
+  shown = f; state = 'ok'; painted = live.grid?.t || 0; M.paintField(f); flow(uv(f)); drawPin();
+  const arrows = still() && uv(f), i = arrows ? [] : vedurNums();
+  if (i.length) return M.drawNums(i.map(({ p, v }) => ({ lat: p.lat, lon: p.lon, l: write[mode](v), o: mode === 'rain' ? -v : p.e > 400 ? 1 : 0 })).filter(x => x.l));
+  M.drawNums((arrows ? GRID : M.TOWNS).map(p => ({ p, v: valueAt(f, p) })).filter(x => x.v).map(({ p, v }) => ({ ...p, l: write[mode](val(f, v)), f: arrows ? val(f, v) : 0, d: arrows ? from(f.mode === 'gust' ? v.slice(1) : v) : null })));
 }
 function wipe() { shown = null; M.clearField(); flow(null); M.drawNums([]); drawPin(); }
 const status = () => state === 'fail' ? navigator.onLine === false ? 'Sin señal: esta hora no quedó guardada' : 'No se pudo bajar este mapa' : state === 'load' ? 'Bajando el mapa…' : '';
@@ -85,18 +92,33 @@ export async function drawField() {
   } catch { if (k === want) { state = 'fail'; wipe(); } }
   finally { clearTimeout(slow); if (k === want) showStatus(); }
 }
-const credit = () => mode === 'obs' ? `Lo que miden ahora las estaciones de Veður y Vegagerðin: ráfaga en ${U()}. Tocá una para ver el detalle.` : shown ? `Mapa: modelo ${MODEL[shown.m]}, calculado ${ago(shown.ref)}${Math.abs(shown.t - when()) >= HOUR ? `, dato de las ${hUTC(shown.t)}` : ''}. Tocá cualquier punto para ver su valor.` : '';
-function foot() { const e = $('#wxcr'); if (e) e.textContent = credit(); }
+const credit = () => {
+  if (!shown) return ''; const own = !(still() && uv(shown)) && vedurNums().length;
+  return `${own ? `<b>Números: Veður</b>, pronóstico en sus estaciones, calculado ${ago(live.grid.run)}. <b>Color de fondo:</b>` : `${mode === 'gust' ? 'Veður no publica ráfagas previstas. ' : ''}<b>Números y color:</b>`} modelo ${MODEL[shown.m]}, calculado ${ago(shown.ref)}${Math.abs(shown.t - when()) >= HOUR ? `, dato de las ${hUTC(shown.t)}` : ''}. Al tocar un punto ves el valor de Veður si hay una estación a menos de 10 km; si no, el del modelo.`;
+};
+function foot() { const e = $('#wxcr'); if (e) e.innerHTML = credit(); }
 const layers = () => ['alerts', 'alerts-line', ...(mode === 'obs' ? ['stations'] : ['field', 'hill', 'coast', 'glacier', still() && (mode === 'wind' || mode === 'gust') ? 'wind' : 'nums'])];
 // referencia: la misma escala de colores del mapa, con los valores que importan
 const LEG = { wind: ['Viento', 0, 28, [5, 10, 15, 20]], gust: ['Ráfagas', 0, 35, [5, 13, 20, 25]], temp: ['Temperatura', -20, 20, [-15, -5, 0, 5, 15]], sky: ['Cielo tapado', 0, 100, [0, 50, 100]], rain: ['Lluvia', .1, 12, [1, 5, 10]] };
 function scale() {
-  if (mode === 'obs') return legend([`Ráfaga medida, ${U()}`, ['#2f9e6e', 'tranquilo'], ['#ffcf1f', `${spd(13)}`], ['#e0671c', `${spd(20)}`], ['#d3172f', `${spd(25)}`]]);
+  if (mode === 'obs') return obsTemp ? legend(['Temperatura medida ahora', ['#2368c9', 'cero o menos'], ['#8a5a2b', 'sobre cero']]) : legend([`Viento medido ahora, ${U()}`, ['#2f9e6e', 'tranquilo'], ['#ffcf1f', `${spd(13)} fuerte`], ['#e0671c', `${spd(20)} muy fuerte`], ['#d3172f', `${spd(25)} peligroso`]]);
   const [n, a, b, t] = LEG[mode], w = mode === 'wind' || mode === 'gust', bar = m => `<i class="bar" style="background:linear-gradient(90deg,${M.rampCss(m, a, b)})"></i>`;
   return `<b>${n}${w ? `, ${U()}` : mode === 'temp' ? ', °C' : mode === 'rain' ? ' y nieve, mm por hora' : ', %'}</b><div class="scale">${bar(mode)}${mode === 'rain' ? bar('snow') : ''}<div>${t.map(v => `<span style="left:${(v - a) / (b - a) * 100}%">${w ? spd(v) : v}</span>`).join('')}</div></div>`;
 }
 export const legend = ([t, ...l]) => `<b>${t}</b>${l.map(([c, x]) => `<span><i style="--c:${c}"></i>${x}</span>`).join('')}`;
 
+// lo que miden las estaciones en este momento: aparte del pronóstico, para no confundirlos
+function obsHtml() {
+  const l = live.stations, n = nearest(l, spot), x = n?.x, W = l.filter(s => (s.fg ?? s.f) != null).sort((a, b) => (b.fg ?? b.f) - (a.fg ?? a.f)).slice(0, 5);
+  if (!l.length) return `<p class="note old">${live.wxTried ? 'No llegaron las mediciones.' : 'Bajando las mediciones…'}</p><button class="btn alt" data-act="alerts">Probar de nuevo</button>`;
+  return `<p><b>Esto no es pronóstico.</b> Cada número es lo que mide en este momento una estación meteorológica: ${obsTemp ? 'la temperatura del aire' : `la ráfaga más fuerte de los últimos minutos, en ${U()}`}. Sirve para ver si ya se puede salir.</p>
+    ${seg('obskind', [['wind', 'Viento'], ['temp', 'Temperatura']], obsTemp ? 'temp' : 'wind')}
+    ${x ? `<h3>${esc(x.n)}</h3><p class="note">La estación más cercana a ${spot.me ? 'donde estás' : esc(spot.n)}, a ${fmtKm(n.d)}. Midió ${ago(x.time)}.</p><div class="facts"><div><b>${x.t == null ? '-' : Math.round(x.t) + '°'}</b><small>aire</small></div><div><b>${spd(x.f)}</b><small>viento, ${U()}${dirTxt(x.d) ? ', del ' + dirTxt(x.d) : ''}</small></div><div><b>${spd(x.fg ?? x.f)}</b><small>ráfaga</small></div>${x.road == null ? '' : `<div><b>${Math.round(x.road)}°</b><small>asfalto${x.road <= 0 ? ', puede haber hielo' : ''}</small></div>`}</div>` : ''}
+    <h3>Donde más sopla ahora</h3><ul class="list">${W.map(s => `<li><button data-act="obsgo:${s.lat}:${s.lon}:${encodeURIComponent(s.n)}"><span><b>${esc(s.n)}</b><small>${ago(s.time)}</small></span><em>${lv(s.fg ?? s.f)}</em></button></li>`).join('')}</ul>
+    <p class="note">Estaciones de Veður, cada 10 minutos, y de Vegagerðin. Tocá otra en el mapa para ver su detalle.</p>`;
+}
+act('obskind', k => { obsTemp = k === 'temp'; M.drawStations(obsTemp); render(); });
+act('obsgo', (la, lo, n) => { const p = { lat: +la, lon: +lo, n: decodeURIComponent(n) }; pickSpot(p); M.flyTo(p, 7.5); });
 const places = () => { const h = here(), a = []; if (picked) a.push(picked); if (h) a.push({ n: 'Donde estás', lat: h.lat, lon: h.lon, me: 1 }); return [...a, ...dayStops().map(s => ({ n: s.n, lat: s.lat, lon: s.lon })), ...M.TOWNS].filter((x, i, l) => l.findIndex(y => y.n === x.n) === i); };
 export function pickSpot(p) { // tocar el mapa en Clima cambia el lugar sin salir de la pantalla
   const t = nearest(M.TOWNS, p), s = live.grid && nearest(live.grid.pts, p);
@@ -111,18 +133,20 @@ view('clima', {
   html() {
     if (!spot) return ''; settle();
     const f = pointForecast(spot), min = day === isoDay() ? nowHour() : 0;
+    const modes = chips('wxmode', [['wind', 'Viento'], ['gust', 'Ráfagas'], ['rain', 'Lluvia y nieve'], ['temp', 'Temperatura'], ['sky', 'Nubes'], ['obs', 'Estaciones en vivo']], mode);
+    if (mode === 'obs') return modes + warnHtml() + obsHtml();
     return `${f ? strip(f) : `<p class="note">${noFc()}</p>`}
-      ${mode === 'obs' ? '' : `<div class="time"><button class="ic" data-act="play" aria-label="${playing ? 'Pausar' : 'Ver cómo cambia en el mapa'}">${playing ? '<svg viewBox="0 0 24 24"><path d="M8 5v14M16 5v14"/></svg>' : '<svg viewBox="0 0 24 24"><path d="M8 5l11 7-11 7z" fill="currentColor"/></svg>'}</button>
-        <input type="range" min="${min}" max="23" value="${hour}" ${min === 23 ? 'disabled' : ''} data-input="step" aria-label="Hora del mapa"><output id="when">${dayLabel(when())} ${hUTC(when())}</output></div>`}
-      ${chips('wxmode', [['wind', 'Viento'], ['gust', 'Ráfagas'], ['rain', 'Lluvia y nieve'], ['temp', 'Temperatura'], ['sky', 'Nubes'], ['obs', 'Medido ahora']], mode)}
+      <div class="time"><button class="ic" data-act="play" aria-label="${playing ? 'Pausar' : 'Ver cómo cambia en el mapa'}">${playing ? '<svg viewBox="0 0 24 24"><path d="M8 5v14M16 5v14"/></svg>' : '<svg viewBox="0 0 24 24"><path d="M8 5l11 7-11 7z" fill="currentColor"/></svg>'}</button>
+        <input type="range" min="${min}" max="23" value="${hour}" ${min === 23 ? 'disabled' : ''} data-input="step" aria-label="Hora del mapa"><output id="when">${dayLabel(when())} ${hUTC(when())}</output></div>
+      ${modes}
       <p id="wxcr" class="note">${credit()}</p>
       ${warnHtml()}${f ? forecast(spot, { days: false }) : ''}${auroraHtml()}
       <h3>Unidad del viento</h3>${seg('unit', [['kmh', 'km/h'], ['ms', 'm/s, como los carteles']], unit())}
       <div class="row wrap"><button class="btn alt" data-act="fuentes">De dónde sale cada dato</button><a class="btn alt" href="https://en.vedur.is/" target="_blank" rel="noopener">Abrir Veður</a></div>`;
   }
 });
-act('unit', u => { setUnit(u); M.drawStations(); drawField(); emit('chips'); render(); });
-act('wxmode', m => { mode = m; if (m === 'sky' && day === isoDay() && hour < 22 && nowHour() > 2) hour = 22; drawField(); relayer(); render(); });
+act('unit', u => { setUnit(u); M.drawStations(obsTemp && mode === 'obs'); drawField(); emit('chips'); render(); });
+act('wxmode', m => { mode = m; if (m === 'sky' && day === isoDay() && hour < 22 && nowHour() > 2) hour = 22; M.drawStations(obsTemp && m === 'obs'); drawField(); relayer(); render(); aim('.chips'); });
 function moveTo(h) {
   hour = h; const done = drawField();
   const o = $('#when'); if (o) o.textContent = `${dayLabel(when())} ${hUTC(when())}`;
@@ -147,16 +171,14 @@ act('play', async () => {
 
 /* ---------- alertas y auroras ---------- */
 export function warnHtml() {
-  const w = live.warnings;
-  if (!w) return live.wxTried ? '<p class="note old">No se pudieron bajar las alertas de Veður. Mirá <a href="https://en.vedur.is/alerts" target="_blank" rel="noopener">vedur.is</a>.</p>' : '';
-  if (!w.length) return '';
-  return `<div class="warn">${SIGN.care}<div>${w.slice(0, 6).map(a => `<b>Alerta ${ALERT[a.color]}: ${esc(a.title.toLowerCase())}</b><small>${esc(a.area)}${a.from > Date.now() ? `, desde ${dayLabel(a.from)} ${hUTC(a.from)}` : ''}${a.to ? `, hasta ${dayLabel(a.to)} ${hUTC(a.to)}` : ''}</small><p lang="en">${esc(a.txt)}</p>`).join('')}<a href="https://en.vedur.is/alerts" target="_blank" rel="noopener">Ver en Veður</a></div></div>`;
+  const w = live.warnings, more = '<div class="row wrap"><button class="btn alt" data-act="alerts">Probar de nuevo</button><a class="btn alt" href="https://en.vedur.is/alerts" target="_blank" rel="noopener">Ver alertas en Veður</a></div>';
+  if (!w) return live.alertsTried ? `<p class="note old">Veður no contestó al pedir las alertas, así que no sé si hay alguna. Miralas en su página antes de salir.</p>${more}` : '';
+  const late = live.alertsBad ? `<p class="note old">Alertas de ${ago(live.alertsT)}: Veður no contestó desde entonces.</p>${more}` : '';
+  if (!w.length) return late || `<p class="note">Sin alertas de clima en Islandia, según Veður, ${ago(live.alertsT)}.</p>`;
+  return `<div class="warn">${SIGN.care}<div>${w.slice(0, 6).map(a => `<b>Alerta ${ALERT[a.color]}: ${esc(a.title.toLowerCase())}</b><small>${esc(a.area)}${a.from > Date.now() ? `, desde ${dayLabel(a.from)} ${hUTC(a.from)}` : ''}${a.to ? `, hasta ${dayLabel(a.to)} ${hUTC(a.to)}` : ''}</small><p lang="en">${esc(a.txt)}</p>`).join('')}<a href="https://en.vedur.is/alerts" target="_blank" rel="noopener">Ver en Veður</a></div></div>${late}`;
 }
-function auroraHtml() {
-  const a = spot && aurora(spot, day); if (!a) return '';
-  return `<h3>Auroras, noche de ${day === isoDay() ? 'hoy' : dayName(day).toLowerCase()}</h3><div class="now"><span><b>${a.label}</b><small>Nubes ${a.cloud}% entre las 21 y las 2</small></span><span class="end">${a.kp == null ? '<small>Actividad solar: sin dato todavía</small>' : `Kp <b>${a.kp.toFixed(1).replace('.', ',')}</b><small>actividad solar</small>`}</span></div><button class="btn alt" data-act="skymap">Ver en el mapa dónde se despeja</button>`;
-}
-act('skymap', () => { stop(); mode = 'sky'; const a = aurora(spot, day); if (a && a.from + HOUR > Date.now()) { day = isoDay(a.from); hour = 22; } drawField(); relayer(); setSnap('peek'); M.fitIceland(); render(true); });
-on('wx', () => { M.drawStations(); M.drawAlerts(live.warnings || []); });
+act('alerts', async b => { if (b) b.disabled = true; await loadVedur(); });
+const auroraHtml = () => '<h3>Auroras</h3><button class="btn alt" data-act="auroras">Ver dónde hay más chance esta noche</button>';
+on('wx', () => { M.drawStations(obsTemp && mode === 'obs'); M.drawAlerts(live.warnings || []); if (shown && current().name === 'clima' && live.grid && painted !== live.grid.t) paint(shown); });
 on('runs', () => { if (current().name === 'clima' && !playing && mode !== 'obs' && runs[0] && shown?.ref !== runs[0].ref) drawField(); });
 on('mapstyle', () => { if (shown && current().name === 'clima') paint(shown); });

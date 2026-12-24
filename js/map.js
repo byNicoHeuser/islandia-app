@@ -81,7 +81,7 @@ function style() {
       { id: 'cams', type: 'symbol', source: 'cams', minzoom: 6.8, layout: { ...vis(false), 'icon-image': 'cam', 'icon-size': z(6, .55, 11, 1), 'icon-padding': 1 } },
       { id: 'points', type: 'symbol', source: 'points', layout: { ...vis(false), 'icon-image': ['step', ['zoom'], ['case', ['get', 'ban'], 'closed', ''], 6.3, ['case', ['get', 'ban'], 'closed', 'warn']], 'icon-size': z(5, .45, 11, 1), 'icon-allow-overlap': true } },
       { id: 'wind', type: 'symbol', source: 'wind', filter: ['!', ['get', 'calm']], layout: { ...vis(false), 'icon-image': 'arrow', 'icon-rotate': ['+', ['get', 'd'], 180], 'icon-size': ['interpolate', ['linear'], ['get', 'f'], 0, .55, 20, 1.05], 'icon-padding': 9, 'text-field': ['get', 'l'], 'text-font': BOLD, 'text-size': 13, 'text-offset': [0, 1.25], 'text-anchor': 'top', 'symbol-sort-key': ['-', 0, ['get', 'f']] }, paint: { ...halo(), 'icon-color': C.ink } },
-      { id: 'nums', type: 'symbol', source: 'wind', layout: { ...vis(false), 'text-field': ['get', 'l'], 'text-font': BOLD, 'text-size': 15, 'text-anchor': 'top', 'text-offset': [0, .55], 'text-padding': 3 }, paint: halo() },
+      { id: 'nums', type: 'symbol', source: 'wind', layout: { ...vis(false), 'text-field': ['get', 'l'], 'text-font': BOLD, 'text-size': 15, 'text-anchor': 'top', 'text-offset': [0, .55], 'text-padding': 5, 'symbol-sort-key': ['get', 'o'] }, paint: halo() },
       { id: 'stations', type: 'symbol', source: 'stations', minzoom: 4, layout: { ...vis(false), 'icon-image': ['concat', 'st', ['get', 'lv']], 'text-field': ['get', 'l'], 'text-font': BOLD, 'text-size': 12, 'icon-padding': 1 }, paint: { 'text-color': ['match', ['get', 'lv'], 1, '#17303a', '#fff'] } },
       { id: 'stops', type: 'symbol', source: 'stops', layout: { 'icon-image': ['case', ['get', 'opt'], 'stopopt', 'stop'], 'icon-allow-overlap': true, 'text-allow-overlap': true, 'text-field': ['get', 'l'], 'text-font': BOLD, 'text-size': 13 }, paint: { 'text-color': ['case', ['get', 'opt'], '#4a3ba6', '#fff'] } },
       { id: 'car', type: 'symbol', source: 'car', layout: { 'icon-image': 'car', 'icon-allow-overlap': true } },
@@ -114,7 +114,7 @@ const IMGS = {
   car: sq('#4a3ba6', `<path ${st} d="M7.500 18.500v-4l2-5h9l2 5v4zM7.500 14.500h13M9.500 18.500v2M18.500 18.500v2"/>`),
   pin: svg(30, 40, '<path d="M15 38.500C15 38.500 27 24 27 14.500a12 12 0 0 0-24 0C3 24 15 38.500 15 38.500z" fill="#ffcf1f" stroke="#17303a" stroke-width="2.500"/><circle cx="15" cy="14.500" r="4.500" fill="#17303a"/>'),
   me: svg(26, 26, '<circle cx="13" cy="13" r="11" fill="#fff"/><circle cx="13" cy="13" r="8" fill="#4a3ba6"/>'),
-  ...Object.fromEntries(['#2f9e6e', '#ffcf1f', '#e0671c', '#d3172f'].map((c, i) => ['st' + i, svg(28, 22, `<rect x="1.500" y="1.500" width="25" height="19" rx="9.500" fill="${c}" stroke="#fff" stroke-width="2"/>`)])),
+  ...Object.fromEntries(['#2f9e6e', '#ffcf1f', '#e0671c', '#d3172f', '#2368c9', '#8a5a2b'].map((c, i) => ['st' + i, svg(28, 22, `<rect x="1.500" y="1.500" width="25" height="19" rx="9.500" fill="${c}" stroke="#fff" stroke-width="2"/>`)])),
   ...Object.fromEntries(Object.keys(PICTO).map(k => ['s-' + k, sq(k === 'health' ? '#c4152b' : BLUE, PICTO[k])]))
 };
 const toImg = s => new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = no; i.src = 'data:image/svg+xml,' + encodeURIComponent(s); });
@@ -184,13 +184,14 @@ function onTap(e) {
 }
 
 /* ---------- capas ---------- */
-export function drawRoads(only) {
+export function drawRoads(only, ok = () => true) {
   const list = only || live.roads || [];
   setData('roads', list.flatMap(r => (r.geo || []).filter(l => l.length > 1).map(l => line(l.map(c => [c[1], c[0]]), { id: r.id, color: r.color, sev: r.sev, mont: r.cls === 'mont' }))));
-  setData('points', live.points.map((p, i) => pt(p, { id: i, ban: p.ban })));
-  setData('cams', live.cams.map(c => pt(c, { id: c.id })));
+  setData('points', live.points.map((p, i) => ({ p, i })).filter(x => ok(x.p)).map(({ p, i }) => pt(p, { id: i, ban: p.ban })));
+  setData('cams', live.cams.filter(ok).map(c => pt(c, { id: c.id })));
 }
-export function drawStations() { setData('stations', live.stations.map((s, i) => pt(s, { id: i, l: String(spd(s.fg ?? s.f)), lv: windLvl(s.fg ?? s.f) }))); }
+// lo medido: la ráfaga, o la temperatura con azul bajo cero
+export function drawStations(temp) { setData('stations', live.stations.map((s, i) => ({ s, i })).filter(x => !temp || x.s.t != null).map(({ s, i }) => pt(s, temp ? { id: i, l: Math.round(s.t) + '°', lv: s.t <= 0 ? 4 : 5 } : { id: i, l: String(spd(s.fg ?? s.f)), lv: windLvl(s.fg ?? s.f) }))); }
 export const drawAlerts = list => setData('alerts', list.filter(a => a.poly.length > 2).map(a => ({ type: 'Feature', properties: { c: ['', '#e0b400', '#e0671c', '#d3172f'][a.color] }, geometry: { type: 'Polygon', coordinates: [a.poly.map(p => [p[1], p[0]])] } })));
 export const drawParks = list => setData('parks', list.map((p, i) => pt(p, { id: i, n: p.n })));
 // fuel: 'd' o 'b' escribe el precio debajo de cada estación; si no entran todos, ganan los más baratos
@@ -215,6 +216,7 @@ const RAMP = {
   temp: [[-25, '#5b2a8c'], [-15, '#3f4fc0'], [-8, '#4f94e0'], [-3, '#9cc9f0'], [-.2, '#dcebf5'], [.2, '#f6f0d8'], [3, '#fbdc92'], [7, '#f7b04e'], [12, '#e8702c'], [20, '#bf2a2a']],
   rain: [[.04, '#5b9bdc00'], [.1, '#8fbfea'], [.5, '#5b9bdc'], [2, '#2a5fc4'], [5, '#23318f'], [12, '#4a1470']],
   snow: [[.04, '#b9a4f000'], [.1, '#cdbdf5'], [.5, '#a98bec'], [2, '#7a4fd0'], [5, '#4c1f98'], [12, '#2a0a5c']],
+  aur: [[0, '#79828c'], [.15, '#8d989d'], [.35, '#9fc9b6'], [.6, '#3fbd86'], [.85, '#0f9a62'], [1, '#067a4c']],
   sky: [[0, '#1c6f86'], [20, '#3f93a4'], [50, '#a9c4c9'], [80, '#dfe5e6'], [100, '#f7f8f8']]
 };
 const LUTS = {};
@@ -244,7 +246,7 @@ export function clearField() { cv.getContext('2d').clearRect(0, 0, W, H); upload
 // MapLibre copia el lienzo a la placa solo mientras "se reproduce": se prende un instante y se apaga
 function upload() { const s = map.getSource('field'); if (!s) return; s.play(); clearTimeout(hold); hold = setTimeout(() => map.getSource('field')?.pause(), 150); }
 on('mapstyle', upload);
-export const drawNums = list => setData('wind', list.map(p => pt(p, { l: p.l, d: p.d ?? 0, f: p.f ?? 0, calm: p.d == null })));
+export const drawNums = list => setData('wind', list.map(p => pt(p, { l: p.l, o: p.o ?? 0, d: p.d ?? 0, f: p.f ?? 0, calm: p.d == null })));
 
 /* ---------- cámara ---------- */
 export let padBottom = 0;

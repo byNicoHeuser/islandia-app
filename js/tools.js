@@ -3,6 +3,7 @@ import { $, esc, store, on, km, fmtKm, fmtDur, plural, hUTC, hm, dayLabel, isoDa
 import { live, CLS, roadsStale, nearest, pointForecast, SERV, loadServices, loadGas, campShut, loadRoads, searchPlaces } from './feeds.js';
 import * as M from './map.js';
 import { state, here, view, act, onInput, open, back, render, current, seg, chips, lv, lvm, SIGN, wxIcon } from './ui.js';
+import { pickAurora } from './aurora.js';
 import { forecast, stationLine, legend, pickSpot } from './wx.js';
 import { route, analyze, routeGusts } from './route.js';
 import { trip, dayStops } from './trip.js';
@@ -16,18 +17,25 @@ const place = p => { open('lugar', p); };
 
 /* ================= RUTAS ================= */
 const camPic = (c, s = c.shots[0]) => `<button class="cam" data-act="cam:${esc(c.id)}"><img loading="lazy" src="${esc(s.url)}" alt="" data-cam><span>${esc(c.n)}</span></button>`;
-let onlyBad = store.get('onlyBad', false);
+let onlyBad = store.get('onlyBad', false), ring = store.get('ring', false);
+const RING = new Set(ISL.ringRoad); let nearRing = null;
+// avisos y cámaras a menos de 1 km de la Ring Road; se calcula una vez por cada copia del estado
+function onRing(p) {
+  if (nearRing?.of !== live.roads) { const c = new Set(); for (const r of live.roads) if (RING.has(r.id)) for (const l of r.geo || []) l.forEach((q, i) => { const w = l[i - 1] || q, n = Math.max(1, Math.ceil(km({ lat: w[0], lon: w[1] }, { lat: q[0], lon: q[1] }) / .4)); for (let s = 1; s <= n; s++) c.add(Math.round((w[0] + (q[0] - w[0]) * s / n) * 100) + ',' + Math.round((w[1] + (q[1] - w[1]) * s / n) * 50)); }); nearRing = { of: live.roads, c }; }
+  const a = Math.round(p.lat * 100), b = Math.round(p.lon * 50); for (let i = -1; i < 2; i++) for (let j = -1; j < 2; j++) if (nearRing.c.has((a + i) + ',' + (b + j))) return true; return false;
+}
 view('rutas', {
   title: 'Estado de rutas', snap: 'peek', layers: () => ['roads', 'roads-mont', 'roads-case', 'roads-closed', 'points', 'cams'],
   legend: () => legend(['Rutas', ...['ok', 'ice', 'hard', 'shut', 'mont'].map(k => [CLS[k].color, CLS[k].short])]),
   html() {
     if (!live.roads) return `<p class="lead">${live.roadsTried ? 'No se pudo bajar el estado de rutas.' : 'Bajando el estado de rutas…'}</p><div class="row wrap"><button class="btn" data-act="reload">Probar de nuevo</button><a class="btn alt" href="https://umferdin.is/en" target="_blank" rel="noopener">Abrir Umferðin</a></div>`;
-    const seen = live.roads.filter(r => r.geo && r.geo.some(l => l.some((c, i) => i % 3 === 0 && M.inView({ lat: c[0], lon: c[1] }))));
-    const of = k => seen.filter(r => r.cls === k), shut = of('shut'), hard = of('hard'), ice = of('ice'), mont = of('mont'), pts = live.points.filter(M.inView), cams = live.cams.filter(M.inView);
+    const seen = live.roads.filter(ring ? r => RING.has(r.id) : r => r.geo && r.geo.some(l => l.some((c, i) => i % 3 === 0 && M.inView({ lat: c[0], lon: c[1] }))));
+    const of = k => seen.filter(r => r.cls === k), shut = of('shut'), hard = of('hard'), ice = of('ice'), mont = of('mont'), pts = live.points.filter(ring ? onRing : M.inView), cams = live.cams.filter(c => M.inView(c) && (!ring || onRing(c)));
     const me = from(); cams.sort((a, b) => km(me, a) - km(me, b));
     const list = [...shut, ...hard, ...ice], n = (k, l, t) => `<div style="--c:${CLS[k].color}"><b>${l.length}</b> ${t}</div>`;
-    return `<div class="tally">${n('shut', shut, shut.length === 1 ? 'cerrada' : 'cerradas')}${n('hard', hard, hard.length === 1 ? 'difícil' : 'difíciles')}${n('ice', ice, 'hielo o nieve')}${n('ok', of('ok'), of('ok').length === 1 ? 'libre' : 'libres')}</div>
-      <p class="note ${roadsStale() ? 'old' : ''}">Tramos en lo que ves del mapa. Vegagerðin, ${ago(live.roadsT)}.${mont.length ? ` Aparte hay ${plural(mont.length, 'camino', 'caminos')} sin servicio invernal, intransitables.` : ''}</p>
+    return `${seg('ring', [['', 'Todas las rutas'], ['1', 'Solo Ring Road']], ring ? '1' : '')}
+      <div class="tally">${n('shut', shut, shut.length === 1 ? 'cerrada' : 'cerradas')}${n('hard', hard, hard.length === 1 ? 'difícil' : 'difíciles')}${n('ice', ice, 'hielo o nieve')}${n('ok', of('ok'), of('ok').length === 1 ? 'libre' : 'libres')}</div>
+      <p class="note ${roadsStale() ? 'old' : ''}">${ring ? 'Tramos de toda la Ring Road, la ruta 1.' : 'Tramos en lo que ves del mapa.'} Vegagerðin, ${ago(live.roadsT)}.${mont.length ? ` Aparte hay ${plural(mont.length, 'camino', 'caminos')} sin servicio invernal, intransitables.` : ''}</p>
       ${Date.now() - live.roadsT > 36e5 ? `<p class="note">Vegagerðin lo actualiza cada pocos minutos y esta copia puede haber quedado vieja. Antes de salir, mirá el oficial.</p><a class="btn main" href="https://umferdin.is/en" target="_blank" rel="noopener">Ver el estado en vivo en Umferðin</a>` : ''}
       <button class="switch" role="switch" aria-checked="${onlyBad}" data-act="onlybad"><span>Mostrar solo rutas con problemas</span><i></i></button>
       ${cams.length ? `<h3>Cámaras en esta zona</h3><div class="strip cams">${cams.slice(0, 12).map(c => camPic(c)).join('')}</div>` : ''}
@@ -37,8 +45,9 @@ view('rutas', {
       <div class="row wrap"><a class="btn alt" href="https://umferdin.is/en" target="_blank" rel="noopener">Umferðin</a><a class="btn alt" href="tel:1777">Llamar al 1777</a></div>`;
   }
 });
+act('ring', v => { ring = !!v; store.set('ring', ring); drawRoads(); if (ring) M.fitIceland(); render(); });
 act('onlybad', () => { onlyBad = !onlyBad; store.set('onlyBad', onlyBad); drawRoads(); render(); });
-export const drawRoads = () => M.drawRoads(onlyBad && live.roads ? live.roads.filter(r => ['ice', 'hard', 'shut'].includes(r.cls)) : null);
+export const drawRoads = () => M.drawRoads(live.roads && (onlyBad || ring) ? live.roads.filter(r => (!ring || RING.has(r.id)) && (!onlyBad || ['ice', 'hard', 'shut'].includes(r.cls))) : null, ring && live.roads ? onRing : () => true);
 act('reload', () => { toast('Actualizando…'); emit('refresh'); });
 act('road', id => {
   const r = (live.roads || []).find(x => String(x.id) === String(id)); if (!r) return;
@@ -309,6 +318,7 @@ act('share', async () => {
 /* ================= TOQUES EN EL MAPA ================= */
 on('maptap', ({ hit, lat, lon }) => {
   if (current().name === 'clima') { const s = hit && hit.layer === 'stations' && live.stations[hit.id]; if (inIceland({ lat, lon })) pickSpot(s || { lat, lon }); return; }
+  if (current().name === 'auroras') return pickAurora({ lat, lon });
   if (hit) {
     const { layer, id } = hit;
     if (layer === 'cams') { const c = live.cams.find(x => x.id === String(id)); if (c) return open('camara', c); }

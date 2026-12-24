@@ -150,7 +150,7 @@ const SRC = [
   ['Temperatura del asfalto', 'Vegagerðin', 'https://umferdin.is/en', IS, 'Copia automática', () => live.roadsT],
   ['Alertas de clima', 'Veður', 'https://en.vedur.is/alerts', IS, 'Directo'],
   ['Ráfagas previstas', 'DMI y ECMWF, por Open-Meteo (Veður no las publica)', 'https://open-meteo.com/', 0, 'Directo'],
-  ['Actividad solar para auroras', 'NOAA, Estados Unidos', 'https://www.swpc.noaa.gov/products/planetary-k-index', 0, 'Directo'],
+  ['Auroras: Kp, óvalo y viento solar', 'NOAA, Estados Unidos. Las nubes, del mapa del clima', 'https://www.swpc.noaa.gov/products/aurora-30-minute-forecast', 0, 'Directo'],
   ['Precios de nafta y diésel', 'Gasvaktin, desde las petroleras islandesas', 'https://gasvaktin.is/', 0, 'Directo', () => live.gasT],
   ['Campings de invierno', 'Revisados a mano, con link en cada uno', '', 0, `Revisión del ${ISL.CAMPS_CHECKED.split('-').reverse().join('/')}`],
   ['Camping abierto o cerrado hoy', 'Parka', 'https://parka.is/camping/', 0, 'Copia automática', () => live.camps?.t],

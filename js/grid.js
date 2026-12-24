@@ -69,7 +69,7 @@ async function read(url, name, ranges) {
 
 /* ---------- de la grilla del modelo a la del mapa ---------- */
 const mercY = lat => Math.log(Math.tan(Math.PI / 4 + rad(lat) / 2)), Y0 = mercY(BOX.n), Y1 = mercY(BOX.s);
-const latAt = y => (2 * Math.atan(Math.exp(Y0 + (Y1 - Y0) * (y + .5) / H)) - Math.PI / 2) * 180 / Math.PI, lonAt = x => BOX.w + (BOX.e - BOX.w) * (x + .5) / W;
+export const latAt = y => (2 * Math.atan(Math.exp(Y0 + (Y1 - Y0) * (y + .5) / H)) - Math.PI / 2) * 180 / Math.PI, lonAt = x => BOX.w + (BOX.e - BOX.w) * (x + .5) / W;
 const plans = {};
 // para cada píxel, los cuatro puntos del modelo que lo rodean y su peso
 const plan = m => plans[m] ||= (m === 'dmi' ? planDmi : planEc)();

@@ -82,17 +82,22 @@ async function getObs() {
   return r && !r.stale ? r : await getData('Mediciones (Veður)', u + 'hour/latest?parameters=basic', o);
 }
 export async function loadVedur() {
-  const [st, ob, wr] = await Promise.all([
+  // las alertas van por su lado: sus reintentos no frenan las mediciones
+  loadAlerts().then(useAlerts);
+  const [st, ob] = await Promise.all([
     getData('Estaciones (Veður)', 'https://api.vedur.is/weather/stations?active=true', { cacheKey: 'c.vstations', maxAge: 7 * 864e5, valid: Array.isArray }),
-    getObs(),
-    loadAlerts()
+    getObs()
   ]);
   if (st && ob) {
     const by = new Map(st.d.map(s => [s.station, s]));
     live.vedur = ob.d.map(o => { const s = by.get(o.station); return s && { n: o.name || s.name, lat: +s.lat, lon: +s.lon, f: num(o.f), fg: num(o.fg), d: num(o.d), t: num(o.t), time: isDate(o.time) }; }).filter(o => o && o.lat && o.f != null);
   }
-  live.warnings = wr;
   live.wxTried = true; mergeStations(); emit('wx');
+}
+function useAlerts(wr) {
+  // una falla suelta no borra lo que ya se sabía; pasadas 2 horas sin respuesta, ya no se da por bueno
+  if (wr) { live.warnings = wr; live.alertsT = Date.now(); live.alertsBad = false; } else { live.alertsBad = true; if (!live.alertsT || Date.now() - live.alertsT > 2 * 3600e3) live.warnings = null; }
+  live.alertsTried = true; emit('wx');
 }
 function mergeStations() {
   // solo mediciones de las últimas 3 horas; si dos estaciones coinciden gana la de ruta (trae temperatura del asfalto), salvo que esté más de 40 min atrasada
@@ -103,8 +108,9 @@ function mergeStations() {
 }
 // La lista trae solo identificadores: el detalle de cada alerta se pide aparte.
 const CAP = 'https://api.vedur.is/cap/v1/capbroker/', capSeen = store.get('c.caps', {});
+// si Veður no contesta se prueba otras dos veces; `alertsT` dice de cuándo es la última respuesta buena
 async function loadAlerts() {
-  const l = await getData('Alertas (Veður)', CAP + 'active/category/Met', { valid: Array.isArray });
+  let l = null; for (const wait of [0, 1500, 5000]) { if (wait) await new Promise(ok => setTimeout(ok, wait)); if ((l = await getData('Alertas (Veður)', CAP + 'active/category/Met', { valid: Array.isArray, timeout: 12000 }))) break; }
   if (!l) return null;
   const all = await Promise.all(l.d.slice(0, 30).map(async m => {
     if (!capSeen[m.identifier]) try { const r = await fetch(`${CAP}sender/${encodeURIComponent(m.sender)}/identifier/${encodeURIComponent(m.identifier)}/sent/${encodeURIComponent(m.sent)}/json`); if (r.ok) capSeen[m.identifier] = (await r.json()).alert; } catch {}
@@ -207,17 +213,6 @@ export async function loadKp() {
   if (!r) return;
   const rows = Array.isArray(r.d[0]) ? r.d.slice(1).map(x => ({ t: x[0], kp: +x[1] })) : r.d.map(x => ({ t: x.time_tag, kp: +x.kp }));
   live.kp = rows.filter(x => x.t && !isNaN(x.kp)).map(x => ({ t: isDate(x.t), kp: x.kp })); emit('wx');
-}
-// La noche de un día = de 21 a 02 h. Devuelve Kp máximo y nubosidad media en el punto.
-export function aurora(p, iso = isoDay()) {
-  const day = +new Date(iso + 'T00:00:00Z'), from = iso === isoDay() && Date.now() - day < 3 * 3600e3 ? day - 3 * 3600e3 : day + 21 * 3600e3, to = from + 5 * 3600e3;
-  const cl = []; for (let t = from; t <= to; t += 3600e3) { const c = gridAt(p, 'c', hourIdx(t)); if (c != null) cl.push(c); }
-  if (!cl.length) return null;
-  const k = (live.kp || []).filter(x => x.t > from - 3 * 3600e3 && x.t <= to).map(x => x.kp);
-  const cloud = cl.reduce((a, b) => a + b, 0) / cl.length, kp = k.length ? Math.max(...k) : null;
-  if (kp == null) return { from, cloud: Math.round(cloud), kp, label: cloud < 35 ? 'Cielo bastante despejado' : cloud < 70 ? 'Cielo con claros' : 'Cielo tapado' };
-  const act = kp < 2 ? .3 : kp < 3 ? .55 : kp < 4 ? .8 : 1, s = act * (1 - cloud / 100);
-  return { from, cloud: Math.round(cloud), kp, s, label: s < .15 ? 'Muy difícil' : s < .35 ? 'Poco probable' : s < .6 ? 'Puede ser' : 'Buena noche para salir' };
 }
 
 /* ---------- servicios (OpenStreetMap) ---------- */
