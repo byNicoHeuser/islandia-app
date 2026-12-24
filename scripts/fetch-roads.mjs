@@ -48,12 +48,17 @@ if (wfs && wfs.features) for (const f of wfs.features) {
 // solo los campos que usa la app, para que pese poco en el teléfono
 const only = (list, keys) => (list || []).map(o => Object.fromEntries(keys.map(k => [k, o[k]]).filter(([, v]) => v != null)));
 const out = {
-  t: new Date().toISOString(), geo,
+  t: new Date().toISOString(),
   segs: only(segs, ['IdButur', 'FulltNafnButs', 'StuttNafnButs', 'AstandYfirbord', 'AstandVidbotaruppl', 'AstandLysingEn']),
   pts: only(pts, ['Breidd', 'Lengd', 'Astand', 'LysingEn', 'AthsEn', 'Aths']),
   cams: only(cams, ['Maelist_nr', 'Myndavel', 'Skyring', 'Slod', 'Breidd', 'Lengd']),
   stations: only(stations, ['Nafn', 'Breidd', 'Lengd', 'Vindhradi', 'Vindhvida', 'Vindatt', 'Hiti', 'Veghiti', 'Dags'])
 };
 mkdirSync('data', { recursive: true });
-writeFileSync('data/roads.json', JSON.stringify(out));
+// el trazado casi no cambia: va en un archivo aparte para que actualizar el estado pese poco
+// si Vegagerðin no responde se publica de nuevo la última copia, con su hora original
+const LAST = 'https://bynicoheuser.github.io/islandia-app/data/';
+async function keep(name) { const old = await get(LAST + name); if (old) writeFileSync('data/' + name, JSON.stringify(old)); process.exitCode = 1; }
+if (out.segs.length) writeFileSync('data/roads.json', JSON.stringify(out)); else await keep('roads.json');
+if (Object.keys(geo).length > 50) writeFileSync('data/roads-geo.json', JSON.stringify(geo)); else await keep('roads-geo.json');
 console.log('tramos', segs?.length, 'avisos', pts?.length, 'trazados', Object.keys(geo).length, 'cámaras', cams?.length, 'estaciones', stations?.length);

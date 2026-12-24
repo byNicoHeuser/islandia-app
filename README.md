@@ -3,10 +3,11 @@
 App web instalable (PWA) para moverse por Islandia: un solo mapa con las herramientas del viaje.
 
 - **Rutas**: estado de cada tramo y cámaras (Vegagerðin).
-- **Clima**: viento, lluvia, nieve y nubes hora por hora sobre el mapa por estación, mediciones y alertas (todo de Veðurstofa Íslands), auroras (NOAA).
+- **Clima**: elegís lugar, día y hora (9 o 10 días) y se ven igual en el mapa y en el panel: viento, lluvia, nieve, temperatura y nubes por estación, mediciones y alertas (todo de Veðurstofa Íslands), auroras (NOAA).
 - **Parking**: precios, pago con la patente ya copiada y recordatorio.
-- **Cerca**: nafta, baños, súper, piletas y salud (OpenStreetMap).
+- **Cerca**: precios de nafta y diésel por estación (Gasvaktin), baños, súper, piletas y salud (OpenStreetMap).
 - **Campings**: botón en el mapa con los que abren en invierno. La lista (`ISL.winterCamps` en `data.js`) está revisada a mano, con fuente, link y fecha; `scripts/fetch-camps.mjs` agrega el estado abierto/cerrado de Parka.
+- **Auroras** (`js/aurora.js`): puntaje propio de 0 a 100 por lugar y hora: cielo despejado × actividad magnética (Kp de NOAA) × cercanía al óvalo × oscuridad. No es una probabilidad medida.
 - **Viaje**: itinerario, gastos, pendientes y ajustes.
 - **¿Cómo está el camino?**: cruza un recorrido (OSRM) con rutas, viento a la hora de paso, cámaras y luz.
 
@@ -14,8 +15,18 @@ App web instalable (PWA) para moverse por Islandia: un solo mapa con las herrami
 
 Sin compilación: HTML, CSS y módulos en `js/`. El mapa usa MapLibre (`vendor/`) con teselas de OpenFreeMap y una base mínima de Natural Earth (`assets/iceland.json`) para cuando no hay señal.
 
-`scripts/fetch-forecast.mjs` copia el pronóstico por estación de Veður a `data/forecast.json`. Ese servicio no trae ráfagas: lo previsto es viento medio y usa su propia escala (`meanLvl`). Las ráfagas previstas vienen de Open-Meteo y se muestran siempre aparte, con su fuente.
+`scripts/fetch-forecast.mjs` copia el pronóstico por estación de Veður a `data/forecast.json`. La lluvia viene acumulada desde el paso anterior. Ese servicio no trae ráfagas: lo previsto es viento medio y usa su propia escala (`meanLvl`). Las ráfagas previstas vienen de Open-Meteo y se muestran siempre aparte, con su fuente.
 
-`scripts/fetch-roads.mjs` corre en GitHub Actions cada 30 minutos y publica `data/roads.json`, porque Vegagerðin no acepta pedidos desde el navegador. Si se agrega un archivo a la app, sumarlo a `SHELL` en `sw.js` y subir `V`.
+En el mapa del clima los números son los de Veður en sus estaciones; el color de fondo es el modelo. El filtro de la Ring Road usa la lista `ISL.ringRoad` de `data.js`, sacada de los tramos con `VEGNR` 1 del WFS de Vegagerðin.
+
+El mapa del clima (`js/grid.js`) lee directo desde el teléfono los archivos abiertos de Open-Meteo en S3: HARMONIE de 2 km del servicio danés (DMI) por hora hasta unas 60 h y ECMWF de 9 km después. Baja solo los bloques de Islandia (unos 100 a 150 KB por variable y hora), los pasa a la proyección del mapa y guarda lo ya visto en `isl-grid-v1`. No se usan las capas del mapa de Veður porque están en MapTiler con su clave privada. `js/flow.js` anima el viento. El lector de archivos (`vendor/om/`) es GPL-2.0.
+
+`scripts/fetch-roads.mjs` corre en GitHub Actions y publica `data/roads.json` (estado) y `data/roads-geo.json` (trazado), porque Vegagerðin no acepta pedidos desde el navegador. La tarea se pide cada 15 minutos, pero GitHub saltea muchas: en diciembre de 2026 corría una vez cada 4 a 7 horas.
+
+`scripts/fetch-services.mjs` copia los servicios de OpenStreetMap a `data/services.json` (se renueva cada 3 días).
+
+La app se abre desde el teléfono (`sw.js`) y pide los datos nuevos mientras tanto. Si se agrega un archivo, sumarlo a `SHELL` en `sw.js` y a los `modulepreload` de `index.html`; la versión la pone `pages.yml` al publicar.
+
+Los datos de viento están siempre en m/s; `spd()` y `U()` en `js/core.js` los muestran en km/h o m/s según lo elegido.
 
 En el iPhone: abrir https://bynicoheuser.github.io/islandia-app/ en Safari, tocar Compartir y elegir "Agregar a inicio".

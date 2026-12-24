@@ -34,7 +34,12 @@ async function get(u, type) {
 
 if (import.meta.url === pathToFileURL(process.argv[1]).href) {
   mkdirSync('data', { recursive: true });
-  const stations = await get('https://api.vedur.is/weather/stations?active=true', 'json') || [], all = [];
+  const LAST = 'https://bynicoheuser.github.io/islandia-app/data/forecast.json', all = [];
+  let stations = await get('https://api.vedur.is/weather/stations?active=true', 'json');
+  if (!stations?.length) { // la lista de estaciones y el pronóstico son servicios distintos: si se cae la lista, sirve la de la última copia
+    stations = ((await get(LAST, 'json'))?.st || []).map(s => ({ station: s.i, name: s.n, lat: s.y, lon: s.x, ele: s.e }));
+    console.log('lista de estaciones de la última copia:', stations.length);
+  }
   for (let i = 0; i < stations.length; i += 50) { // de a 50 y de a uno por vez, para no cargar el servicio
     const ids = stations.slice(i, i + 50).map(s => s.station).join(';');
     all.push(...parse(await get(`https://xmlweather.vedur.is/?op_w=xml&type=forec&lang=en&view=xml&ids=${ids}&params=F;D;T;W;R;N`, 'text') || ''));
@@ -48,7 +53,7 @@ if (import.meta.url === pathToFileURL(process.argv[1]).href) {
     for (const s of st.slice(0, 2)) console.log(s.n, s.i, 'desde', new Date(hours[s.h][0] * 3600e3).toISOString(), JSON.stringify({ f: s.f.slice(0, 8), d: s.d.slice(0, 8), t: s.t.slice(0, 8), r: s.r.slice(0, 8), c: s.c.slice(0, 8) }));
   } else { // si Veður no responde, se vuelve a publicar la última copia con su fecha original
     console.log('Veður no respondió bien:', st.length, 'estaciones');
-    const old = await get('https://bynicoheuser.github.io/islandia-app/data/forecast.json', 'text');
+    const old = await get(LAST, 'text');
     if (old) writeFileSync('data/forecast.json', old);
     process.exitCode = 1;
   }
