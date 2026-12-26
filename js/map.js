@@ -1,6 +1,6 @@
 // Mapa: estilo propio sobre teselas vectoriales de OpenFreeMap, con una base mínima incluida en la app.
 import * as ml from '../vendor/maplibre-gl.mjs';
-import { emit, on, km, rad, windLvl, spd } from './core.js';
+import { emit, on, km, rad, windLvl, spd, store } from './core.js';
 import { live, SERV } from './feeds.js';
 import { BOX, W, H } from './grid.js';
 ml.setWorkerUrl(new URL('../vendor/maplibre-gl-worker.mjs', import.meta.url).href);
@@ -171,7 +171,14 @@ export function initMap() {
 }
 function baseVisible() { if (ready) for (const l of ['b-sea', 'b-ice', 'b-road', 'b-label']) map.setLayoutProperty(l, 'visibility', omtOk ? 'none' : 'visible'); }
 export function setData(k, features) { data[k] = FC(features); if (ready) map.getSource(k)?.setData(data[k]); }
-function setVis(k, v) { shown[k] = v; if (ready && map.getLayer(k)) map.setLayoutProperty(k, 'visibility', v ? 'visible' : 'none'); }
+// el relieve pesa 500 KB y es adorno: la primera vez espera a los datos (o 8 s). Una vez guardado en el teléfono sale junto con lo demás
+let hill = store.get('hill', 0), hillWait = 0;
+export function relief() { clearTimeout(hillWait); if (hill === 0) { hill = -1; if (hillWait) setVis('hill', shown.hill); } }
+function setVis(k, v) {
+  shown[k] = v; if (k === 'hill' && v && hill === 0) { hillWait ||= setTimeout(relief, 8000); v = false; }
+  if (ready && map.getLayer(k)) map.setLayoutProperty(k, 'visibility', v ? 'visible' : 'none');
+  if (k === 'hill' && v && hill < 0) map.once('idle', () => { if (hill < 0 && shown.hill && map.isSourceLoaded('terrain')) store.set('hill', hill = 1); });
+}
 // muestra solo las capas de la herramienta activa
 const TOOL_LAYERS = ['alerts', 'alerts-line', 'nums', 'roads-mont', 'roads', 'roads-case', 'roads-closed', 'points', 'cams', 'field', 'hill', 'glacier', 'coast', 'wind', 'stations', 'parks', 'services', 'camps', 'trip', 'stops', 'route'];
 export function showLayers(list) { TOOL_LAYERS.forEach(l => setVis(l, list.includes(l))); }
