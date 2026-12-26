@@ -143,6 +143,8 @@ html[data-snap=mid] #fabs,html[data-sub] #fabs{display:none}
 /* lo gris, dicho con palabras */
 .grey{display:flex;align-items:center;gap:10px;min-height:44px;padding:6px 12px 4px 0;text-align:left;border-radius:10px;background:var(--well);overflow:hidden}.grey .sw{align-self:stretch;margin:-6px 0 -4px;border-radius:0}.grey b{flex:1;line-height:1.2}.grey span{flex:none;color:var(--lupin);font-weight:750}
 
+.orig{white-space:pre-line}
+
 /* clima */
 .time{display:flex;align-items:center;gap:8px}.time .ic{background:var(--well)}.time output{flex:none;width:92px;text-align:right;font-weight:750;padding-top:3px;font-variant-numeric:tabular-nums;line-height:1.15}
 input[type=range]{flex:1;height:44px;accent-color:var(--lupin)}

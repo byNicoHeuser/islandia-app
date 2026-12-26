@@ -63,7 +63,7 @@ const only = (list, keys) => (list || []).map(o => Object.fromEntries(keys.map(k
 const out = {
   t: new Date().toISOString(),
   segs: only(segs, ['IdButur', 'FulltNafnButs', 'StuttNafnButs', 'AstandYfirbord', 'AstandVidbotaruppl', 'AstandLysingEn']),
-  pts: only(pts, ['Breidd', 'Lengd', 'Astand', 'LysingEn', 'AthsEn', 'Aths']),
+  pts: only(pts, ['Breidd', 'Lengd', 'Astand', 'LysingEn', 'AthsEn', 'Aths', 'DagsSkrad', 'GildirTil']),
   cams: only(cams, ['Maelist_nr', 'Myndavel', 'Skyring', 'Slod', 'Breidd', 'Lengd']),
   stations: only(stations, ['Nafn', 'Breidd', 'Lengd', 'Vindhradi', 'Vindhvida', 'Vindatt', 'Hiti', 'Veghiti', 'Dags'])
 };

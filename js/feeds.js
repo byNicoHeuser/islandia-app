@@ -32,7 +32,9 @@ const BLIND = ['OTHEKKT', 'EKKI_I_THJONUSTU'];
 // gravedad de lo que se suma al estado del piso: una ruta sin hielo con temporal no es una ruta despejada
 const EXTRA_SEV = { STORHRID: 5, OVEDUR: 5, SANDBYLUR: 5, FAERT_FJALLABILUM: 6, SKAFRENNINGUR: 3, SNJOKOMA: 3, THOKA: 2, ELJAGANGUR: 2, STEINKAST: 2, OSLETTUR_VEGUR: 2, MOKSTUR: 2 };
 export const EXTRA = { ALLUR_AKSTUR_BANN: 'prohibido circular', ELJAGANGUR: 'chaparrones de nieve', FAERT_FJALLABILUM: 'solo 4x4 de montaña', MOKSTUR: 'limpiando nieve', OSLETTUR_VEGUR: 'calzada irregular', OVEDUR: 'viento muy fuerte', SANDBYLUR: 'tormenta de arena', SKAFRENNINGUR: 'nieve volada', SNJOKOMA: 'nevando', STEINKAST: 'piedras sueltas', STORHRID: 'tormenta de nieve', THOKA: 'niebla' };
-const POINTS = { VEGAVINNA: 'Obras', ALLUR_AKSTUR_BANN: 'Prohibido circular', VATNASKEMMDIR: 'Daños por agua', STEINKAST: 'Piedras sueltas', OSLETTUR_VEGUR: 'Calzada irregular', HOLUR_I_VEGI: 'Pozos', TONN_ALLS: 'Límite de peso', ANNAD: 'Aviso' };
+const POINTS = { VEGAVINNA: 'Obras', ALLUR_AKSTUR_BANN: 'Prohibido circular', VATNASKEMMDIR: 'Daños por agua', STEINKAST: 'Piedras sueltas', OSLETTUR_VEGUR: 'Calzada irregular', HOLUR_I_VEGI: 'Pozos', TONN_ALLS: 'Límite de peso', ANNAD: 'Aviso de Vegagerðin' }, MINOR = ['VEGAVINNA', 'HOLUR_I_VEGI', 'TONN_ALLS'];
+// Casi la mitad de los avisos viene solo en islandés. Con estas palabras se arma un resumen, siempre rotulado como automático: [palabra, resumen, si pesa en el veredicto]
+const HINTS = [[/sjó(?!n)|ölduhæð/i, 'Puede entrar el mar a la ruta', 1], [/snjóflóð/i, 'Riesgo de avalancha', 1], [/lokað|lokast/i, 'Puede haber cortes', 1], [/spreng/i, 'Voladuras, cortes breves'], [/þrenging/i, 'Calzada angosta'], [/hámarkshraði/i, 'Velocidad reducida']];
 export const ROADS_OLD = 3 * 3600e3;
 export const roadsStale = () => !live.roadsT || Date.now() - live.roadsT > ROADS_OLD;
 
@@ -95,8 +97,10 @@ function useRoads(m, geo) {
       known: !!COND[code] && !BLIND.includes(code), risk: Math.max(sev, EXTRA_SEV[extra] || 0), reg: Date.parse(pick(s, 'DagsSkrad')) || 0, // reg: cuándo registró Vegagerðin este estado
       extra: !ban && EXTRA[extra] || '', geo: geo[pick(s, 'IdButur')] || null, ...meta(pick(s, 'IdButur')) };
   }).sort((a, b) => b.sev - a.sev);
-  live.points = (m.pts || []).map(p => ({ lat: +pick(p, 'Breidd'), lon: +pick(p, 'Lengd'), ban: pick(p, 'Astand') === 'ALLUR_AKSTUR_BANN',
-    label: POINTS[pick(p, 'Astand')] || pick(p, 'LysingEn') || 'Aviso', txt: pick(p, 'AthsEn') || pick(p, 'Aths') || '', is: !pick(p, 'AthsEn') && !!pick(p, 'Aths'), until: Date.parse(pick(p, 'GildirTil')) || 0 })).filter(p => p.lat && p.lon && !(p.until && p.until < Date.now())); // is: el texto está en islandés
+  live.points = (m.pts || []).map(p => { const code = pick(p, 'Astand'), raw = String(pick(p, 'Aths') || '').trim(), en = String(pick(p, 'AthsEn') || '').trim(), hit = HINTS.filter(h => h[0].test(raw));
+    return { lat: +pick(p, 'Breidd'), lon: +pick(p, 'Lengd'), ban: code === 'ALLUR_AKSTUR_BANN', label: POINTS[code] || POINTS.ANNAD, txt: en || raw, is: !en && !!raw, // is: el texto está solo en islandés
+      sum: hit.map(h => h[1]).join('. '), minor: MINOR.includes(code), heavy: hit.find(h => h[2])?.[1] || (code === 'ANNAD' ? 'leelo antes de salir' : ''), since: Date.parse(pick(p, 'DagsSkrad')) || 0, until: Date.parse(pick(p, 'GildirTil')) || 0 };
+  }).filter(p => p.lat && p.lon && !(p.until && p.until < Date.now())).map((p, i) => ({ ...p, i }));
   // varias cámaras por poste: se agrupan por lugar
   const sites = new Map();
   for (const c of m.cams || []) {

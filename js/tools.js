@@ -30,13 +30,15 @@ function onRing(p) {
   if (nearRing?.of !== live.roads) { const c = new Set(); for (const r of live.roads) if (RING.has(r.id)) for (const l of r.geo || []) l.forEach((q, i) => { const w = l[i - 1] || q, n = Math.max(1, Math.ceil(km({ lat: w[0], lon: w[1] }, { lat: q[0], lon: q[1] }) / .4)); for (let s = 1; s <= n; s++) c.add(Math.round((w[0] + (q[0] - w[0]) * s / n) * 100) + ',' + Math.round((w[1] + (q[1] - w[1]) * s / n) * 50)); }); nearRing = { of: live.roads, c }; }
   const a = Math.round(p.lat * 100), b = Math.round(p.lon * 50); for (let i = -1; i < 2; i++) for (let j = -1; j < 2; j++) if (nearRing.c.has((a + i) + ',' + (b + j))) return true; return false;
 }
+// un aviso en una lista: lo que está solo en islandés se muestra resumido o se invita a leerlo
+const notice = (p, side) => `<li><button data-act="point:${p.i}"><i class="sw" style="--c:#ffcf1f"></i><span><b>${esc(p.label)}</b><small>${esc(p.sum || (p.is ? 'En islandés: tocá para traducirlo' : p.txt))}</small></span>${side ? `<em>${side}</em>` : ''}</button></li>`;
 view('rutas', {
   title: 'Estado de rutas', snap: 'peek', peek: 250, after() { const e = lastCam && $(`.cams [data-act="cam:${CSS.escape(lastCam)}"]`, $('#body')); if (e) e.parentNode.scrollLeft = e.offsetLeft - 18; }, layers: () => ['roads', 'roads-mont', 'roads-case', 'roads-closed', 'points', 'cams'],
   html() {
     if (!live.roads) return `<p class="lead">${live.roadsTried ? 'No se pudo bajar el estado de rutas.' : 'Bajando el estado de rutas…'}</p><div class="row wrap"><button class="btn" data-act="reload">Probar de nuevo</button><a class="btn alt" href="https://umferdin.is/en" target="_blank" rel="noopener">Abrir Umferðin</a></div>`;
     const seen = live.roads.filter(ring ? r => RING.has(r.id) : r => r.geo && r.geo.some(l => l.some((c, i) => i % 3 === 0 && M.inView({ lat: c[0], lon: c[1] }))));
-    const of = k => seen.filter(r => r.cls === k), shut = of('shut'), hard = of('hard'), ice = of('ice'), mont = of('mont'), pts = live.points.filter(ring ? onRing : M.inView), cams = live.cams.filter(c => M.inView(c) && (!ring || onRing(c)));
-    const me = from(); cams.sort((a, b) => km(me, a) - km(me, b));
+    const of = k => seen.filter(r => r.cls === k), shut = of('shut'), hard = of('hard'), ice = of('ice'), mont = of('mont'), me = from(), near = l => l.map(x => ({ x, d: km(me, x) })).sort((a, b) => a.x.minor - b.x.minor || a.d - b.d).map(o => o.x), pts = near(live.points.filter(ring ? onRing : M.inView)), cams = live.cams.filter(c => M.inView(c) && (!ring || onRing(c)));
+    cams.sort((a, b) => km(me, a) - km(me, b));
     const list = [...shut, ...hard, ...ice], nd = of('nd'), n = (k, l, t) => `<div style="--c:${CLS[k].color}"><b>${l.length}</b> ${t}</div>`;
     // lo gris no es "todo bien": si es la mitad o más, se dice antes que la cuenta; si es todo, en lugar de la cuenta
     const none = nd.length === seen.length, grey = nd.length ? `<button class="grey" data-act="grey"><i class="sw" style="--c:${CLS.nd.color}"></i><b>${none ? `Vegagerðin no informa ninguna ruta ${ring ? 'de la Ring Road' : 'de esta zona'} ahora` : `${nd.length} de ${plural(seen.length, 'tramo', 'tramos')} sin datos ahora`}</b><span>Por qué</span></button>` : '', most = nd.length * 2 >= seen.length;
@@ -47,7 +49,7 @@ view('rutas', {
       <button class="switch" role="switch" aria-checked="${onlyBad}" data-act="onlybad"><span>Ocultar rutas libres</span><i></i></button>
       ${cams.length ? `<h3>Cámaras en esta zona</h3><div class="strip cams">${cams.slice(0, 12).map(c => camPic(c)).join('')}</div>` : ''}
       ${list.length ? `<h3>Para tener en cuenta</h3><ul class="list">${list.slice(0, 40).map(r => `<li><button data-act="road:${r.id}"><i class="sw" style="--c:${r.color}"></i><span><b>${esc(r.name)}</b><small>${esc(r.label)}${r.extra ? ', ' + esc(r.extra) : ''}</small></span></button></li>`).join('')}</ul>${list.length > 40 ? `<p class="note">Hay ${list.length - 40} más. Acercá el mapa para verlos.</p>` : ''}` : ''}
-      ${pts.length ? `<h3>Avisos</h3><ul class="list">${pts.slice(0, 20).map(p => `<li><button data-act="point:${live.points.indexOf(p)}"><i class="sw" style="--c:#ffcf1f"></i><span><b>${esc(p.label)}</b><small>${esc(p.txt)}</small></span></button></li>`).join('')}</ul>` : ''}
+      ${pts.length ? `<h3>Avisos</h3><ul class="list">${pts.slice(0, 20).map(p => notice(p, dist(p) && 'a ' + dist(p))).join('')}</ul>${pts.length > 20 ? `<p class="note">Hay ${pts.length - 20} más. Acercá el mapa para verlos.</p>` : ''}` : ''}
       <details><summary>Qué significa cada color</summary><ul class="plain">${Object.values(CLS).map(c => `<li><i class="sw" style="--c:${c.color}"></i><span><b>${c.short[0].toUpperCase() + c.short.slice(1)}</b><small>${c.long}</small></span></li>`).join('')}</ul></details>
       <div class="row wrap"><a class="btn alt" href="https://umferdin.is/en" target="_blank" rel="noopener">Umferðin</a><a class="btn alt" href="tel:1777">Llamar al 1777</a></div>`;
   }
@@ -77,7 +79,10 @@ view('tramo', {
   }
 });
 act('point', i => { const p = live.points[i]; if (p) { M.flyTo(p, 10); open('aviso', p); } });
-view('aviso', { title: a => a.label, snap: 'peek', html: a => `<p class="lead">${esc(a.txt || 'Vegagerðin marcó un aviso en este punto.')}</p><p class="note">Vegagerðin, ${ago(live.roadsT)}.</p>` });
+const dm = t => { const d = new Date(t); return `${d.getUTCDate()}/${d.getUTCMonth() + 1}${Math.abs(t - Date.now()) > 300 * 864e5 ? '/' + d.getUTCFullYear() : ''}`; };
+view('aviso', { title: a => a.label, snap: 'mid', html: a => `${a.sum ? `<p class="lead">${esc(a.sum)}.</p><p class="note">Resumen automático, hecho con palabras sueltas del texto en islandés. Puede equivocarse.</p>` : ''}
+  ${a.txt ? `${a.is ? '<h3>Texto original, en islandés</h3>' : ''}<p lang="${a.is ? 'is' : 'en'}" class="orig">${esc(a.txt)}</p><a class="btn" href="https://translate.google.com/?sl=${a.is ? 'is' : 'en'}&tl=es&op=translate&text=${encodeURIComponent(a.txt)}" target="_blank" rel="noopener">Traducir</a>` : '<p class="lead">Vegagerðin lo marcó en este punto, sin más detalle.</p>'}
+  <p class="note">${a.since ? `Publicado el ${dm(a.since)}${a.until ? `, vale hasta el ${dm(a.until)}` : ''}. ` : ''}Vegagerðin, ${ago(live.roadsT)}.</p>` });
 
 // Las cámaras de una tira se miran una tras otra. `i`, cuál se está viendo; `box`, de qué tira salió: al volver queda en la última vista
 act('cam', (id, b) => openCam(id, b.closest?.('.strip')));
@@ -311,7 +316,7 @@ view('camino', {
       ${r.om ? `<p>Ráfaga más fuerte prevista por Open-Meteo: ${lv(r.om.g)} ${U()} para las ${hUTC(r.om.t)} cerca del km ${Math.round(r.om.at)}.</p>` : ''}
       ${r.gust ? `<p>Ráfaga más fuerte medida en el camino: ${lv(r.gust.g)} ${U()} en ${esc(r.gust.n)} a las ${hUTC(r.gust.t)}.</p>` : ''}`}
       ${bad.length ? `<h3>Tramos con problemas</h3><ul class="list">${bad.map(s => `<li><button data-act="road:${s.id}"><i class="sw" style="--c:${s.color}"></i><span><b>${esc(s.name)}</b><small>${esc(s.label)}${s.extra ? ', ' + esc(s.extra) : ''}</small></span><em>km ${Math.round(s.from)}</em></button></li>`).join('')}</ul>` : ''}
-      ${r.points.length ? `<h3>Avisos en el camino</h3><ul class="list">${r.points.map(p => `<li><div><i class="sw" style="--c:#ffcf1f"></i><span><b>${esc(p.label)}</b><small>${esc(p.txt)}</small></span><em>km ${Math.round(p.at)}</em></div></li>`).join('')}</ul>` : ''}
+      ${r.points.length ? `<h3>Avisos en el camino</h3><ul class="list">${r.points.map(p => notice(p, 'km ' + Math.round(p.at))).join('')}</ul>` : ''}
       ${r.cams.length ? `<h3>Cámaras en orden de paso</h3><div class="strip cams">${r.cams.slice(0, 20).map(x => camPic(x)).join('')}</div>` : ''}
       ${r.fuel.length ? `<p>Nafta en el camino: ${r.fuel.filter((x, i, a) => !i || x.at - a[i - 1].at > 3).slice(0, 8).map(x => `${esc(x.n || 'estación')} (km ${Math.round(x.at)}${x.gas ? `, diésel ${kr(x.gas.d)}` : ''})`).join(', ')}.</p>` : ''}
       <div class="row wrap">${c.rt.avoids ? go(to, [1 / 3, 2 / 3].map(k => c.rt.line[Math.floor(c.rt.line.length * k)])) : go(to)}<a class="btn alt" href="https://umferdin.is/en" target="_blank" rel="noopener">Confirmar en Umferðin</a></div>

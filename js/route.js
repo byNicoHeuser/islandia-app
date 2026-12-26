@@ -134,16 +134,16 @@ function missing({ gaps, grey, blind, total }, day) {
 
 export function analyze(rt, depart) {
   const m = match(rt), a = at(rt, depart), { segs, points, blind, total, grey } = m, { gust, om, wind, alerts, al, gl, dark, missGust, missWind } = a;
-  const closed = segs.filter(s => s.sev >= 8), ban = points.filter(p => p.ban), bad = segs.filter(s => s.risk >= 2 && s.sev < 8);
+  const closed = segs.filter(s => s.sev >= 8), ban = points.filter(p => p.ban), bad = segs.filter(s => s.risk >= 2 && s.sev < 8), heed = points.filter(p => p.heavy && !p.ban); // heed: avisos que pesan (mar, avalancha, cortes)
   const oldWind = live.grid && Date.now() - live.grid.run > 24 * 3600e3, noAlerts = live.warnings === null || alertsOld() || live.warnings.some(x => x.unread), worst = Math.max(0, ...segs.map(s => s.risk));
   // `holes`: falta algo, aunque sea poco: alcanza para no decir nunca que está despejado. Hasta 2 km sin tramo oficial son las calles de un pueblo o el acceso
   const noRoads = !live.roads || roadsStale() || blind > 5 && blind > total * .1, holes = noRoads || grey.some(s => s.km >= .5) || blind > 2 && blind > total * .03, noState = !live.roads || roadsStale();
-  const level = closed.length || ban.length || gl === 3 || al === 3 ? 'stop' : worst >= 4 || gl === 2 || al === 2 ? 'hard' : noRoads || missWind || missGust || oldWind || noAlerts ? 'unknown' : holes || bad.length || gl === 1 || al === 1 || dark ? 'care' : 'ok';
+  const level = closed.length || ban.length || gl === 3 || al === 3 ? 'stop' : worst >= 4 || gl === 2 || al === 2 ? 'hard' : noRoads || missWind || missGust || oldWind || noAlerts ? 'unknown' : holes || bad.length || heed.length || gl === 1 || al === 1 || dark ? 'care' : 'ok';
   // el título dice qué se sabe y qué falta; el fondo, lo peor que se sabe
   const unknown = !live.roads ? 'No hay estado de rutas' : roadsStale() ? 'El estado de rutas está viejo' : noRoads ? blind > total * .97 ? a.risk || missWind || missGust ? 'Ruta sin datos' : 'Viento bien, ruta sin datos' : `Falta el estado de ${Math.round(blind)} de los ${Math.round(total)} km`
     : missWind ? wind ? 'Falta el viento de una parte' : 'Falta el viento' : missGust ? 'Faltan las ráfagas' : oldWind ? 'El pronóstico está viejo' : 'Faltan las alertas de Veður';
   const TITLE = { stop: closed.length || ban.length ? 'No se puede pasar' : gl === 3 ? 'No salgas: viento peligroso' : 'No salgas: alerta roja', hard: 'Mejor esperar', care: 'Se puede, con cuidado', ok: depart - Date.now() > 12 * 3600e3 ? 'Por ahora, despejado' : 'Camino despejado', unknown };
-  const tone = level === 'unknown' ? bad.length || a.risk ? 'care' : 'unknown' : level;
+  const tone = level === 'unknown' ? bad.length || heed.length || a.risk ? 'care' : 'unknown' : level;
 
   // primero lo que impide pasar; si falta algo, qué falta y por qué; después lo peor que se sabe, y al final la noche
   const stop = [], road = [], data = [], wx = [];
@@ -154,6 +154,7 @@ export function analyze(rt, depart) {
   if (live.warnings === null || alertsOld()) data.push('No se pudieron ver las alertas de Veður'); else if (noAlerts) data.push('Hay una alerta de Veður que no se pudo leer');
   const ice = [...new Set(bad.flatMap(s => [s.sev >= 2 && s.label.toLowerCase(), s.extra]).filter(Boolean))].slice(0, 3);
   if (bad.length) noRoads && !noState ? road.push(`En el resto hay ${list(ice)}`) : road.unshift(`${bad.length === 1 ? 'Un tramo' : bad.length + ' tramos'} con ${list(ice)}`);
+  for (const p of heed.slice(0, 2)) road.push(`Aviso en el km ${Math.round(p.at)}: ${p.heavy[0].toLowerCase() + p.heavy.slice(1)}`);
   for (const x of alerts.slice(0, 2)) wx.push(`Alerta ${ALERT[x.color]} en ${x.area || 'el camino'}: ${x.title.toLowerCase()}`);
   if (om && windLvl(om.g)) wx.push(`Ráfagas de ${spd(om.g)} ${U()} previstas por Open-Meteo`);
   if (gust && windLvl(gust.g)) wx.push(`Ráfagas de ${spd(gust.g)} ${U()} medidas`);
