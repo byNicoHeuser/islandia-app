@@ -299,7 +299,7 @@ export const SERV = { fuel: 'Nafta', toilets: 'Baños', supermarket: 'Súper', p
 export async function loadServices(force) {
   const old = store.get('c.osm', null);
   if (old && !live.osm) { live.osm = old.d; mergeServices(); }
-  if (old && !force && Date.now() - old.t < 30 * 864e5) return;
+  if (old && !force && Date.now() - old.t < 3 * 864e5) return;
   // primero la copia ya preparada que publica la app; si falta, directo a los servidores de OpenStreetMap
   const N = 'Baños, súper y salud (OpenStreetMap)', c = await getData(N, DATA + 'services.json', { valid: d => d && d.s && d.s.length > 100 });
   let l = c && c.d.s;
@@ -317,9 +317,11 @@ export async function loadGas() {
   }
   mergeServices();
 }
-// estaciones con precio, más las de OpenStreetMap que Gasvaktin no tiene (a más de 400 m de una con precio)
+// estaciones con precio, más las de OpenStreetMap que Gasvaktin no tiene (a más de 400 m de una con precio). Esas van con aviso: algunas ya no venden,
+// como la de Reykjahlíð, que se quedó sin nafta en noviembre de 2026 (mbl.is) y por eso está en ISL.noFuel
 function mergeServices() {
-  if (live.osm || live.gas) live.services = [...(live.gas || []), ...(live.osm || []).filter(s => s.k !== 'fuel' || !live.gas || !live.gas.some(g => Math.abs(g.lat - s.lat) < .01 && km(g, s) < .4))];
+  const gone = s => ISL.noFuel.some(x => km(x, s) < .4), priced = s => live.gas.some(g => Math.abs(g.lat - s.lat) < .01 && km(g, s) < .4);
+  if (live.osm || live.gas) live.services = [...(live.gas || []), ...(live.osm || []).filter(s => s.k !== 'fuel' || !gone(s) && !(live.gas && priced(s))).map(s => s.k === 'fuel' && live.gas ? { ...s, x: 'Sin precio: puede estar cerrada', dud: true } : s)];
   emit('services');
 }
 

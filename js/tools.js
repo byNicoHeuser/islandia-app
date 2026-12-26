@@ -6,6 +6,7 @@ import { state, here, view, act, onInput, open, back, render, current, seg, chip
 import { pickAurora } from './aurora.js';
 import { forecast, stationLine, legend, pickSpot } from './wx.js';
 import { route, analyze, routeGusts, openRoute } from './route.js';
+import { hoursText, openLabel } from './osm.js';
 import { trip, dayStops } from './trip.js';
 
 const from = () => here() || M.center();
@@ -102,7 +103,7 @@ view('parking', {
       <p class="note">Al pagar, la app copia la patente para que solo tengas que pegarla.</p>
       <h3>${here() ? 'Más cerca tuyo' : 'Más cerca del centro del mapa'}</h3>
       <ul class="list">${l.map(({ p, d }) => `<li><button data-act="park:${parkIdx(p)}"><span class="pp">P</span><span><b>${esc(p.n)}</b><small>${esc(p.price)}</small></span><em>${fmtKm(d)}</em></button></li>`).join('')}</ul>
-      <p class="note">Precios de fines de 2026. Si el cartel dice otra cosa, vale el cartel.</p>`;
+      <p class="note">Precios de fines de 2026, para una van de hasta 5 asientos: con 6 a 9 suele ser más caro. Si el cartel dice otra cosa, vale el cartel. Casi todos leen la patente con cámaras y no hay barrera: si no pagás, la rentadora cobra el parking más un recargo.</p>`;
   }
 });
 onInput('plate', el => { const v = (el.value ?? el.elements?.p.value ?? '').toUpperCase().replace(/[^A-Z0-9]/g, ''); store.set('plate', v); if (el.elements) el.elements.p.blur(); toast(v ? 'Patente guardada' : 'Patente borrada'); });
@@ -156,7 +157,7 @@ view('cerca', {
     return `${chips('kind', Object.entries(SERV), kind)}
       ${F ? `${seg('fuel', [['d', 'Diésel'], ['b', 'Nafta 95']], fuel)}${seg('order', [['near', 'Más cerca'], ['cheap', 'Más barata']], order)}
         ${best ? `<button class="best" data-act="serv:${best.i}"><span><small>La más barata a mano</small><b>${esc(best.s.n)}</b><small>${fmtKm(best.d)}${near && (near.v - best.v) * 50 >= 100 ? `. En 50 litros ahorrás ${Math.round((near.v - best.v) * 50).toLocaleString('es')} kr contra la más cercana` : ''}</small></span><b class="price">${kr(best.v)}</b></button>` : ''}` : kind === 'fuel' && live.gasTried ? '<p class="note old">No se pudieron bajar los precios de Gasvaktin.</p>' : ''}
-      ${ready ? l.length ? `<ul class="list">${l.map(({ s, i, d, v }) => `<li><button data-act="serv:${i}"><svg class="pic" viewBox="0 0 28 28"><rect width="28" height="28" rx="6" fill="${kind === 'health' ? '#c4152b' : '#1457a8'}"/>${M.PICTO[kind]}</svg><span><b>${esc(s.n || SERV[kind])}</b><small>${esc([s.x, s.h].filter(Boolean).join(', '))}</small></span><em>${v != null ? `<b class="price">${kr(v)}</b><small>${fmtKm(d)}</small>` : fmtKm(d)}</em></button></li>`).join('')}</ul>` : '<p class="lead">No hay ninguno cargado.</p>' : live.servTried ? '<p class="lead">No se pudo bajar la lista.</p><button class="btn" data-act="servload">Probar de nuevo</button>' : '<p class="lead">Bajando la lista de toda Islandia. Queda guardada para usarla sin señal.</p>'}
+      ${ready ? l.length ? `<ul class="list">${l.map(({ s, i, d, v }) => `<li><button data-act="serv:${i}"><svg class="pic" viewBox="0 0 28 28"><rect width="28" height="28" rx="6" fill="${kind === 'health' ? '#c4152b' : '#1457a8'}"/>${M.PICTO[kind]}</svg><span><b>${esc(s.n || SERV[kind])}</b><small>${esc([s.x, openLabel(s.h), hoursText(s.h)].filter(Boolean).join(', '))}</small></span><em>${v != null ? `<b class="price">${kr(v)}</b><small>${fmtKm(d)}</small>` : fmtKm(d)}</em></button></li>`).join('')}</ul>` : '<p class="lead">No hay ninguno cargado.</p>' : live.servTried ? '<p class="lead">No se pudo bajar la lista.</p><button class="btn" data-act="servload">Probar de nuevo</button>' : '<p class="lead">Bajando la lista de toda Islandia. Queda guardada para usarla sin señal.</p>'}
       <p class="note">${here() ? 'Distancia en línea recta desde donde estás.' : 'Distancia desde el centro del mapa.'} ${F ? `Precios por litro de <a href="https://gasvaktin.is/" target="_blank" rel="noopener">Gasvaktin</a>, sin descuentos, bajados ${ago(live.gasT)}.` : 'Datos de OpenStreetMap; en invierno confirmá los horarios.'}</p>`;
   }
 });
@@ -214,7 +215,7 @@ view('lugar', {
   leave: () => M.drawPin(null),
   html(a) {
     const near = (live.roads || []).filter(r => r.geo).map(r => ({ r, d: Math.min(...r.geo.map(l => Math.min(...l.map(c => Math.abs(c[0] - a.lat) < .3 ? km(a, { lat: c[0], lon: c[1] }) : 99)))) })).filter(x => x.d < 8).sort((x, y) => x.d - y.d).slice(0, 2);
-    const cam = nearest(live.cams, a), pk = nearest(ISL.parkings, a), fu = nearest((live.services || []).filter(s => s.k === 'fuel'), a), s = a.serv, g = s && s.gas;
+    const cam = nearest(live.cams, a), pk = nearest(ISL.parkings, a), fu = nearest((live.services || []).filter(s => s.k === 'fuel' && !s.dud), a), s = a.serv, g = s && s.gas;
     const rows = [
       ...near.map(({ r }) => `<li><button data-act="road:${r.id}"><i class="sw" style="--c:${r.color}"></i><span><b>${esc(r.name)}</b><small>${esc(r.label)}${r.extra ? ', ' + esc(r.extra) : ''}</small></span></button></li>`),
       pk && pk.d < 3 ? `<li><button data-act="park:${parkIdx(pk.x)}"><span class="pp">P</span><span><b>${esc(pk.x.n)}</b><small>${esc(pk.x.price)}</small></span><em>${fmtKm(pk.d)}</em></button></li>` : '',
@@ -223,7 +224,7 @@ view('lugar', {
     return `${g ? `<div class="facts"><div><b>${kr(g.d)}</b><small>diésel, por litro</small></div><div><b>${kr(g.b)}</b><small>nafta 95, por litro</small></div></div>${g.dd ? `<p class="note">Con llavero o app de ${esc(g.co)}: diésel ${kr(g.dd)}, nafta ${kr(g.bd)}.</p>` : ''}<p class="note">Gasvaktin, precios bajados ${ago(live.gasT)}. En el surtidor puede haber cambiado.</p>` : ''}${dist(a) ? `<p class="note">A ${dist(a)} de donde estás, en línea recta.</p>` : ''}
       <button class="btn main" data-act="check:${a.lat}:${a.lon}:${encodeURIComponent(a.n || 'este punto')}">¿Cómo está el camino?</button>
       <div class="row wrap">${go(a)}<a class="btn alt" href="${appleUrl(a)}" target="_blank" rel="noopener">Apple Maps</a><button class="btn alt" data-act="addstop">Sumar al viaje</button></div>
-      ${s && (s.h || s.ph || /^https?:/.test(s.w)) ? `<p>${s.h ? `Horario: ${esc(s.h)}<br>` : ''}${s.ph ? `<a href="tel:${esc(s.ph.replace(/[^+\d]/g, ''))}">${esc(s.ph)}</a><br>` : ''}${/^https?:/.test(s.w) ? `<a href="${esc(s.w)}" target="_blank" rel="noopener">Sitio web</a>` : ''}</p>` : ''}
+      ${s && (s.h || s.ph || /^https?:/.test(s.w)) ? `<p>${s.h ? `Horario: ${esc([openLabel(s.h), hoursText(s.h)].filter(Boolean).join(', '))}. En invierno y feriados puede cambiar.<br>` : ''}${s.ph ? `<a href="tel:${esc(s.ph.replace(/[^+\d]/g, ''))}">${esc(s.ph)}</a><br>` : ''}${/^https?:/.test(s.w) ? `<a href="${esc(s.w)}" target="_blank" rel="noopener">Sitio web</a>` : ''}</p>` : ''}
       ${forecast(a)}
       ${rows ? `<h3>Alrededor</h3><ul class="list">${rows}</ul>` : ''}
       ${cam && cam.d < 25 ? `<h3>Cámara a ${fmtKm(cam.d)}</h3><div class="strip cams">${cam.x.shots.slice(0, 3).map(x => camPic(cam.x, x)).join('')}</div>` : ''}`;
@@ -274,6 +275,7 @@ view('camino', {
       ${bad.length ? `<h3>Tramos con problemas</h3><ul class="list">${bad.map(s => `<li><button data-act="road:${s.id}"><i class="sw" style="--c:${s.color}"></i><span><b>${esc(s.name)}</b><small>${esc(s.label)}${s.extra ? ', ' + esc(s.extra) : ''}</small></span><em>km ${Math.round(s.from)}</em></button></li>`).join('')}</ul>` : ''}
       ${r.points.length ? `<h3>Avisos en el camino</h3><ul class="list">${r.points.map(p => `<li><div><i class="sw" style="--c:#ffcf1f"></i><span><b>${esc(p.label)}</b><small>${esc(p.txt)}</small></span><em>km ${Math.round(p.at)}</em></div></li>`).join('')}</ul>` : ''}
       ${r.cams.length ? `<h3>Cámaras en orden de paso</h3><div class="strip cams">${r.cams.slice(0, 20).map(x => camPic(x)).join('')}</div>` : ''}
+      ${r.tolls.length ? `<h3>Peajes</h3><ul class="list">${r.tolls.map(p => `<li><a href="${p.w}" target="_blank" rel="noopener"><span class="pp">kr</span><span><b>${esc(p.n)}, ${esc(p.price)}</b><small>${esc(p.how)}</small></span><em>km ${Math.round(p.at)}</em></a></li>`).join('')}</ul>` : ''}
       ${r.fuel.length ? `<p>Nafta en el camino: ${r.fuel.filter((x, i, a) => !i || x.at - a[i - 1].at > 3).slice(0, 8).map(x => `${esc(x.n || 'estación')} (km ${Math.round(x.at)}${x.gas ? `, diésel ${kr(x.gas.d)}` : ''})`).join(', ')}.</p>` : ''}
       <div class="row wrap">${c.rt.avoids ? go(to, [1 / 3, 2 / 3].map(k => c.rt.line[Math.floor(c.rt.line.length * k)])) : go(to)}<a class="btn alt" href="https://umferdin.is/en" target="_blank" rel="noopener">Confirmar en Umferðin</a></div>
       <p class="note">Es una ayuda con datos públicos, no una garantía. El viento medio es de Veður; las ráfagas previstas, de Open-Meteo, porque Veður no las publica. El estado de rutas es el de ahora${live.roadsT ? ` (${ago(live.roadsT)})` : ''}, aunque salgas más tarde.${r.coverage < .95 && live.roads ? ` Vegagerðin informa el ${Math.round(r.coverage * 100)}% de este recorrido.` : ''} Con cierres manda siempre la barrera.</p>`;
@@ -307,13 +309,23 @@ act('res', i => { const r = results[i]; $('#q').value = ''; q = ''; back(); M.fl
 view('sos', {
   title: 'Emergencia', snap: 'full',
   html() {
-    const p = state.pos, h = nearest((live.services || []).filter(s => s.k === 'health' && /Hospital|Centro/.test(s.x)), from());
+    const p = state.pos, f = from(), clinics = (live.services || []).filter(s => s.k === 'health' && /Hospital|Centro/.test(s.x) && /heilsug|HSN|HVE|HSU|HSS/i.test(s.n) && !ISL.er.some(e => km(e, s) < 1) && !(onIsland(s) && !onIsland(f))), h = clinics.map(x => ({ x, d: byRoad(f, x) })).sort((a, b) => a.d - b.d)[0], er = ISL.er.map(e => ({ e, d: byRoad(f, e) })).sort((x, y) => x.d - y.d).slice(0, 2);
+    const pic = `<svg class="pic" viewBox="0 0 28 28"><rect width="28" height="28" rx="6" fill="#c4152b"/>${M.PICTO.health}</svg>`;
     return `<a class="call" href="tel:112">Llamar al 112</a><p>Policía, ambulancia y rescate. Atienden en inglés.</p>
       <h3>Dónde estás</h3>${p ? `<p class="coords">${p.lat.toFixed(5)}<br>${p.lon.toFixed(5)}</p><p class="note">Precisión ${Math.round(p.acc || 0)} m, ${ago(p.t)}.</p><button class="btn" data-act="share">Mandar mi ubicación</button>` : '<p>Todavía no hay ubicación.</p><button class="btn" data-act="locate">Activar ubicación</button>'}
-      ${h ? `<h3>Atención médica más cercana</h3><ul class="list"><li><button data-act="serv:${live.services.indexOf(h.x)}"><svg class="pic" viewBox="0 0 28 28"><rect width="28" height="28" rx="6" fill="#c4152b"/>${M.PICTO.health}</svg><span><b>${esc(h.x.n || h.x.x)}</b><small>${esc(h.x.x)}</small></span><em>${fmtKm(h.d)}</em></button></li></ul>` : ''}
-      <h3>También sirve</h3><div class="row wrap"><a class="btn alt" href="tel:1777">Rutas: 1777</a><a class="btn alt" href="https://safetravel.is/" target="_blank" rel="noopener">SafeTravel</a></div>`;
+      <h3>Si no es de vida o muerte</h3><a class="btn" href="tel:1700">Enfermería por teléfono: 1700</a><p class="note">Atiende las 24 horas. Te dicen si hace falta ir y a dónde: en los pueblos el centro de salud abre pocas horas.</p>
+      <h3>Hospitales con guardia las 24 horas</h3><ul class="list">${er.map(({ e, d }) => `<li><button data-act="er:${ISL.er.indexOf(e)}">${pic}<span><b>${esc(e.n)}</b><small>${esc(e.at)}</small></span><em>${fmtKm(Math.round(d))}</em></button></li>`).join('')}</ul>
+      ${h ? `<h3>Centro de salud más cercano</h3><ul class="list"><li><button data-act="serv:${live.services.indexOf(h.x)}">${pic}<span><b>${esc(h.x.n)}</b><small>${esc([openLabel(h.x.h), hoursText(h.x.h)].filter(Boolean).join(', ') || 'Sin horario cargado: llamá antes al 1700')}</small></span><em>${fmtKm(h.d < 10 ? h.d : Math.round(h.d))}</em></button></li></ul>` : ''}
+      <p class="note">Kilómetros por ruta, aproximados: funcionan sin señal.</p>
+      <h3>También sirve</h3><div class="row wrap"><a class="btn alt" href="tel:1777">Rutas: 1777</a><a class="btn alt" href="https://safetravel.is/" target="_blank" rel="noopener">SafeTravel</a></div><p class="note">El 1777 atiende de 6:30 a 22.</p>`;
   }
 });
+// cuánto hay por ruta, a ojo y sin señal: cerca, la recta más un tercio; lejos, hasta la ruta 1, por ella para el lado más corto y hasta el destino
+const ringAt = p => ISL.ring.reduce((a, [lat, lon], i) => { const d = km(p, { lat, lon }); return d < a.d ? { d, i } : a; }, { d: Infinity });
+function byRoad(a, b) { const d = km(a, b), x = ringAt(a), y = ringAt(b), n = Math.abs(x.i - y.i); return d < 30 ? d * 1.3 : Math.max(d * 1.1, 20 * Math.min(n, ISL.ring.length - n) + 1.3 * (Math.max(0, x.d - 7) + Math.max(0, y.d - 7))); }
+// Vestmannaeyjar, Grímsey y Hrísey: hay que ir en ferry o avión, así que no son "lo más cercano" para quien está en la isla grande
+const onIsland = p => p.lat < 63.5 && p.lon > -20.45 && p.lon < -20.1 || p.lat > 66.5 && p.lon < -17.7 && p.lon > -18.2 || p.lat > 65.97 && p.lat < 66.04 && p.lon > -18.44 && p.lon < -18.32;
+act('er', i => { const e = ISL.er[i]; place({ n: e.n, lat: e.lat, lon: e.lon, serv: { k: 'health', n: e.n, h: '24/7', ph: e.ph, w: '' } }); M.flyTo(e, 11); });
 act('sos', () => open('sos'));
 act('share', async () => {
   const p = state.pos; if (!p) return; const text = `Estoy acá: ${p.lat.toFixed(5)}, ${p.lon.toFixed(5)} https://maps.google.com/?q=${p.lat.toFixed(5)},${p.lon.toFixed(5)}`;

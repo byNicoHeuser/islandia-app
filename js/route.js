@@ -80,7 +80,7 @@ export function analyze(rt, depart) {
   const blind = Math.max(0, total - segs.reduce((a, s) => a + (s.known ? s.km : 0), 0)), coverage = 1 - blind / total;
 
   const along = (list, max) => (list || []).map(x => { const m = near(x, max); return m && { ...x, at: m.p.cum }; }).filter(Boolean).sort((a, b) => a.at - b.at);
-  const points = along(live.points, .5), cams = along(live.cams, .8), fuel = along((live.services || []).filter(s => s.k === 'fuel'), 1.5);
+  const points = along(live.points, .5), cams = along(live.cams, .8), fuel = along((live.services || []).filter(s => s.k === 'fuel' && !s.dud), 1.5), tolls = along(ISL.tolls, .8);
 
   // viento medio previsto por Veður en la estación más cercana; ráfagas previstas por Open-Meteo y medidas en estaciones
   let gust = null, om = null, missGust = !rt.gusts, wind = null, missWind = !live.grid, oldWind = live.grid && Date.now() - live.grid.run > 24 * 3600e3;
@@ -121,7 +121,7 @@ export function analyze(rt, depart) {
   if (missGust) why.push('Faltan las ráfagas previstas');
   if (missWind) why.push('Falta el viento de una parte del viaje');
   if (!why.length) why.push('Sin hielo, cierres ni viento fuerte informados');
-  return { level, title: TITLE[level], why, segs, points, cams, fuel, gust, om, wind, arrive, dark, sun, coverage, total };
+  return { level, title: TITLE[level], why, segs, points, cams, fuel, tolls, gust, om, wind, arrive, dark, sun, coverage, total };
 }
 
 // ráfagas previstas en hasta 25 puntos del recorrido
