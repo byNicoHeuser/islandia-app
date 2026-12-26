@@ -288,7 +288,7 @@ function rawGusts(p) {
 
 /* ---------- auroras ---------- */
 export async function loadKp() {
-  const r = await getData('Actividad solar (NOAA)', 'https://services.swpc.noaa.gov/products/noaa-planetary-k-index-forecast.json', { cacheKey: 'c.kp', maxAge: 3 * 3600e3, valid: Array.isArray });
+  const r = await getData('Actividad solar (NOAA)', 'https://services.swpc.noaa.gov/products/noaa-planetary-k-index-forecast.json', { cacheKey: 'c.kp', maxAge: 10 * 6e4, valid: Array.isArray });
   if (!r) return;
   const rows = Array.isArray(r.d[0]) ? r.d.slice(1).map(x => ({ t: x[0], kp: +x[1] })) : r.d.map(x => ({ t: x.time_tag, kp: +x.kp }));
   live.kp = rows.filter(x => x.t && !isNaN(x.kp)).map(x => ({ t: isDate(x.t), kp: x.kp })); emit('wx');
