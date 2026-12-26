@@ -285,10 +285,10 @@ export const flyTo = (p, zoom) => move(() => { const a = pads(); map.easeTo({ ce
 export const reveal = p => queueMicrotask(() => { const a = pads(), q = map.project([p.lon, p.lat]); if (q.x < a.left || q.x > innerWidth - a.right || q.y < a.top + 40 || q.y > innerHeight - a.bottom) flyTo(p); });
 export const fit = (coords, maxZoom = 12) => coords.length && move(() => fitNow(coords, maxZoom));
 function fitNow(coords, maxZoom) {
-  const b = new ml.LngLatBounds(coords[0], coords[0]); coords.forEach(c => b.extend(c));
-  // el centro se calcula aparte del zoom: en pantallas chicas el zoom tiene un mínimo y `fitBounds` dejaría el lugar fuera de la vista
-  const a = pads(), c = map.cameraForBounds(b, { padding: a, maxZoom }), m = map.cameraForBounds(b); if (!m) return;
-  map.easeTo({ center: m.center, zoom: Math.min(maxZoom, Math.max(3.9, c?.zoom || 0)), offset: [(a.left - a.right) / 2, (a.top - a.bottom) / 2], duration: ms() });
+  // centro y zoom por separado: en pantallas chicas el zoom tiene un mínimo y `fitBounds` dejaría el lugar fuera de la vista
+  const X = coords.map(c => c[0] / 360), Y = coords.map(c => mercY(c[1]) / (2 * Math.PI)), x0 = Math.min(...X), x1 = Math.max(...X), y0 = Math.min(...Y), y1 = Math.max(...Y), a = pads();
+  const zoom = Math.log2(Math.min((innerWidth - a.left - a.right) / (x1 - x0 || 1e-9), (innerHeight - a.top - a.bottom) / (y1 - y0 || 1e-9)) / 512);
+  map.easeTo({ center: [(x0 + x1) * 180, (2 * Math.atan(Math.exp((y0 + y1) * Math.PI)) - Math.PI / 2) * 180 / Math.PI], zoom: Math.min(maxZoom, Math.max(3.9, zoom)), offset: [(a.left - a.right) / 2, (a.top - a.bottom) / 2], duration: ms() });
 }
 export const fitIceland = () => fit(mainBounds);
 export function inView(p) { const q = map.project([p.lon, p.lat]); return q.x > padLeft && q.y > 60 && q.x < innerWidth && q.y < innerHeight - padLow; }
