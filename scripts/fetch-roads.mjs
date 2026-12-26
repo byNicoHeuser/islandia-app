@@ -36,6 +36,17 @@ function simplify(p, tol = 0.0004) {
   }
   return far < tol ? [a, b] : [...simplify(p.slice(0, at + 1), tol).slice(0, -1), ...simplify(p.slice(at), tol)];
 }
+// número de ruta y horario en que Vegagerðin atiende cada tramo en invierno: [número, horario]. El horario es [desde, hasta, desde y hasta del fin de semana, días de lunes a domingo],
+// 0 si no tiene uno fijo, o falta si no se sabe. Revisado el 26/12/2026 a las 6:53: de los 270 tramos sin estado, ninguno estaba dentro de su horario, y los 44 de 24 horas tenían estado
+const DAYS = ['MANUDAGUR', 'THRIDJUDAGUR', 'MIDVIKUDAGUR', 'FIMMTUDAGUR', 'FOSTUDAGUR', 'LAUGARDAGUR', 'SUNNUDAGUR'], NONE = ['EKKI_MOKAD', 'TILFALLANDI', 'VOR_HAUST'];
+const svc = {}, most = o => Object.entries(o).sort((a, b) => b[1] - a[1])[0]?.[0];
+function service(list) { // un tramo puede juntar pedazos de varias rutas u horarios: gana lo que ocupa más largo
+  const len = f => [].concat(f.geometry?.type === 'MultiLineString' ? f.geometry.coordinates : [f.geometry?.coordinates || []]).reduce((s, l) => s + l.reduce((a, c, i) => i ? a + Math.hypot((c[0] - l[i - 1][0]) * .43, c[1] - l[i - 1][1]) : 0, 0), 0);
+  const sum = (l, k) => { const o = {}; for (const f of l) { const v = k(f.properties); o[v] = (o[v] || 0) + len(f); } return most(o); };
+  const nr = sum(list, p => p.VEGNR ?? ''), hours = JSON.parse(sum(list.filter(f => (f.properties.VEGNR ?? '') === nr), p => { const d = DAYS.map(k => p[k] === 1 ? 1 : 0).join('');
+    return JSON.stringify(p.VIRKURDAGUROPIDFRA && p.VIRKURDAGUROPIDTIL && d.includes('1') ? [p.VIRKURDAGUROPIDFRA, p.VIRKURDAGUROPIDTIL, p.HELGIOPIDFRA, p.HELGIOPIDTIL, d] : NONE.includes(p.SNJOMOKSTURSREGLA) ? 0 : null); }));
+  return hours == null ? [nr] : [nr, hours];
+}
 const geo = {};
 if (wfs && wfs.features) for (const f of wfs.features) {
   const p = f.properties || {};
@@ -44,14 +55,16 @@ if (wfs && wfs.features) for (const f of wfs.features) {
   if ((p.NAKVAEMNIFERLIS ?? -1) !== -1) continue; // Vegagerðin manda cada tramo cuatro veces, de más a menos detalle: alcanza con la más fina
   const lines = f.geometry.type === 'MultiLineString' ? f.geometry.coordinates : [f.geometry.coordinates];
   geo[id] = (geo[id] || []).concat(lines.map(l => simplify(l.map(c => [+c[1].toFixed(4), +c[0].toFixed(4)]))));
+  (svc[id] ||= []).push(f);
 }
+for (const id in svc) svc[id] = service(svc[id]);
 
 // solo los campos que usa la app, para que pese poco en el teléfono
 const only = (list, keys) => (list || []).map(o => Object.fromEntries(keys.map(k => [k, o[k]]).filter(([, v]) => v != null)));
 const out = {
   t: new Date().toISOString(),
   segs: only(segs, ['IdButur', 'FulltNafnButs', 'StuttNafnButs', 'AstandYfirbord', 'AstandVidbotaruppl', 'AstandLysingEn']),
-  pts: only(pts, ['Breidd', 'Lengd', 'Astand', 'LysingEn', 'AthsEn', 'Aths']),
+  pts: only(pts, ['Breidd', 'Lengd', 'Astand', 'LysingEn', 'AthsEn', 'Aths', 'DagsSkrad', 'GildirTil']),
   cams: only(cams, ['Maelist_nr', 'Myndavel', 'Skyring', 'Slod', 'Breidd', 'Lengd']),
   stations: only(stations, ['Nafn', 'Breidd', 'Lengd', 'Vindhradi', 'Vindhvida', 'Vindatt', 'Hiti', 'Veghiti', 'Dags'])
 };
@@ -62,4 +75,5 @@ const LAST = 'https://bynicoheuser.github.io/islandia-app/data/';
 async function keep(name) { const old = await get(LAST + name); if (old) writeFileSync('data/' + name, JSON.stringify(old)); process.exitCode = 1; }
 if (out.segs.length) writeFileSync('data/roads.json', JSON.stringify(out)); else await keep('roads.json');
 if (Object.keys(geo).length > 50) writeFileSync('data/roads-geo.json', JSON.stringify(geo)); else await keep('roads-geo.json');
+if (Object.keys(svc).length > 50) writeFileSync('data/roads-svc.json', JSON.stringify(svc)); else await keep('roads-svc.json');
 console.log('tramos', segs?.length, 'avisos', pts?.length, 'trazados', Object.keys(geo).length, 'cámaras', cams?.length, 'estaciones', stations?.length);

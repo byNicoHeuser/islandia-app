@@ -137,8 +137,23 @@ html[data-snap=mid] #fabs,html[data-sub] #fabs{display:none}
 .cam{flex:none;width:168px;text-align:left;font-size:14px;font-weight:650;line-height:1.25}
 .cam img{display:block;width:168px;height:112px;object-fit:cover;border-radius:10px;background:var(--well);margin-bottom:5px}
 .shots{display:grid;gap:12px}.shots figure{margin:0}.shots img{display:block;width:100%;min-height:180px;border-radius:12px;background:var(--well)}.shots figcaption{font-size:14.5px;padding-top:4px}
-.off img{visibility:hidden}.cam.off,figure.off{position:relative}.off::before{content:"Imagen no disponible";position:absolute;top:44px;left:0;width:100%;text-align:center;font-size:13.5px;color:var(--soft)}
+.gone{display:none}figure.off img{display:none}figure.off .gone{display:flex;align-items:center;justify-content:center;gap:10px;min-height:80px;border-radius:12px;background:var(--well);color:var(--soft)}.gone .btn{align-self:center;background:var(--paper)}
+/* pasar de cámara sin volver a la lista */
+#body:has(.camnav){padding-bottom:0}.camnav{position:sticky;bottom:0;display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:0 -18px;padding:8px 18px 10px;background:var(--paper)}
+.camnav .btn{align-self:stretch;min-height:52px;flex-direction:column;padding:5px 8px 1px;line-height:1.2}.camnav small{color:inherit;font-weight:600}.camnav span{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cam.off img{visibility:hidden}.cam.off{position:relative}.cam.off::before{content:"Imagen no disponible";position:absolute;top:44px;left:0;width:100%;text-align:center;font-size:13.5px;color:var(--soft)}
 .meas{display:flex;justify-content:space-between;gap:14px;padding:10px 12px 8px;background:var(--well);border-radius:12px;font-size:15px}.meas>span:last-child{text-align:right;flex:none}
+
+/* lo gris, dicho con palabras */
+.grey{display:flex;align-items:center;gap:10px;min-height:44px;padding:6px 12px 4px 0;text-align:left;border-radius:10px;background:var(--well);overflow:hidden}.grey .sw{align-self:stretch;margin:-6px 0 -4px;border-radius:0}.grey b{flex:1;line-height:1.2}.grey span{flex:none;color:var(--lupin);font-weight:750}
+
+/* cartel amarillo con el número de ruta, como en el mapa y en el camino */
+.nr{display:inline-block;min-width:22px;margin-right:7px;padding:2px 5px 0;border:1.5px solid #17303a;border-radius:4px;background:var(--sign);color:#17303a;font-size:13px;font-style:normal;font-weight:850;line-height:1.25;text-align:center}
+
+/* Ring Road por partes: la tira tiene un pedazo por tramo, con su largo y su color */
+.parts li>button{min-height:60px}.parts li b{display:inline}.parts u{margin-left:8px;padding:3px 7px 0;border-radius:6px;background:var(--lupin);color:var(--on-lupin);font-size:12.5px;font-weight:750;text-decoration:none}
+.pbar{display:flex;gap:1px;height:10px;margin:6px 0 4px;border-radius:5px;overflow:hidden}.pbar i{background:var(--c)}.pbar .nd{background:repeating-linear-gradient(135deg,var(--c) 0 4px,var(--well) 4px 8px)}
+.orig{white-space:pre-line}
 
 /* clima */
 .now{display:flex;align-items:center;gap:12px}.now .big{flex:none;font-size:46px;line-height:1;font-weight:850;padding-top:6px}.now .end{margin-left:auto;text-align:right}
@@ -190,11 +205,21 @@ html[data-clima] #extra{flex:1;display:flex;align-items:center;gap:8px}
 /* camino */
 .verdict{display:flex;align-items:center;gap:14px;padding:16px;border-radius:16px;background:var(--well)}
 .verdict svg{width:66px;height:66px}
-.verdict p{margin-top:4px;line-height:1.3}
+.verdict p{margin-top:4px;line-height:1.3}.verdict svg{align-self:flex-start}
 .v-ok{background:light-dark(#dbe8f7,#1c3a5a)}.v-care{background:light-dark(#fff0b0,#4a4014)}.v-hard{background:light-dark(#ffdfc2,#56331a)}.v-stop{background:light-dark(#ffd9dc,#5a1d27)}
 .facts{display:grid;grid-template-columns:repeat(3,auto);justify-content:space-between;gap:12px}.facts b{font-size:21px;font-weight:800;line-height:1.1}
 .roadbar{position:relative;height:16px;border-radius:5px;background:repeating-linear-gradient(135deg,var(--rule) 0 5px,var(--well) 5px 10px);overflow:hidden}.roadbar i{position:absolute;top:0;bottom:0}
 .ends{display:flex;justify-content:space-between;margin-top:-8px}
+
+/* a qué hora salir */
+#extra .from{max-width:150px}#head:has(.from) #title{font-size:19px;overflow-wrap:anywhere}
+.leave{display:grid;gap:6px}.leave .strip{gap:4px}.leave .note{font-size:13px}.leave p b{font-weight:750}
+.dep button{flex:none;width:52px;min-height:72px;padding:7px 0 3px;border-radius:12px;background:var(--well);display:flex;flex-direction:column;align-items:center;gap:3px}
+.dep small{font-weight:650;color:inherit;font-variant-numeric:tabular-nums}.dep .g{min-width:40px;font-variant-numeric:tabular-nums}.dep .none{background:none;color:var(--soft);font-weight:650}
+.dep [aria-pressed=true]{background:var(--paper);box-shadow:inset 0 0 0 2.5px var(--lupin)}.dep [aria-pressed=true] small{color:var(--lupin);font-weight:800}
+.moon{width:15px;height:15px;fill:light-dark(#6f7fb5,#c3cdf5)}
+.worst{display:flex;align-items:center;gap:12px;min-height:48px;padding:8px 10px 6px 12px;border-radius:12px;background:var(--well);text-align:left}.worst span{flex:1;line-height:1.3}.worst .sw{margin:-2px 0 0}.worst svg{width:20px;height:20px;fill:none;stroke:var(--lupin);stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round}
+.barbox{position:relative;padding-top:5px}.barbox .ends{margin-top:4px}.mark{position:absolute;top:0;height:26px;border:3px solid var(--ink);border-radius:7px;pointer-events:none}
 
 /* parking */
 .timer{padding:14px 16px;border-radius:16px;background:light-dark(#dbe8f7,#1c3a5a);display:grid;gap:10px}
@@ -237,6 +262,12 @@ progress{width:100%;height:12px;accent-color:var(--lupin)}
 .list .two>.ic{flex:none;width:44px;padding:0;justify-content:center;color:var(--soft)}
 /* guardar el mapa */
 #offl,.keep{display:grid;gap:10px;justify-items:start}#offl:empty{display:none}.keep{width:100%;padding:12px 14px}.keep b{line-height:1.3}
+
+/* emergencia: ubicación vieja o imprecisa más chica que la de ahora; la frase para leer en voz alta, grande */
+.coords.old{font-size:22px;color:var(--soft)}
+#where{display:grid;gap:12px;justify-items:start}
+body:has(#where) #toast{top:auto;bottom:calc(var(--dock) + 16px)} /* que ningún cartel tape el botón de llamar */
+.speak{font-size:19px;font-weight:650;line-height:1.35;border-left:5px solid var(--red);padding:3px 0 1px 12px}
 
 #toast button{margin:-11px -16px -8px 10px;padding:11px 16px 8px 8px;min-height:44px;font-weight:800;text-decoration:underline;text-underline-offset:3px}
 #toast{position:fixed;z-index:9;left:50%;top:calc(var(--safe-t) + 112px);transform:translateX(-50%);width:max-content;max-width:88vw;padding:11px 16px 8px;border-radius:12px;background:var(--ink);color:var(--paper);font-weight:650;text-align:center}

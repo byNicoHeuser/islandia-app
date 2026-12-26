@@ -32,7 +32,9 @@ const BLIND = ['OTHEKKT', 'EKKI_I_THJONUSTU'];
 // gravedad de lo que se suma al estado del piso: una ruta sin hielo con temporal no es una ruta despejada
 const EXTRA_SEV = { STORHRID: 5, OVEDUR: 5, SANDBYLUR: 5, FAERT_FJALLABILUM: 6, SKAFRENNINGUR: 3, SNJOKOMA: 3, THOKA: 2, ELJAGANGUR: 2, STEINKAST: 2, OSLETTUR_VEGUR: 2, MOKSTUR: 2 };
 export const EXTRA = { ALLUR_AKSTUR_BANN: 'prohibido circular', ELJAGANGUR: 'chaparrones de nieve', FAERT_FJALLABILUM: 'solo 4x4 de montaña', MOKSTUR: 'limpiando nieve', OSLETTUR_VEGUR: 'calzada irregular', OVEDUR: 'viento muy fuerte', SANDBYLUR: 'tormenta de arena', SKAFRENNINGUR: 'nieve volada', SNJOKOMA: 'nevando', STEINKAST: 'piedras sueltas', STORHRID: 'tormenta de nieve', THOKA: 'niebla' };
-const POINTS = { VEGAVINNA: 'Obras', ALLUR_AKSTUR_BANN: 'Prohibido circular', VATNASKEMMDIR: 'Daños por agua', STEINKAST: 'Piedras sueltas', OSLETTUR_VEGUR: 'Calzada irregular', HOLUR_I_VEGI: 'Pozos', TONN_ALLS: 'Límite de peso', ANNAD: 'Aviso' };
+const POINTS = { VEGAVINNA: 'Obras', ALLUR_AKSTUR_BANN: 'Prohibido circular', VATNASKEMMDIR: 'Daños por agua', STEINKAST: 'Piedras sueltas', OSLETTUR_VEGUR: 'Calzada irregular', HOLUR_I_VEGI: 'Pozos', TONN_ALLS: 'Límite de peso', ANNAD: 'Aviso de Vegagerðin' }, MINOR = ['VEGAVINNA', 'HOLUR_I_VEGI', 'TONN_ALLS'];
+// Casi la mitad de los avisos viene solo en islandés. Con estas palabras se arma un resumen, siempre rotulado como automático: [palabra, resumen, si pesa en el veredicto]
+const HINTS = [[/sjó(?!n)|ölduhæð/i, 'Puede entrar el mar a la ruta', 1], [/snjóflóð/i, 'Riesgo de avalancha', 1], [/lokað|lokast/i, 'Puede haber cortes', 1], [/spreng/i, 'Voladuras, cortes breves'], [/þrenging/i, 'Calzada angosta'], [/hámarkshraði/i, 'Velocidad reducida']];
 export const ROADS_OLD = 3 * 3600e3;
 export const roadsStale = () => !live.roadsT || Date.now() - live.roadsT > ROADS_OLD;
 
@@ -45,7 +47,7 @@ let geo = null;
 // Con el relevo (relay/worker.js) el estado llega directo de Vegagerðin y sale primero. La copia de GitHub, que atrasa horas, queda de respaldo, y siempre gana lo más nuevo.
 const LIVE = 'data/roads-live.json';
 let roadsRaw = null, shown = null;
-export async function loadRoads() { const relay = relayRoads().catch(() => {}); await Promise.all([relay, copyRoads(relay)]); }
+export async function loadRoads() { const relay = relayRoads().catch(() => {}); await Promise.all([relay, copyRoads(relay)]); loadSvc(); }
 // lo guardado se muestra una sola vez y completo: la copia más nueva, con su trazado y sus cámaras
 const showSaved = () => shown ||= Promise.all([LIVE, DATA + 'roads.json', DATA + 'roads-geo.json'].map(saved)).then(([l, c, g]) => {
   geo ||= g; const m = [l, c].filter(m => m?.segs?.length).sort((a, b) => Date.parse(b.t) - Date.parse(a.t))[0];
@@ -72,6 +74,23 @@ async function copyRoads(relay) {
   await lines; const m = r?.d || roadsRaw;
   if (m && (geo !== had || r && !had)) useRoads(m, geo || m.geo || {}); else if (!r) emit('roads');
 }
+// número de ruta y horario de servicio de cada tramo (lo arma scripts/fetch-roads.mjs). Si el archivo falta, la app no dice nada de eso
+let svc = null;
+const meta = id => { const s = svc?.[id]; return s ? { nr: s[0], hours: s[1] } : {}; };
+async function loadSvc() {
+  if (svc) return; const u = DATA + 'roads-svc.json';
+  try { const r = await fetch(u); if (r.ok) svc = await r.json(); } catch {}
+  if (svc ||= await saved(u)) { for (const r of live.roads || []) Object.assign(r, meta(r.id)); emit('svc'); }
+}
+const clock = t => t === '00:00' ? '24' : t.replace(/^0/, '').replace(':00', ''), DAYS = ['lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado', 'domingo'], span = (x, y) => x === y ? 'las 24 horas' : `de ${clock(x)} a ${clock(y)}`;
+// "todos los días, de 7:30 a 21:30 (fin de semana, de 8 a 21)"; '' si no se sabe
+export function openHours(r) {
+  if (!Array.isArray(r.hours)) return ''; const [a, b, c, d, days] = r.hours, names = l => l.map(x => x === 'sábado' || x === 'domingo' ? x + 's' : x).join(', ').replace(/, ([^,]+)$/, ' y $1'), l = DAYS.filter((_, i) => days[i] === '1'), off = DAYS.filter(x => !l.includes(x)), end = l.filter(x => DAYS.indexOf(x) > 4);
+  return `${l.length === 7 ? 'todos los días' : l.length === 5 && !end.length ? 'de lunes a viernes' : off.length < 3 ? `todos los días menos los ${names(off)}` : `los ${names(l)}`}, ${span(a, b)}${c && d && end.length && (c !== a || d !== b) ? ` (${end.length > 1 ? 'fin de semana' : end[0] + 's'}, ${span(c, d)})` : ''}`;
+}
+// lo mismo para un día puntual (AAAA-MM-DD): "de 11 a 19", "no" si ese día no se atiende
+export function openOn(r, day) { if (!Array.isArray(r.hours)) return ''; const w = (new Date(day).getUTCDay() + 6) % 7, [a, b, c, d, days] = r.hours; return days[w] !== '1' ? 'no' : w > 4 && c && d ? span(c, d) : span(a, b);
+}
 function useRoads(m, geo) {
   // si llega algo más viejo que lo que ya se ve, solo completa lo que faltaba (trazado, cámaras)
   if (roadsRaw && Date.parse(m.t) < Date.parse(roadsRaw.t)) m = { ...roadsRaw, cams: m.cams || roadsRaw.cams, pts: roadsRaw.pts || m.pts, stations: roadsRaw.stations || m.stations };
@@ -85,10 +104,12 @@ function useRoads(m, geo) {
     return { id: pick(s, 'IdButur'), name: pick(s, 'FulltNafnButs') || pick(s, 'StuttNafnButs') || 'Tramo sin nombre', code,
       label: ban ? 'Prohibido circular' : cls === 'mont' ? 'Intransitable, sin servicio invernal' : c[0], cls, color: CLS[cls].color, sev,
       known: !!COND[code] && !BLIND.includes(code), risk: Math.max(sev, EXTRA_SEV[extra] || 0), reg: Date.parse(pick(s, 'DagsSkrad')) || 0, // reg: cuándo registró Vegagerðin este estado
-      extra: !ban && EXTRA[extra] || '', geo: geo[pick(s, 'IdButur')] || null };
+      extra: !ban && EXTRA[extra] || '', geo: geo[pick(s, 'IdButur')] || null, ...meta(pick(s, 'IdButur')) };
   }).sort((a, b) => b.sev - a.sev);
-  live.points = (m.pts || []).map(p => ({ lat: +pick(p, 'Breidd'), lon: +pick(p, 'Lengd'), ban: pick(p, 'Astand') === 'ALLUR_AKSTUR_BANN',
-    label: POINTS[pick(p, 'Astand')] || pick(p, 'LysingEn') || 'Aviso', txt: pick(p, 'AthsEn') || pick(p, 'Aths') || '', is: !pick(p, 'AthsEn') && !!pick(p, 'Aths'), until: Date.parse(pick(p, 'GildirTil')) || 0 })).filter(p => p.lat && p.lon && !(p.until && p.until < Date.now())); // is: el texto está en islandés
+  live.points = (m.pts || []).map(p => { const code = pick(p, 'Astand'), raw = String(pick(p, 'Aths') || '').trim(), en = String(pick(p, 'AthsEn') || '').trim(), hit = HINTS.filter(h => h[0].test(raw));
+    return { lat: +pick(p, 'Breidd'), lon: +pick(p, 'Lengd'), ban: code === 'ALLUR_AKSTUR_BANN', label: POINTS[code] || POINTS.ANNAD, txt: en || raw, is: !en && !!raw, // is: el texto está solo en islandés
+      sum: hit.map(h => h[1]).join('. '), minor: MINOR.includes(code), heavy: hit.find(h => h[2])?.[1] || (code === 'ANNAD' ? 'leelo antes de salir' : ''), since: Date.parse(pick(p, 'DagsSkrad')) || 0, until: Date.parse(pick(p, 'GildirTil')) || 0 };
+  }).filter(p => p.lat && p.lon && !(p.until && p.until < Date.now())).map((p, i) => ({ ...p, i }));
   // varias cámaras por poste: se agrupan por lugar
   const sites = new Map();
   for (const c of m.cams || []) {
@@ -365,5 +386,5 @@ export function campShut(c, t = Date.now()) {
 /* ---------- buscador ---------- */
 export async function searchPlaces(q) {
   const r = await getData('Buscador (OpenStreetMap)', `https://nominatim.openstreetmap.org/search?format=jsonv2&countrycodes=is&limit=8&accept-language=es&q=${encodeURIComponent(q)}`, { valid: Array.isArray });
-  return r && r.d.map(x => ({ n: x.name || x.display_name.split(',')[0], sub: x.display_name.split(',').slice(1, 3).join(',').trim(), lat: +(+x.lat).toFixed(5), lon: +(+x.lon).toFixed(5) }));
+  return r && r.d.map(x => ({ n: x.name || x.display_name.split(',')[0], type: x.type, kind: x.addresstype, lat: +(+x.lat).toFixed(5), lon: +(+x.lon).toFixed(5) }));
 }

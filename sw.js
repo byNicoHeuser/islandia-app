@@ -5,7 +5,7 @@ const SHELL = ['./', 'index.html', 'style.css', 'data.js', 'manifest.webmanifest
   'js/alerts.js', 'js/app.js', 'js/aurora.js', 'js/core.js', 'js/feeds.js', 'js/flow.js', 'js/forec.js', 'js/grid.js', 'js/hours.js', 'js/map.js', 'js/osm.js', 'js/route.js', 'js/tools.js', 'js/trip.js', 'js/ui.js', 'js/wx.js',
   'vendor/maplibre-gl.mjs', 'vendor/maplibre-gl-worker.mjs', 'vendor/maplibre-gl.css', 'assets/iceland.json', 'vendor/om/file-reader.mjs', 'vendor/om/om_file_format.web.mjs', 'vendor/om/om_file_format.web.wasm',
   'assets/overpass-latin-wght-normal.woff2', 'assets/overpass-latin-ext-wght-normal.woff2', 'assets/overpass-latin-600-normal.woff2', 'assets/overpass-latin-800-normal.woff2'];
-const DATA = ['roads.json', 'roads-geo.json', 'forecast.json', 'campings.json', 'services.json'].map(f => 'data/' + f);
+const DATA = ['roads.json', 'roads-geo.json', 'roads-svc.json', 'forecast.json', 'campings.json', 'services.json'].map(f => 'data/' + f);
 const tileKey = u => u.replace(/(\/planet\/)[^/]+(\/\d+\/\d+\/\d+)/, '$1v$2'); // igual que en js/map.js
 const KEEP = [T, D, G], sha = async b => [...new Uint8Array(await crypto.subtle.digest('SHA-256', b), 0, 8)].map(x => x.toString(16).padStart(2, '0')).join('');
 // Una versión nueva copia de la anterior (o de una instalación que quedó a medias) todo lo que no cambió y baja solo el resto.

@@ -21,7 +21,7 @@ En el mapa del clima los números son los de Veður en sus estaciones; el color 
 
 El mapa del clima (`js/grid.js`) lee directo desde el teléfono los archivos abiertos de Open-Meteo en S3: HARMONIE de 2 km del servicio danés (DMI) por hora hasta unas 60 h y ECMWF de 9 km después. Baja solo los bloques de Islandia (unos 100 a 150 KB por variable y hora), los pasa a la proyección del mapa y guarda lo ya visto en `isl-grid-v1`. No se usan las capas del mapa de Veður porque están en MapTiler con su clave privada. `js/flow.js` anima el viento. El lector de archivos (`vendor/om/`) es GPL-2.0.
 
-`scripts/fetch-roads.mjs` corre en GitHub Actions y publica `data/roads.json` (estado) y `data/roads-geo.json` (trazado), porque Vegagerðin no acepta pedidos desde el navegador. La tarea se pide cada 15 minutos, pero GitHub saltea muchas: en diciembre de 2026 corría una vez cada 4 a 7 horas.
+`scripts/fetch-roads.mjs` corre en GitHub Actions y publica `data/roads.json` (estado), `data/roads-geo.json` (trazado) y `data/roads-svc.json` (número de ruta y horario de servicio de cada tramo; si falta, la app omite esos textos), porque Vegagerðin no acepta pedidos desde el navegador. La tarea se pide cada 15 minutos, pero GitHub saltea muchas: en diciembre de 2026 corría una vez cada 4 a 7 horas.
 
 `scripts/fetch-services.mjs` copia los servicios de OpenStreetMap a `data/services.json` (se renueva cada 3 días).
 

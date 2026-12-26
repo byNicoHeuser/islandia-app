@@ -1,30 +1,34 @@
 // Arranque: ubicación, barra superior y actualización de datos.
-import { TRIAL, $, esc, store, on, emit, windLvl, toast, inIceland, U, hUTC } from './core.js';
+import { TRIAL, $, store, on, emit, toast, inIceland, U, hUTC } from './core.js';
 import { live, loadRoads, loadVedur, loadForecast, loadKp, gridAt, hourIdx, nearest, loadServices, loadGas, loadCamps } from './feeds.js';
 import { loadRuns, tidy } from './grid.js';
 import * as M from './map.js';
-import { state, here, open, act, render, current, setSnap, lv, lvm } from './ui.js';
+import { state, here, open, act, render, current, lv, lvm } from './ui.js';
 import { parkChanged, tick, focusSearch } from './tools.js';
 import { alertChip } from './alerts.js';
 import './trip.js';
 
 /* ---------- ubicación ---------- */
-let watch = null, wantCenter = false;
-function locate(center) {
-  if (!navigator.geolocation) return toast('Este teléfono no da ubicación');
+let watch = null, wantCenter = false, heard = 0; // heard: cuándo se empezó a escuchar o llegó algo por última vez
+// `quiet`: si el GPS lleva más de ese tiempo callado (en ms), se empieza de nuevo
+function locate(center, quiet = Infinity) {
+  if (!navigator.geolocation) { state.geoErr = 2; emit('geo'); return center && toast('Este teléfono no da ubicación'); }
   wantCenter = center;
   if (center && state.pos && Date.now() - state.pos.t < 6e4) { wantCenter = false; goMe(); }
+  if (watch != null && Date.now() - heard > quiet) { navigator.geolocation.clearWatch(watch); watch = null; }
   if (watch != null) return;
+  heard = Date.now();
   watch = navigator.geolocation.watchPosition(p => {
-    const first = !here();
+    const first = !here(); heard = Date.now(); state.geoErr = null;
     state.pos = { lat: p.coords.latitude, lon: p.coords.longitude, acc: p.coords.accuracy, t: Date.now() };
-    store.set('lastpos', state.pos); M.drawMe(state.pos); emit('pos');
+    store.set('lastpos', state.pos); M.drawMe(state.pos);
     if (wantCenter) { wantCenter = false; goMe(); }
-    if (first) { chips(); emit('here'); if (['rutas', 'parking', 'cerca', 'sos'].includes(current().name)) render(); }
-  }, err => { navigator.geolocation.clearWatch(watch); watch = null; if (wantCenter) toast(err.code === 1 ? 'Activá la ubicación en los permisos del navegador' : 'No llega la señal de GPS'); }, { enableHighAccuracy: true, maximumAge: 15000, timeout: 30000 });
+    if (first) { chips(); emit('here'); if (['rutas', 'parking', 'cerca'].includes(current().name)) render(); }
+    emit('geo');
+  }, err => { navigator.geolocation.clearWatch(watch); watch = null; state.geoErr = err.code; emit('geo'); if (wantCenter) toast(err.code === 1 ? 'Activá la ubicación en los permisos del navegador' : 'No llega la señal de GPS'); }, { enableHighAccuracy: true, maximumAge: 15000, timeout: 30000 });
 }
 function goMe() { if (inIceland(state.pos)) M.flyTo(state.pos, 11); else { toast('Todavía no estás en Islandia'); M.fitIceland(); } }
-act('locate', () => locate(true));
+act('locate', () => locate(true)); on('locate', ms => locate(false, ms)); // la pantalla de emergencia pide ubicación sin mover el mapa ni tapar nada
 
 /* ---------- barra superior ---------- */
 // lo medido cerca y hace menos de una hora; si no hay, el pronóstico, y se dice que lo es

@@ -1,8 +1,8 @@
 // Viaje: día a día, gastos, pendientes y ajustes. Usa las mismas claves guardadas que la versión anterior.
-import { $, $$, esc, store, on, emit, getData, km, fmtKm, fmtDur, hm, DIAS, sunTimes, toast, copy, navUrl, sources, ago, plural, inIceland, unit } from './core.js';
+import { $, $$, esc, store, on, emit, km, fmtKm, fmtDur, hm, DIAS, sunTimes, toast, copy, navUrl, sources, ago, plural, inIceland, unit } from './core.js';
 import { live, loadServices, pointForecast, nearest } from './feeds.js';
 import * as M from './map.js';
-import { here, view, act, onInput, open, render, current, seg, chips, lvm, setSnap } from './ui.js';
+import { here, view, act, onInput, open, render, current, seg, lvm, setSnap } from './ui.js';
 import { route, savedLine } from './route.js';
 import { setDay } from './wx.js';
 import { openCheck, nightWarn } from './tools.js';
@@ -212,7 +212,7 @@ function dayRoad(i) {
 }
 act('checkday', () => { const i = dayIndex(), r = dayRoad(i); openCheck(r.pts, r.title, i, r.skip, isoOf(i)); });
 let drawn = 0; // la posición llega a cada rato: la pantalla se rehace al llegar a una parada, o cada medio minuto
-on('pos', () => { if ((markDone() || Date.now() - drawn > 3e4) && current().name === 'viaje' && tab === 'dia') { drawn = Date.now(); render(); } });
+on('geo', () => { if ((markDone() || Date.now() - drawn > 3e4) && current().name === 'viaje' && tab === 'dia') { drawn = Date.now(); render(); } });
 
 /* ---------- editar ---------- */
 act('edit', () => open('editar', { i: dayIndex() }));

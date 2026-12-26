@@ -1,5 +1,5 @@
 // Clima: elegir lugar, día y hora una sola vez, y verlo igual en el mapa y en el panel.
-import { $, $$, esc, on, emit, km, fmtKm, hUTC, hm, isoDay, dayLabel, ago, setUnit, unit, U, spd, windLvl, meanLvl, WIND_TXT, dirTxt, sunTimes, DIAS, pad2, sources } from './core.js';
+import { $, $$, esc, on, emit, fmtKm, hUTC, hm, isoDay, dayLabel, ago, setUnit, unit, U, spd, windLvl, meanLvl, WIND_TXT, dirTxt, sunTimes, DIAS, pad2, sources } from './core.js';
 import { live, nearest, stationFor, pointForecast, placeGusts, tonight, hourIdx, ALERT } from './feeds.js';
 import { frame, forget, fresh, asked, valueAt, runs, MODEL } from './grid.js';
 import { flow, still } from './flow.js';

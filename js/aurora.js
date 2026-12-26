@@ -165,7 +165,7 @@ view('auroras', {
 });
 act('auroras', () => current().name === 'auroras' ? back() : open('auroras'));
 act('aurme', () => { spot = mySpot(); paint(); render(true); });
-on('pos', () => { const h = here(); if (h && current().name === 'auroras' && (!spot || spot.auto && (!spot.me || km(spot, h) > 3))) { spot = mySpot(); if (data) paint(); render(); } });
+on('geo', () => { const h = here(); if (h && current().name === 'auroras' && (!spot || spot.auto && (!spot.me || km(spot, h) > 3))) { spot = mySpot(); if (data) paint(); render(); } });
 act('aurnight', n => { night = n; if (!spot || spot.auto) spot = mySpot(); hour = 'all'; load(); aim('.chips'); });
 act('aurhour', h => { hour = h === 'all' ? h : +h; paint(); render(); });
 act('aurretry', load);
