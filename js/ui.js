@@ -42,7 +42,7 @@ function pop(show) {
   const gone = stack.pop(); views[gone.name].leave?.(gone.args); if (!show) return;
   const c = current(); freeze(() => enter(c.snap || views[c.name].snap || 'mid'));
   if (c.cam && touched < c.at) restore(c.cam); // si la persona movió el mapa, queda donde lo dejó
-  $$('.strip', $('#body')).forEach((x, i) => { if (c.strips?.[i] != null) x.scrollLeft = c.strips[i]; }); $('#body').scrollTop = c.scroll || 0;
+  $$('.strip', $('#body')).forEach((x, i) => { if (c.strips?.[i] != null) x.scrollLeft = c.strips[i]; }); aim('.hours'); $('#body').scrollTop = c.scroll || 0;
   (c.focus && $(`[data-act="${CSS.escape(c.focus)}"]`) || $('#title')).focus({ preventScroll: true });
 }
 export const back = () => { if (depth()) history.back(); };
@@ -57,7 +57,10 @@ function enter(to) {
 }
 export const relayer = () => { const c = current(), v = views[c.name]; showLayers(v.layers ? v.layers(c.args) : views[stack[0].name].layers(stack[0].args)); };
 
+let paused = false, owed = false; // mientras la persona desliza una tira no se rehace el panel; lo pendiente se dibuja al soltarla
+export function pauseRender(on) { paused = on; if (!on && owed) { owed = false; render(); } }
 export function render(force) {
+  if (force) paused = owed = false; else if (paused) { owed = true; return; }
   const c = current(), v = views[c.name];
   // no pisar lo que la persona está escribiendo
   if (!force && body.contains(document.activeElement) && /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)) return;
@@ -66,13 +69,17 @@ export function render(force) {
   const det = $$('details', body).map(d => d.open), act = body.contains(document.activeElement) && document.activeElement.dataset.act;
   body.innerHTML = v.html(c.args);
   const root = views[stack[0].name], leg = (v.legend || (v.layers ? null : root.legend))?.(c.args) || ''; $('#legend').innerHTML = leg; $('#legend').hidden = !leg;
-  const x = v.extra?.(c.args) || ''; if (!$('#extra').contains(document.activeElement)) $('#extra').innerHTML = x;
-  if (!force) { $$('.strip', body).forEach((x, i) => x.scrollLeft = sc[i] || 0); $$('details', body).forEach((d, i) => d.open = det[i] ?? d.open); body.scrollTop = top; if (act) body.querySelector(`[data-act="${CSS.escape(act)}"]`)?.focus({ preventScroll: true }); } else { body.scrollTop = 0; aim('[data-aim]'); }
+  const x = v.extra?.(c.args) || '', ex = $('#extra'), f = ex.contains(document.activeElement) && document.activeElement; if (f?.tagName !== 'SELECT') { ex.innerHTML = x; if (f) $(`[data-act="${CSS.escape(f.dataset.act)}"]`, ex)?.focus({ preventScroll: true }); }
+  if (!force) { $$('.strip', body).forEach((x, i) => x.scrollLeft = sc[i] || 0); aim('.hours'); $$('details', body).forEach((d, i) => d.open = det[i] ?? d.open); body.scrollTop = top; if (act) body.querySelector(`[data-act="${CSS.escape(act)}"]`)?.focus({ preventScroll: true }); } else { body.scrollTop = 0; aim('[data-aim]'); }
   v.after?.(c.args);
 }
 
 // corre las tiras horizontales para que lo elegido quede a la vista
-export function aim(sel) { for (const x of $$(sel, $('#body'))) { const e = $('[aria-pressed=true]', x); if (e) x.scrollLeft = e.offsetLeft - (x.classList.contains('hours') ? 130 : 18); } }
+export function aim(sel, glide) { for (const x of $$(sel, $('#body'))) { const e = $('[aria-pressed=true]', x); if (e) x.scrollTo({ left: x.classList.contains('hours') ? toMark(x, e.offsetLeft) : e.offsetLeft - 18, behavior: glide && !matchMedia('(prefers-reduced-motion: reduce)').matches ? 'smooth' : 'instant' }); } }
+// En la tabla por hora lo elegido queda en una marca a 130 px del borde. En las puntas la marca se corre, para llegar a la primera columna (a 64, contra los rótulos) y a la última
+const COL = 44, LAB = 64, room = x => [x.scrollWidth - x.clientWidth, x.clientWidth - COL];
+export const markAt = x => { const s = x.scrollLeft, [max, end] = room(x); return s + Math.max(LAB + Math.min(130 - LAB, s), end - max + s); };
+const toMark = (x, c) => { const [max, end] = room(x); return Math.max(0, Math.min(max, c < 260 - LAB ? (c - LAB) / 2 : c - 130, (c - end + max) / 2)); };
 
 document.addEventListener('click', e => {
   const b = e.target.closest('[data-act]'); if (!b) return;
