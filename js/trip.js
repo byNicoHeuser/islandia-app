@@ -2,7 +2,7 @@
 import { $, $$, esc, store, on, emit, getData, km, fmtKm, fmtDur, hm, DIAS, sunTimes, toast, copy, navUrl, sources, ago, plural, inIceland, unit } from './core.js';
 import { live, loadServices, pointForecast, nearest } from './feeds.js';
 import * as M from './map.js';
-import { here, view, act, onInput, open, render, current, seg, chips, lvm } from './ui.js';
+import { here, view, act, onInput, open, render, current, seg, chips, lvm, setSnap } from './ui.js';
 import { route, savedLine } from './route.js';
 import { setDay } from './wx.js';
 import { openCheck, nightWarn } from './tools.js';
@@ -130,11 +130,11 @@ const nextLine = () => { const P = plan(tripDay()); return P?.next && P.d ? `Sig
 new MutationObserver(() => { const c = current(); if (c.name === 'viaje') $('#title').textContent = viaje.title(); }).observe(document.documentElement, { attributeFilter: ['data-snap'] });
 const viaje = {
   title: () => { const s = low() && tab === 'dia' && dayIndex() === tripDay() && nextLine(); return s || 'Viaje'; }, snap: 'mid', layers: () => ['trip', 'stops'],
-  enter() { drawTrip(true); },
+  enter() { form = null; drawTrip(true); },
   html: () => seg('vtab', [['dia', 'Día'], ['gastos', 'Gastos'], ['listas', 'Listas'], ['ajustes', 'Ajustes']], tab) + { dia, gastos, listas, ajustes }[tab]()
 };
 view('viaje', viaje);
-act('vtab', t => { tab = t; render(true); });
+act('vtab', t => { tab = t; form = null; render(true); });
 
 function dia() {
   const i = dayIndex(), d = T.days[i], r = realDay(), today = r === i, s = dayStops(i), last = s[s.length - 1], iso = isoOf(i), bed = campOf(i);
@@ -226,8 +226,8 @@ view('editar', {
       <div class="row wrap"><button class="btn alt" data-act="newday">Agregar un día al final</button>${T.days.length > 1 ? `<button class="btn alt danger" data-act="delday:${i}">Borrar este día</button>` : ''}</div>`;
   }
 });
-// rehace la pantalla sin moverla, aunque haya un campo con el foco
-const redo = () => { const f = document.activeElement; if (/INPUT|TEXTAREA|SELECT/.test(f?.tagName)) f.blur(); render(); };
+// rehace la pantalla sin moverla, aunque haya un campo con el foco. Un gasto a medio cargar queda como estaba
+const redo = () => { const f = document.activeElement, x = $('.xf'); if (/INPUT|TEXTAREA|SELECT/.test(f?.tagName)) f.blur(); render(); if (x) $('.xf')?.replaceWith(x); };
 const changed = () => { save(); lines = {}; drawTrip(false); if (['viaje', 'editar'].includes(current().name)) redo(); };
 // Una sola regla para borrar: al primer toque, y el aviso ofrece deshacerlo en su mismo lugar. `list` y `put` leen y guardan la lista
 let cutAt = 0; // un toque doble no borra también el que quedó en su lugar
@@ -257,33 +257,57 @@ const GROUP = ['Nico', 'Salva', 'Fredo', 'Padilla', 'Cilley'];
 export const people = () => store.get('people', GROUP);
 const rates = () => store.get('rates', { ISK: 1, EUR: 145, USD: 125, ARS: 0.1 });
 const nf = v => Math.round(v).toLocaleString('es');
+// los pagos entre ustedes (`pay`) saldan deudas pero no son un gasto: no suman al total
 function balance() {
   const P = people(), R = rates(), ex = store.get('expenses', []), bal = P.map(() => 0); let total = 0;
-  for (const e of ex) { const v = e.amt * (R[e.cur] || 1), sp = e.split && e.split.length ? e.split : P.map((_, i) => i); total += v; bal[e.payer] = (bal[e.payer] || 0) + v; for (const i of sp) bal[i] = (bal[i] || 0) - v / sp.length; }
+  for (const e of ex) { const v = e.amt * (R[e.cur] || 1), sp = e.split && e.split.length ? e.split : P.map((_, i) => i); if (!e.pay) total += v; bal[e.payer] = (bal[e.payer] || 0) + v; for (const i of sp) bal[i] = (bal[i] || 0) - v / sp.length; }
   const deb = bal.map((v, i) => ({ i, v })).filter(x => x.v < -1).sort((a, b) => a.v - b.v), cre = bal.map((v, i) => ({ i, v })).filter(x => x.v > 1).sort((a, b) => b.v - a.v), pay = [];
   for (let a = 0, b = 0; a < deb.length && b < cre.length;) { const m = Math.min(-deb[a].v, cre[b].v); pay.push({ from: deb[a].i, to: cre[b].i, v: m }); deb[a].v += m; cre[b].v -= m; if (deb[a].v > -1) a++; if (cre[b].v < 1) b++; }
   return { ex, total, pay, P, R };
 }
-function gastos() {
-  const { ex, total, pay, P, R } = balance(), eur = v => nf(v / (R.EUR || 145)), cur = store.get('lastcur', 'ISK'), payer = store.get('lastpayer', 0);
-  return `<form class="xf" data-submit="expense"><div class="amt"><input name="amt" inputmode="decimal" placeholder="Monto" aria-label="Monto" autocomplete="off"><select name="cur" aria-label="Moneda">${CUR.map(c => `<option ${c === cur ? 'selected' : ''}>${c}</option>`).join('')}</select></div>
-      <input name="desc" placeholder="Qué fue" aria-label="Qué fue" autocomplete="off">
-      <label class="fld side">Pagó<select name="payer">${P.map((n, i) => `<option value="${i}" ${i === payer ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select></label>
-      <fieldset><legend>Se divide entre</legend>${P.map((n, i) => `<label class="tick"><input type="checkbox" name="split" value="${i}" checked><span>${esc(n)}</span></label>`).join('')}</fieldset>
-      <button class="btn main">Guardar gasto</button></form>
-    ${ex.length ? `<h3>Total: ${nf(total)} ISK, unos ${eur(total)} €</h3>${pay.length ? `<ul class="plain">${pay.map(t => `<li><span>${esc(P[t.from])} le debe a ${esc(P[t.to])}</span><b>${nf(t.v)} ISK</b></li>`).join('')}</ul>` : '<p>Están todos a mano.</p>'}<button class="btn alt" data-act="xcopy">Copiar resumen</button>
-    <h3>Gastos cargados</h3><ul class="list edit">${ex.slice().reverse().map(e => `<li><div><span><b>${esc(e.desc || 'Gasto')}</b><small>Pagó ${esc(P[e.payer] || '?')}, ${e.split && e.split.length < P.length ? 'entre ' + e.split.map(i => esc(P[i])).join(', ') : 'entre todos'}${e.date ? ', ' + esc(e.date) : ''}</small></span><em>${esc(e.amt.toLocaleString('es'))} ${esc(e.cur)}</em><button class="ic" data-act="xdel:${e.id}" aria-label="Borrar ${esc(e.desc || 'gasto')}"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div></li>`).join('')}</ul>` : '<p class="note">Cargá el primero y la app calcula quién le debe a quién.</p>'}
-    <details><summary>Nombres y tipo de cambio</summary>${P.map((n, i) => `<label class="fld side">Persona ${i + 1}<input value="${esc(n)}" data-change="person:${i}"></label>`).join('')}${CUR.slice(1).map(c => `<label class="fld side">1 ${c} en ISK<input type="number" step="any" inputmode="decimal" value="${R[c]}" data-change="rate:${c}"></label>`).join('')}<p class="note">Los gastos quedan solo en este teléfono.</p></details>`;
+// el formulario: null si está cerrado, 'new' para uno nuevo o el id del gasto que se corrige. Se abre con el panel a lo alto y al cerrarlo todo vuelve a donde estaba
+let form = null, was = { top: 0, snap: 'mid' };
+function openForm(f) {
+  if (!form) was = { top: $('#body').scrollTop, snap: document.documentElement.dataset.snap };
+  form = f; setSnap(f ? 'full' : was.snap); render(true); if (!f) $('#body').scrollTop = was.top;
 }
+const tick = (type, name, i, n, on) => `<label class="tick"><input type="${type}" name="${name}" value="${i}" ${on ? 'checked' : ''}><span>${esc(n)}</span></label>`;
+function xform(P, e) {
+  const cur = e?.cur || store.get('lastcur', 'ISK'), payer = e?.payer ?? store.get('lastpayer', 0), all = !e?.split?.length;
+  return `<form class="xf" data-submit="expense"><div class="amt"><input name="amt" inputmode="decimal" placeholder="Monto" aria-label="Monto" autocomplete="off" value="${e ? String(e.amt).replace('.', ',') : ''}"><select name="cur" aria-label="Moneda">${CUR.map(c => `<option ${c === cur ? 'selected' : ''}>${c}</option>`).join('')}</select></div>
+      <input name="desc" placeholder="Qué fue" aria-label="Qué fue" autocomplete="off" value="${esc(e?.desc || '')}">
+      <fieldset class="who"><legend>Pagó</legend>${P.map((n, i) => tick('radio', 'payer', i, n, i === payer)).join('')}</fieldset>
+      <fieldset aria-label="Se divide entre"><legend class="pick">Se divide entre<span class="all"><button type="button" data-act="xall:1">Todos</button><button type="button" data-act="xall:">Ninguno</button></span></legend>${P.map((n, i) => tick('checkbox', 'split', i, n, all || e.split.includes(i))).join('')}</fieldset>
+      <button class="btn main">${e ? 'Guardar cambios' : 'Guardar gasto'}</button>${form ? '<button type="button" class="btn alt main" data-act="xclose">Cancelar</button>' : ''}</form>`;
+}
+function gastos() {
+  const { ex, total, pay, P, R } = balance(), eur = v => nf(v / (R.EUR || 145)), on = ex.find(x => String(x.id) === form);
+  const row = e => `<li class="two"><button data-act="xedit:${e.id}"><span><b>${esc(e.desc || 'Gasto')}</b><small>${e.pay ? '' : `Pagó ${esc(P[e.payer] || '?')}, ${e.split && e.split.length < P.length ? 'entre ' + e.split.map(i => esc(P[i])).join(', ') : 'entre todos'}${e.date ? ', ' : ''}`}${esc(e.date || '')}</small></span><em>${esc(e.amt.toLocaleString('es'))} ${esc(e.cur)}</em></button><button class="ic" data-act="xdel:${e.id}" aria-label="Borrar ${esc(e.desc || 'gasto')}"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></li>`;
+  return `${form || !ex.length ? xform(P, on) : '<button class="btn main" data-act="xnew">Agregar gasto</button>'}<p class="note">Se guardan solo en este teléfono: que los cargue una sola persona.</p>
+    ${ex.length ? `<h3>Total: ${nf(total)} ISK, unos ${eur(total)} €</h3>${pay.length ? `<ul class="plain debts">${pay.map(t => `<li><span>${esc(P[t.from])} le debe a ${esc(P[t.to])}<b>${nf(t.v)} ISK</b></span><button class="btn alt" data-act="xpaid:${t.from}:${t.to}" aria-label="Ya pagó: ${esc(P[t.from])} a ${esc(P[t.to])}">Ya pagó</button></li>`).join('')}</ul>` : '<p>Están todos a mano.</p>'}<button class="btn alt" data-act="xcopy">Copiar resumen</button>
+    <h3>Gastos cargados</h3><p class="note">Tocá uno para corregirlo.</p><ul class="list">${ex.slice().reverse().map(row).join('')}</ul>` : '<p class="note">Cargá el primero y la app calcula quién le debe a quién.</p>'}
+    <details><summary>Nombres y tipo de cambio</summary>${P.map((n, i) => `<label class="fld side">Persona ${i + 1}<input value="${esc(n)}" data-change="person:${i}"></label>`).join('')}${CUR.slice(1).map(c => `<label class="fld side">1 ${c} en ISK<input type="number" step="any" inputmode="decimal" value="${R[c]}" data-change="rate:${c}"></label>`).join('')}</details>`;
+}
+act('xnew', () => { openForm('new'); $('.xf').elements.amt.focus({ preventScroll: true }); });
+act('xedit', id => openForm(id));
+act('xclose', () => openForm(null));
+act('xall', on => $$('.xf input[name=split]').forEach(x => x.checked = !!on));
+const stamp = () => new Date().toLocaleDateString('es', { day: 'numeric', month: 'numeric' });
 onInput('expense', f => {
   const amt = parseFloat(f.elements.amt.value.replace(/\.(?=\d{3}(\D|$))/g, '').replace(',', '.')), split = $$('input[name=split]:checked', f).map(x => +x.value);
   if (!(amt > 0)) return toast('Poné un monto'); if (!split.length) return toast('Elegí entre quiénes se divide');
-  const ex = store.get('expenses', []); ex.push({ id: Date.now(), desc: f.elements.desc.value.trim(), amt, cur: f.elements.cur.value, payer: +f.elements.payer.value, split, date: new Date().toLocaleDateString('es', { day: 'numeric', month: 'numeric' }) });
+  const ex = expenses(), k = ex.findIndex(x => String(x.id) === form), v = { desc: f.elements.desc.value.trim(), amt, cur: f.elements.cur.value, payer: +f.elements.payer.value, split };
+  if (k < 0) ex.push({ id: Date.now(), ...v, date: stamp() }); else ex[k] = { ...ex[k], ...v };
   if (!store.set('expenses', ex)) return toast('No se pudo guardar: el teléfono no tiene espacio');
-  store.set('lastcur', f.elements.cur.value); store.set('lastpayer', +f.elements.payer.value); render(true); toast('Gasto guardado');
+  if (k < 0) { store.set('lastcur', v.cur); store.set('lastpayer', v.payer); }
+  if (form) openForm(null); else render(true); toast(k < 0 ? 'Gasto guardado' : 'Cambios guardados');
+});
+act('xpaid', (a, b) => {
+  const { pay, P, ex } = balance(), t = pay.find(x => x.from === +a && x.to === +b); if (!t) return;
+  putExp([...ex, { id: Date.now(), desc: `Pago de ${P[a]} a ${P[b]}`, amt: Math.round(t.v), cur: 'ISK', payer: +a, split: [+b], pay: 1, date: stamp() }]); toast('Pago anotado en los gastos cargados');
 });
 const expenses = () => store.get('expenses', []), putExp = l => { store.set('expenses', l); if (current().name === 'viaje') redo(); };
-act('xdel', id => remove(expenses, expenses().findIndex(x => String(x.id) === id), putExp, 'Gasto borrado'));
+act('xdel', id => { if (id === form) openForm(null); remove(expenses, expenses().findIndex(x => String(x.id) === id), putExp, 'Gasto borrado'); });
 act('xcopy', () => { const { ex, pay, P, R } = balance(); copy(['Gastos Islandia', ...ex.map(e => `${e.date || ''} ${e.desc || 'Gasto'}: ${e.amt} ${e.cur} (pagó ${P[e.payer]})`), '', ...pay.map(t => `${P[t.from]} le debe a ${P[t.to]}: ${Math.round(t.v)} ISK (${Math.round(t.v / (R.EUR || 145))} EUR)`)].join('\n'), 'Resumen copiado'); });
 onInput('person', (el, i) => { const p = people(); p[i] = el.value.trim() || 'Persona ' + (+i + 1); store.set('people', p); });
 onInput('rate', (el, c) => { const r = rates(); if (+el.value > 0) { r[c] = +el.value; store.set('rates', r); } });

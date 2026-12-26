@@ -171,11 +171,11 @@ input[type=range]{flex:1;height:44px;accent-color:var(--lupin)}
 .timer .end{display:block;font-size:18px;font-weight:750}.timer .where{display:block;font-size:22px;line-height:1.2}.timer small,.timer .hint{color:inherit}.timer .hint{font-size:14px;line-height:1.35}.timer .chips{margin:0 -16px;padding:2px 16px}.timer .chip{background:var(--paper)}.timer h3{margin-top:0!important}
 
 /* formularios */
-input:not([type=range]):not([type=checkbox]):not(#q),select,textarea{min-height:46px;width:100%;border:1.5px solid light-dark(#a9b8b4,#526a70);border-radius:11px;background:var(--paper);padding:4px 12px 0;font-size:16px}
+input:not([type=range],[type=checkbox],[type=radio],#q),select,textarea{min-height:46px;width:100%;border:1.5px solid light-dark(#a9b8b4,#526a70);border-radius:11px;background:var(--paper);padding:4px 12px 0;font-size:16px}
 textarea{padding:10px;font-size:13px}
 .fld{display:grid;gap:4px;font-weight:650}.fld.side{grid-template-columns:auto minmax(0,62%);align-items:center;justify-content:space-between;gap:12px;margin:4px 0}
 .inline{display:flex;gap:8px;align-items:center}.inline label{flex:1;display:grid;grid-template-columns:auto minmax(0,45%);justify-content:space-between;align-items:center;gap:12px;font-weight:650}.inline .btn{flex:none}
-.xf{display:grid;gap:8px}.amt{display:grid;grid-template-columns:1fr 96px;gap:8px}.xf .amt input{font-size:24px;font-weight:750;min-height:56px}
+.xf{display:grid;gap:8px}.amt{display:grid;grid-template-columns:1fr 96px;gap:8px}#body .xf .amt input{font-size:24px;font-weight:750;min-height:56px}
 fieldset{border:0;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:6px}legend{font-weight:650;padding:4px 0 6px}
 .tick input{position:absolute;opacity:0}.tick span{display:block;min-height:40px;padding:10px 13px 0;border-radius:11px;background:var(--well);font-weight:650;color:var(--soft);text-decoration:line-through}
 .tick input:checked+span{background:var(--lupin);color:var(--on-lupin);text-decoration:none}.tick input:focus-visible+span{outline:3px solid var(--ink);outline-offset:2px}
@@ -200,6 +200,10 @@ progress{width:100%;height:12px;accent-color:var(--lupin)}
 .list .two>.skip{flex:none;width:62px;min-height:44px;padding:4px 0 0;justify-content:center;text-align:center;border-radius:11px;background:var(--well);font-size:13.5px;line-height:1.15;font-weight:700}
 .fare{margin-top:3px;font-weight:700;color:light-dark(#1457a8,#8cc4ff)}
 .cut b,.cut small{text-decoration:line-through;color:var(--soft)}.cut .pp{opacity:.45}
+/* gastos */
+.who span{text-decoration:none}.xf .pick{position:relative;width:100%;padding:12px 0 8px}.all{position:absolute;top:0;right:-10px}.all button{min-height:44px;padding:4px 10px 0;font-weight:700;color:var(--lupin)}
+.debts li{align-items:center}.debts b{display:block}.debts .btn{flex:none}
+.list .two>.ic{flex:none;width:44px;padding:0;justify-content:center;color:var(--soft)}
 /* guardar el mapa */
 #offl,.keep{display:grid;gap:10px;justify-items:start}#offl:empty{display:none}.keep{width:100%;padding:12px 14px}.keep b{line-height:1.3}
 
