@@ -1,5 +1,5 @@
 // Service worker: la app abre al instante desde el teléfono, con o sin señal.
-const V = 'isl-dev'; // al publicar, pages.yml pone acá la versión
+const V = 'isl-dev', HASH = {}; // al publicar, pages.yml pone acá la versión y la huella de cada archivo: solo cambian si cambió la app
 const T = 'isl-tiles-v3', D = 'isl-data-v1', G = 'isl-grid-v1';
 const SHELL = ['./', 'index.html', 'style.css', 'data.js', 'manifest.webmanifest', 'icon-192.png', 'icon.svg',
   'js/app.js', 'js/aurora.js', 'js/core.js', 'js/feeds.js', 'js/flow.js', 'js/forec.js', 'js/grid.js', 'js/map.js', 'js/osm.js', 'js/route.js', 'js/tools.js', 'js/trip.js', 'js/ui.js', 'js/wx.js',
@@ -7,11 +7,26 @@ const SHELL = ['./', 'index.html', 'style.css', 'data.js', 'manifest.webmanifest
   'assets/overpass-latin-wght-normal.woff2', 'assets/overpass-latin-ext-wght-normal.woff2', 'assets/overpass-latin-600-normal.woff2', 'assets/overpass-latin-800-normal.woff2'];
 const DATA = ['roads.json', 'roads-geo.json', 'forecast.json', 'campings.json', 'services.json'].map(f => 'data/' + f);
 const tileKey = u => u.replace(/(\/planet\/)[^/]+(\/\d+\/\d+\/\d+)/, '$1v$2'); // igual que en js/map.js
+const KEEP = [T, D, G], sha = async b => [...new Uint8Array(await crypto.subtle.digest('SHA-256', b), 0, 8)].map(x => x.toString(16).padStart(2, '0')).join('');
+// Una versión nueva copia de la anterior (o de una instalación que quedó a medias) todo lo que no cambió y baja solo el resto.
+// La huella asegura que cada archivo sea el de esta versión: si no coincide o falta uno, no se instala y sigue andando la anterior.
+async function shell() {
+  const c = await caches.open(V), q = SHELL.slice();
+  if (!HASH['index.html']) return c.addAll(q.map(u => new Request(u, { cache: 'no-cache' }))); // en desarrollo no hay huellas
+  const old = await Promise.all((await caches.keys()).filter(k => k.startsWith('isl-') && k !== V && !KEEP.includes(k)).map(k => caches.open(k)));
+  const bring = async u => {
+    const h = HASH[u === './' ? 'index.html' : u], good = async r => r?.ok && (!h || await sha(await r.clone().arrayBuffer()) === h);
+    if (h) for (const o of [c, ...old]) { const r = await o.match(u); if (await good(r)) return o === c || c.put(u, r); }
+    for (const cache of h ? ['force-cache', 'reload'] : ['no-cache']) { const r = await fetch(u, { cache, priority: 'low' }); if (await good(r)) return c.put(u, r); } // primero lo que el navegador acaba de bajar
+    throw new Error('no llegó bien ' + u);
+  };
+  await Promise.all(Array.from({ length: 6 }, async () => { while (q.length) await bring(q.shift()); }));
+}
 self.addEventListener('install', e => e.waitUntil(Promise.all([
-  caches.open(V).then(c => c.addAll(SHELL.map(u => new Request(u, { cache: 'reload' })))),
+  shell(),
   caches.open(D).then(c => Promise.all(DATA.map(async f => { if (!await c.match(f)) await c.add(f).catch(() => {}); })))
 ]).then(() => self.skipWaiting())));
-self.addEventListener('activate', e => e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k.startsWith('isl-') && ![V, T, D, G].includes(k)).map(k => caches.delete(k)))).then(() => self.clients.claim())));
+self.addEventListener('activate', e => e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k.startsWith('isl-') && k !== V && !KEEP.includes(k)).map(k => caches.delete(k)))).then(() => self.clients.claim())));
 self.addEventListener('fetch', e => {
   if (e.request.method !== 'GET') return;
   const u = new URL(e.request.url);
