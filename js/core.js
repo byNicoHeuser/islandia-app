@@ -43,6 +43,18 @@ export const dayLabel = t => { const d = isoDay(t); return d === isoDay() ? 'hoy
 export const hm = h => { const m = Math.round(h * 60); return pad2(Math.floor(m / 60) % 24) + ':' + pad2(m % 60); };
 export function ago(t) { const m = Math.round((Date.now() - t) / 6e4); return m < 2 ? 'recién' : m < 60 ? `hace ${m} min` : m < 48 * 60 ? `hace ${Math.round(m / 60)} h` : `hace ${Math.round(m / 1440)} días`; }
 
+/* ---------- nombres ---------- */
+// para comparar nombres: sin acentos ni signos, y con las letras dobles como una (Seljalandsfoss, Hella). También sirve para muchos, uno por renglón
+export const key = s => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/ð/g, 'd').replace(/þ/g, 'th').replace(/æ/g, 'ae').replace(/[^a-z0-9\n]+/g, ' ').replace(/ ?\n ?/g, '\n').trim().replace(/([a-z])\1+/g, '$1');
+// cuántas letras hay que cambiar para que lo escrito sea el comienzo de alguna palabra del nombre
+export function typos(w, id) {
+  let best = 9; for (let s = 0; s >= 0; s = id.indexOf(' ', s) + 1 || -1) {
+    const t = id.slice(s, s + w.length + 2); let row = Array.from({ length: t.length + 1 }, (_, j) => j);
+    for (let i = 1; i <= w.length; i++) { const p = row; row = [i]; for (let j = 1; j <= t.length; j++) row[j] = Math.min(p[j] + 1, row[j - 1] + 1, p[j - 1] + (w[i - 1] === t[j - 1] ? 0 : 1)); }
+    best = Math.min(best, Math.min(...row) + (s ? .5 : 0)); // a igualdad, primero los que empiezan así
+  } return best;
+}
+
 /* ---------- viento ---------- */
 // los datos vienen siempre en m/s; acá se elige cómo mostrarlos
 let kmh = store.get('unit', 'kmh') !== 'ms';
