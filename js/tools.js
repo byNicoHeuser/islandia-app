@@ -5,18 +5,21 @@ import * as M from './map.js';
 import { state, here, view, act, onInput, open, back, render, current, seg, chips, lv, lvm, SIGN, wxIcon } from './ui.js';
 import { pickAurora } from './aurora.js';
 import { forecast, stationLine, legend, pickSpot } from './wx.js';
-import { route, analyze, routeGusts } from './route.js';
+import { route, analyze, routeGusts, openRoute } from './route.js';
 import { trip, dayStops } from './trip.js';
 
 const from = () => here() || M.center();
 const dist = p => { const h = here(); return h ? fmtKm(km(h, p)) : ''; };
-const go = p => `<a class="btn" href="${navUrl(p)}" target="_blank" rel="noopener">Navegar</a>`;
+// via: puntos [lon, lat] por donde tiene que pasar, para que Google no vuelva a elegir el camino cerrado
+const go = (p, via = []) => `<a class="btn" href="${navUrl(p)}${via.length ? '&waypoints=' + via.map(v => v[1] + ',' + v[0]).join('%7C') : ''}" target="_blank" rel="noopener">Navegar</a>`;
 // encuadra donde estás y lo más cercano, para ver opciones sin mover el mapa
 const fitNear = list => { const h = here(); if (h) M.fit([h, ...list.slice().sort((a, b) => km(h, a) - km(h, b)).slice(0, 4)].map(p => [p.lon, p.lat])); };
 const place = p => { open('lugar', p); };
 
 /* ================= RUTAS ================= */
-const camPic = (c, s = c.shots[0]) => `<button class="cam" data-act="cam:${esc(c.id)}"><img loading="lazy" src="${esc(s.url)}" alt="" data-cam><span>${esc(c.n)}</span></button>`;
+// la marca cambia cada 5 minutos: sin ella el navegador repite la imagen vieja mientras la app sigue abierta
+const camUrl = u => `${u}${u.includes('?') ? '&' : '?'}t=${Math.floor(Date.now() / 3e5)}`;
+const camPic = (c, s = c.shots[0]) => `<button class="cam" data-act="cam:${esc(c.id)}"><img loading="lazy" src="${esc(camUrl(s.url))}" alt="" data-cam><span>${esc(c.n)}</span></button>`;
 let onlyBad = store.get('onlyBad', false), ring = store.get('ring', false);
 const RING = new Set(ISL.ringRoad); let nearRing = null;
 // avisos y cámaras a menos de 1 km de la Ring Road; se calcula una vez por cada copia del estado
@@ -62,7 +65,7 @@ view('tramo', {
     return `<p class="lead"><i class="sw" style="--c:${r.color}"></i>${esc(r.label)}${r.extra ? ', ' + esc(r.extra) : ''}</p>
       ${s && s.d < 30 ? stationLine(s) : ''}
       ${cams.length ? `<div class="strip cams">${cams.map(c => camPic(c)).join('')}</div>` : ''}
-      ${mid ? `<div class="row wrap"><button class="btn" data-act="check:${mid.lat}:${mid.lon}:${encodeURIComponent(r.name)}">¿Cómo está el camino hasta acá?</button></div>` : ''}<p class="note">Vegagerðin, ${ago(live.roadsT)}.</p>`;
+      ${mid ? `<div class="row wrap"><button class="btn" data-act="check:${mid.lat}:${mid.lon}:${encodeURIComponent(r.name)}">¿Cómo está el camino hasta acá?</button></div>` : ''}<p class="note">${r.reg ? `Vegagerðin registró este estado a las ${hUTC(r.reg)}, ${ago(r.reg)}, y publicó la lista ${ago(live.roadsT)}.` : `Vegagerðin, ${ago(live.roadsT)}.`}</p>`;
   }
 });
 act('point', i => { const p = live.points[i]; if (p) { M.flyTo(p, 10); open('aviso', p); } });
@@ -73,7 +76,7 @@ view('camara', {
   title: a => a.n, snap: 'mid',
   html(c) {
     const s = nearest(live.stations, c);
-    return `<div class="shots">${c.shots.map(x => `<figure><img src="${esc(x.url)}${x.url.includes('?') ? '&' : '?'}t=${Math.floor(Date.now() / 3e5)}" alt="Cámara ${esc(c.n)} ${esc(x.txt)}" data-cam><figcaption>${esc(x.txt)}</figcaption></figure>`).join('')}</div>
+    return `<div class="shots">${c.shots.map(x => `<figure><img src="${esc(camUrl(x.url))}" alt="Cámara ${esc(c.n)} ${esc(x.txt)}" data-cam><figcaption>${esc(x.txt)}</figcaption></figure>`).join('')}</div>
       ${s && s.d < 15 ? stationLine(s) : ''}<div class="row wrap"><button class="btn" data-act="check:${c.lat}:${c.lon}:${encodeURIComponent(c.n)}">¿Cómo está el camino hasta acá?</button></div><p class="note">Imagen de Vegagerðin. De noche puede verse oscura.</p>`;
   }
 });
@@ -246,7 +249,7 @@ act('check', (lat, lon, n) => {
 export function openCheck(pts, title, day, skip = []) { chk = { pts, title, dep: 0, day, skip, res: null, rt: null, busy: true }; M.drawPin(null); open('camino', {}, { to: 'mid' }); runCheck(true); }
 async function runCheck(fit) {
   const c = chk; c.busy = true; c.fail = false; render();
-  const rt = await route(c.pts); if (rt) await routeGusts(rt); if (c !== chk) return;
+  let rt = await route(c.pts); if (rt) { rt = await openRoute(c.pts, rt).catch(() => null) || rt; await routeGusts(rt); } if (c !== chk) return;
   c.busy = false; c.rt = rt; if (!rt) { c.fail = true; return render(); }
   c.res = analyze(rt, depart(c.dep)); M.drawRoute(rt.line); if (fit) M.fit(rt.line); render();
 }
@@ -258,9 +261,10 @@ view('camino', {
     const o = origins(), head = `${c.day == null ? `<label class="fld side">Salís de<select data-change="origin">${o.map((x, i) => `<option value="${i}" ${km(x, c.pts[0]) < .05 ? 'selected' : ''}>${esc(x.n)}</option>`).join('')}</select></label>` : ''}${chips('dep', DEP, c.dep)}`;
     if (c.busy) return head + '<p class="lead">Revisando rutas, viento y luz…</p>';
     if (c.fail) return head + `<p class="lead">No se pudo calcular el recorrido.</p><p>Hace falta señal, o no hay ruta en auto hasta ese punto.</p><button class="btn" data-act="recheck">Probar de nuevo</button>`;
-    const bad = r.segs.filter(s => s.sev >= 2), to = c.pts[c.pts.length - 1];
+    const bad = r.segs.filter(s => s.risk >= 2), to = c.pts[c.pts.length - 1];
     return `<div class="verdict v-${r.level}">${SIGN[r.level]}<div><h2>${r.title}</h2><p>${r.why.map(esc).join('. ')}.</p></div></div>
       ${head}
+      ${c.rt.avoids ? `<p>El camino más corto está cerrado (${esc([...new Set(c.rt.avoids)].slice(0, 2).join('; '))}). Este da la vuelta por otro lado: ${fmtKm(Math.max(0, c.rt.more))} más.</p>` : ''}
       ${c.skip.length ? `<p class="note">Sin contar ${esc(c.skip.join(', '))}. Para revisar ese desvío, tocá el lugar en el día.</p>` : ''}
       <div class="facts"><div><b>${fmtKm(c.rt.km)}</b><small>de ruta</small></div><div><b>${fmtDur(c.rt.h)}</b><small>sin paradas ni nieve</small></div><div><b>${hUTC(r.arrive)}</b><small>${r.sun ? (r.dark ? 'llegás de noche' : `anochece ${hm(r.sun.set)}`) : 'llegada'}</small></div></div>
       ${bar(r)}
@@ -271,7 +275,7 @@ view('camino', {
       ${r.points.length ? `<h3>Avisos en el camino</h3><ul class="list">${r.points.map(p => `<li><div><i class="sw" style="--c:#ffcf1f"></i><span><b>${esc(p.label)}</b><small>${esc(p.txt)}</small></span><em>km ${Math.round(p.at)}</em></div></li>`).join('')}</ul>` : ''}
       ${r.cams.length ? `<h3>Cámaras en orden de paso</h3><div class="strip cams">${r.cams.slice(0, 20).map(x => camPic(x)).join('')}</div>` : ''}
       ${r.fuel.length ? `<p>Nafta en el camino: ${r.fuel.filter((x, i, a) => !i || x.at - a[i - 1].at > 3).slice(0, 8).map(x => `${esc(x.n || 'estación')} (km ${Math.round(x.at)}${x.gas ? `, diésel ${kr(x.gas.d)}` : ''})`).join(', ')}.</p>` : ''}
-      <div class="row wrap">${go(to)}<a class="btn alt" href="https://umferdin.is/en" target="_blank" rel="noopener">Confirmar en Umferðin</a></div>
+      <div class="row wrap">${c.rt.avoids ? go(to, [1 / 3, 2 / 3].map(k => c.rt.line[Math.floor(c.rt.line.length * k)])) : go(to)}<a class="btn alt" href="https://umferdin.is/en" target="_blank" rel="noopener">Confirmar en Umferðin</a></div>
       <p class="note">Es una ayuda con datos públicos, no una garantía. El viento medio es de Veður; las ráfagas previstas, de Open-Meteo, porque Veður no las publica. El estado de rutas es el de ahora${live.roadsT ? ` (${ago(live.roadsT)})` : ''}, aunque salgas más tarde.${r.coverage < .95 && live.roads ? ` Vegagerðin informa el ${Math.round(r.coverage * 100)}% de este recorrido.` : ''} Con cierres manda siempre la barrera.</p>`;
   }
 });

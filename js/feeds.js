@@ -10,7 +10,7 @@ const pick = (o, k) => o[k] ?? o[k.toLowerCase()] ?? o[k[0].toLowerCase() + k.sl
 // código: [texto, color, gravedad]. 8 o más = no se puede pasar.
 export const COND = {
   GREIDFAERT: ['Transitable', '#2f9e6e', 0], HALKUBLETTIR: ['Placas de hielo', '#4fa8dc', 2], HALKA: ['Hielo', '#2368c9', 3],
-  FLUGHALT: ['Muy resbaladiza', '#b0109e', 5], KRAP: ['Aguanieve', '#6f93ab', 2], SNJOTHEKJA: ['Nieve en la calzada', '#8d84f0', 3],
+  FLUGHALT: ['Muy resbaladiza', '#b0109e', 5], KRAP: ['Nieve aguada en la calzada', '#6f93ab', 2], SNJOTHEKJA: ['Nieve en la calzada', '#8d84f0', 3],
   THAEFINGUR: ['Nieve pesada', '#6d43c4', 4], THUNGFAERT: ['Difícil de transitar', '#e0671c', 5], FAERT_FJALLABILUM: ['Solo 4x4 de montaña', '#96562f', 6],
   OFAERT_VEDUR: ['Intransitable por clima', '#d3172f', 8], OFAERT_ANNAD: ['Intransitable', '#d3172f', 8], LOKAD: ['Cerrada', '#d3172f', 9],
   EKKI_I_THJONUSTU: ['Sin servicio invernal', '#7f8c94', 1], OTHEKKT: ['Sin datos', '#a9b4ba', 1]
@@ -24,9 +24,15 @@ export const CLS = {
   mont: { color: '#a5686f', short: 'sin servicio', long: 'Caminos sin mantenimiento en invierno, intransitables. Casi todos son de montaña.' },
   nd: { color: '#8a979d', short: 'sin datos', long: 'Vegagerðin no informa el estado o no la mantiene en invierno.' }
 };
-const clsOf = (code, sev) => code === 'OFAERT_ANNAD' && sev < 9 ? 'mont' : sev >= 8 ? 'shut' : sev >= 4 ? 'hard' : sev >= 2 ? 'ice' : sev ? 'nd' : 'ok';
-export const EXTRA = { ALLUR_AKSTUR_BANN: 'prohibido circular', ELJAGANGUR: 'chaparrones de nieve', FAERT_FJALLABILUM: 'solo 4x4 de montaña', MOKSTUR: 'limpiando nieve', OSLETTUR_VEGUR: 'calzada irregular', OVEDUR: 'mal tiempo', SANDBYLUR: 'tormenta de arena', SKAFRENNINGUR: 'nieve volada', SNJOKOMA: 'nevando', STEINKAST: 'piedras sueltas', STORHRID: 'temporal', THOKA: 'niebla' };
-const POINTS = { VEGAVINNA: 'Obras', ALLUR_AKSTUR_BANN: 'Prohibido circular', VATNASKEMMDIR: 'Daños por agua', STEINKAST: 'Piedras sueltas', OSLETTUR_VEGUR: 'Calzada irregular', ANNAD: 'Aviso' };
+// OFAERT_ANNAD junta dos cosas: caminos que en invierno no se mantienen ("ekki í þjón.") y rutas con servicio que hoy no se pueden pasar
+const unserved = s => { const t = pick(s, 'AstandLysing'); return pick(s, 'AstandYfirbord') === 'OFAERT_ANNAD' && (t == null || /þjón/i.test(t)); };
+const clsOf = (sev, mont) => mont ? 'mont' : sev >= 8 ? 'shut' : sev >= 4 ? 'hard' : sev >= 2 ? 'ice' : sev ? 'nd' : 'ok';
+// códigos que no dicen cómo está el camino, aunque el tramo figure en la lista
+const BLIND = ['OTHEKKT', 'EKKI_I_THJONUSTU'];
+// gravedad de lo que se suma al estado del piso: una ruta sin hielo con temporal no es una ruta despejada
+const EXTRA_SEV = { STORHRID: 5, OVEDUR: 5, SANDBYLUR: 5, FAERT_FJALLABILUM: 6, SKAFRENNINGUR: 3, SNJOKOMA: 3, THOKA: 2, ELJAGANGUR: 2, STEINKAST: 2, OSLETTUR_VEGUR: 2, MOKSTUR: 2 };
+export const EXTRA = { ALLUR_AKSTUR_BANN: 'prohibido circular', ELJAGANGUR: 'chaparrones de nieve', FAERT_FJALLABILUM: 'solo 4x4 de montaña', MOKSTUR: 'limpiando nieve', OSLETTUR_VEGUR: 'calzada irregular', OVEDUR: 'viento muy fuerte', SANDBYLUR: 'tormenta de arena', SKAFRENNINGUR: 'nieve volada', SNJOKOMA: 'nevando', STEINKAST: 'piedras sueltas', STORHRID: 'tormenta de nieve', THOKA: 'niebla' };
+const POINTS = { VEGAVINNA: 'Obras', ALLUR_AKSTUR_BANN: 'Prohibido circular', VATNASKEMMDIR: 'Daños por agua', STEINKAST: 'Piedras sueltas', OSLETTUR_VEGUR: 'Calzada irregular', HOLUR_I_VEGI: 'Pozos', TONN_ALLS: 'Límite de peso', ANNAD: 'Aviso' };
 export const ROADS_OLD = 3 * 3600e3;
 export const roadsStale = () => !live.roadsT || Date.now() - live.roadsT > ROADS_OLD;
 
@@ -67,13 +73,14 @@ function useRoads(m, geo) {
   live.roads = m.segs.map(s => {
     const code = pick(s, 'AstandYfirbord') || 'OTHEKKT', extra = pick(s, 'AstandVidbotaruppl');
     const c = COND[code] || [pick(s, 'AstandLysingEn') || code, '#7f8c94', 1];
-    const ban = extra === 'ALLUR_AKSTUR_BANN';
+    const ban = extra === 'ALLUR_AKSTUR_BANN', sev = ban ? 9 : c[2], cls = clsOf(sev, !ban && unserved(s));
     return { id: pick(s, 'IdButur'), name: pick(s, 'FulltNafnButs') || pick(s, 'StuttNafnButs') || 'Tramo sin nombre', code,
-      label: ban ? 'Prohibido circular' : code === 'OFAERT_ANNAD' ? 'Intransitable, sin servicio invernal' : c[0], cls: clsOf(code, ban ? 9 : c[2]), color: CLS[clsOf(code, ban ? 9 : c[2])].color, sev: ban ? 9 : c[2],
+      label: ban ? 'Prohibido circular' : cls === 'mont' ? 'Intransitable, sin servicio invernal' : c[0], cls, color: CLS[cls].color, sev,
+      known: !!COND[code] && !BLIND.includes(code), risk: Math.max(sev, EXTRA_SEV[extra] || 0), reg: Date.parse(pick(s, 'DagsSkrad')) || 0, // reg: cuándo registró Vegagerðin este estado
       extra: !ban && EXTRA[extra] || '', geo: geo[pick(s, 'IdButur')] || null };
   }).sort((a, b) => b.sev - a.sev);
   live.points = (m.pts || []).map(p => ({ lat: +pick(p, 'Breidd'), lon: +pick(p, 'Lengd'), ban: pick(p, 'Astand') === 'ALLUR_AKSTUR_BANN',
-    label: POINTS[pick(p, 'Astand')] || pick(p, 'LysingEn') || 'Aviso', txt: pick(p, 'AthsEn') || pick(p, 'Aths') || '' })).filter(p => p.lat && p.lon);
+    label: POINTS[pick(p, 'Astand')] || pick(p, 'LysingEn') || 'Aviso', txt: pick(p, 'AthsEn') || pick(p, 'Aths') || '', is: !pick(p, 'AthsEn') && !!pick(p, 'Aths'), until: Date.parse(pick(p, 'GildirTil')) || 0 })).filter(p => p.lat && p.lon && !(p.until && p.until < Date.now())); // is: el texto está en islandés
   // varias cámaras por poste: se agrupan por lugar
   const sites = new Map();
   for (const c of m.cams || []) {
@@ -226,9 +233,9 @@ export function stationFor(p, ok = () => true) {
   return b;
 }
 // dato previsto en la estación que representa al lugar: no se promedia ni se inventa entre estaciones
-export function fcAt(p, key, i) {
+export function fcAt(p, key, i, top = 9999) { // top: altura máxima de la estación
   if (!live.grid || i < 0) return null;
-  const s = stationFor(p, x => x[key][i] != null);
+  const s = stationFor(p, x => x[key][i] != null && x.e < top);
   return s && { v: s.x[key][i], n: s.x.n, d: s.d };
 }
 export const gridAt = (p, key, i) => fcAt(p, key, i)?.v ?? null;
