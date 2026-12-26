@@ -5,7 +5,7 @@ import * as M from './map.js';
 import { state, here, view, act, onInput, open, back, render, aim, current, seg, chips, lv, lvm, SIGN, wxIcon } from './ui.js';
 import { pickAurora } from './aurora.js';
 import { forecast, stationLine, pickSpot } from './wx.js';
-import { route, analyze, at, routeGusts, openRoute } from './route.js';
+import { route, analyze, at as wayAt, routeGusts, openRoute } from './route.js';
 import { trip, dayStops } from './trip.js';
 
 const from = () => here() || M.center();
@@ -379,7 +379,7 @@ const MOON = '<svg class="moon" viewBox="0 0 30 30" aria-hidden="true"><path d="
 function table(c) {
   const k = [c.rt, c.on, live.grid, live.warnings, live.stations, Math.floor(Date.now() / 6e5)]; if (c.tab?.k.every((x, i) => x === k[i])) return c.tab.l;
   const first = c.on === today() ? nowH() + 1 : 6, last = c.on === today() ? Math.min(23, Math.max(18, nowH() + 6)) : 18, hs = [...(c.on === today() ? [null] : []), ...Array.from({ length: Math.max(0, last - first + 1) }, (_, i) => first + i)];
-  c.tab = { k, l: hs.map(h => ({ h, ...at(c.rt, depart({ on: c.on, h })) })) }; return c.tab.l;
+  c.tab = { k, l: hs.map(h => ({ h, ...wayAt(c.rt, depart({ on: c.on, h })) })) }; return c.tab.l;
 }
 const gustOf = x => x.missGust ? null : x.om?.g ?? null, meanOf = x => x.missWind ? null : x.wind?.f ?? null;
 function when(c) {
@@ -389,7 +389,7 @@ function when(c) {
   const say = !best || l.length < 2 ? '' : best.risk > 2 ? `${name} no hay una buena hora: ${val(best) >= (blow ? 25 : 20) ? `${what} de ${spd(Math.min(...all.map(val)))} ${U()} o más todo el día` : 'hay alerta roja todo el día'}.`
     : `${name} ${best.risk > 1 ? 'lo menos malo es' : 'conviene'} salir ${hour(best)}: ${what} de hasta ${spd(val(best))} ${U()} y llegás de ${best.dark ? 'noche' : 'día'}.`;
   return `${c.date ? '' : seg('dday', [0, 1, 2].map(n => [plus(n), ['Hoy', 'Mañana', 'Pasado'][n]]), c.on)}
-    <div class="go"><p><b>${say || `${name}, a qué hora salir`}</b>${say && !blow ? ' Sin ráfagas para ese día: ordenado por viento medio.' : ''}${shut && say ? ' Eso vale si abre la ruta: como está ahora, no se puede pasar.' : ''}</p>
+    <div class="leave"><p><b>${say || `${name}, a qué hora salir`}</b>${say && !blow ? ' Sin ráfagas para ese día: ordenado por viento medio.' : ''}${shut && say ? ' Eso vale si abre la ruta: como está ahora, no se puede pasar.' : ''}</p>
     <div class="strip dep" role="group" aria-label="A qué hora salir" data-aim>${l.map(x => { const v = val(x); return `<button data-act="dep:${x.h ?? 'now'}" aria-pressed="${x.h === c.h}" aria-label="Salir ${hour(x)}: ${v == null ? 'sin dato' : `${what} de hasta ${spd(v)} ${U()}`}${x.al ? `, alerta ${ALERT[x.al]} de Veður` : ''}${x.dark ? ', llegás de noche' : ''}"><small>${x.h == null ? 'Ahora' : x.h + ' h'}</small>${v == null ? '<b class="g none">s/d</b>' : `<b class="g g${x.risk}">${spd(v)}</b>`}${x.dark ? MOON : ''}</button>`; }).join('')}</div>
     <p class="note">${blow ? 'Peor ráfaga' : 'Viento medio más fuerte'} del camino, ${U()}. ${l.some(x => x.dark) ? 'La luna: llegás de noche.' : ''}${c.on === today() ? '' : ' El estado de la ruta es el de ahora.'}</p></div>`;
 }

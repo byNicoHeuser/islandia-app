@@ -182,7 +182,7 @@ input[type=range]{flex:1;height:44px;accent-color:var(--lupin)}
 
 /* a qué hora salir */
 #extra .from{max-width:150px}#head:has(.from) #title{font-size:19px;overflow-wrap:anywhere}
-.go{display:grid;gap:6px}.go .strip{gap:4px}.go .note{font-size:13px}.go p b{font-weight:750}
+.leave{display:grid;gap:6px}.leave .strip{gap:4px}.leave .note{font-size:13px}.leave p b{font-weight:750}
 .dep button{flex:none;width:52px;min-height:72px;padding:7px 0 3px;border-radius:12px;background:var(--well);display:flex;flex-direction:column;align-items:center;gap:3px}
 .dep small{font-weight:650;color:inherit;font-variant-numeric:tabular-nums}.dep .g{min-width:40px;font-variant-numeric:tabular-nums}.dep .none{background:none;color:var(--soft);font-weight:650}
 .dep [aria-pressed=true]{background:var(--paper);box-shadow:inset 0 0 0 2.5px var(--lupin)}.dep [aria-pressed=true] small{color:var(--lupin);font-weight:800}
