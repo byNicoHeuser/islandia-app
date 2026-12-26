@@ -133,7 +133,11 @@ html[data-snap=mid] #fabs,html[data-sub] #fabs{display:none}
 .cam{flex:none;width:168px;text-align:left;font-size:14px;font-weight:650;line-height:1.25}
 .cam img{display:block;width:168px;height:112px;object-fit:cover;border-radius:10px;background:var(--well);margin-bottom:5px}
 .shots{display:grid;gap:12px}.shots figure{margin:0}.shots img{display:block;width:100%;min-height:180px;border-radius:12px;background:var(--well)}.shots figcaption{font-size:14.5px;padding-top:4px}
-.off img{visibility:hidden}.cam.off,figure.off{position:relative}.off::before{content:"Imagen no disponible";position:absolute;top:44px;left:0;width:100%;text-align:center;font-size:13.5px;color:var(--soft)}
+.gone{display:none}figure.off img{display:none}figure.off .gone{display:flex;align-items:center;justify-content:center;gap:10px;min-height:80px;border-radius:12px;background:var(--well);color:var(--soft)}.gone .btn{align-self:center;background:var(--paper)}
+/* pasar de cámara sin volver a la lista */
+#body:has(.camnav){padding-bottom:0}.camnav{position:sticky;bottom:0;display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:0 -18px;padding:8px 18px 10px;background:var(--paper)}
+.camnav .btn{align-self:stretch;min-height:52px;flex-direction:column;padding:5px 8px 1px;line-height:1.2}.camnav small{color:inherit;font-weight:600}.camnav span{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cam.off img{visibility:hidden}.cam.off{position:relative}.cam.off::before{content:"Imagen no disponible";position:absolute;top:44px;left:0;width:100%;text-align:center;font-size:13.5px;color:var(--soft)}
 .meas{display:flex;justify-content:space-between;gap:14px;padding:10px 12px 8px;background:var(--well);border-radius:12px;font-size:15px}.meas>span:last-child{text-align:right;flex:none}
 
 /* lo gris, dicho con palabras */

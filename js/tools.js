@@ -1,5 +1,5 @@
 // Herramientas del mapa: Rutas, Clima, Parking, Cerca, un lugar, el camino y SOS.
-import { $, esc, store, on, km, fmtKm, fmtDur, plural, hUTC, hm, dayLabel, isoDay, ago, toast, copy, navUrl, appleUrl, U, inIceland, emit, pad2, spd, DIAS } from './core.js';
+import { $, $$, esc, store, on, km, fmtKm, fmtDur, plural, hUTC, hm, dayLabel, isoDay, ago, toast, copy, navUrl, appleUrl, U, inIceland, emit, pad2, spd, DIAS } from './core.js';
 import { live, CLS, openHours, roadsStale, nearest, pointForecast, SERV, loadServices, loadGas, campShut, loadRoads, searchPlaces, ALERT } from './feeds.js';
 import * as M from './map.js';
 import { state, here, view, act, onInput, open, back, render, aim, current, seg, chips, lv, lvm, SIGN, wxIcon } from './ui.js';
@@ -31,7 +31,7 @@ function onRing(p) {
   const a = Math.round(p.lat * 100), b = Math.round(p.lon * 50); for (let i = -1; i < 2; i++) for (let j = -1; j < 2; j++) if (nearRing.c.has((a + i) + ',' + (b + j))) return true; return false;
 }
 view('rutas', {
-  title: 'Estado de rutas', snap: 'peek', peek: 250, layers: () => ['roads', 'roads-mont', 'roads-case', 'roads-closed', 'points', 'cams'],
+  title: 'Estado de rutas', snap: 'peek', peek: 250, after() { const e = lastCam && $(`.cams [data-act="cam:${CSS.escape(lastCam)}"]`, $('#body')); if (e) e.parentNode.scrollLeft = e.offsetLeft - 18; }, layers: () => ['roads', 'roads-mont', 'roads-case', 'roads-closed', 'points', 'cams'],
   html() {
     if (!live.roads) return `<p class="lead">${live.roadsTried ? 'No se pudo bajar el estado de rutas.' : 'Bajando el estado de rutas…'}</p><div class="row wrap"><button class="btn" data-act="reload">Probar de nuevo</button><a class="btn alt" href="https://umferdin.is/en" target="_blank" rel="noopener">Abrir Umferðin</a></div>`;
     const seen = live.roads.filter(ring ? r => RING.has(r.id) : r => r.geo && r.geo.some(l => l.some((c, i) => i % 3 === 0 && M.inView({ lat: c[0], lon: c[1] }))));
@@ -79,15 +79,34 @@ view('tramo', {
 act('point', i => { const p = live.points[i]; if (p) { M.flyTo(p, 10); open('aviso', p); } });
 view('aviso', { title: a => a.label, snap: 'peek', html: a => `<p class="lead">${esc(a.txt || 'Vegagerðin marcó un aviso en este punto.')}</p><p class="note">Vegagerðin, ${ago(live.roadsT)}.</p>` });
 
-act('cam', id => { const c = live.cams.find(x => x.id === id); if (c) { M.flyTo(c, 10); open('camara', c); } });
+// Las cámaras de una tira se miran una tras otra. `i`, cuál se está viendo; `box`, de qué tira salió: al volver queda en la última vista
+act('cam', (id, b) => openCam(id, b.closest?.('.strip')));
+function openCam(id, box) {
+  const c = live.cams.find(x => x.id === id), cards = box ? $$('[data-act^="cam:"]', box) : []; if (!c) return;
+  const ids = [...new Set(cards.map(x => x.dataset.act.slice(4)))], way = check()?.res?.cams || [], list = ids.map(k => ({ id: k, at: way.find(x => x.id === k)?.at }));
+  M.flyTo(c, 10); open('camara', { c, list, i: ids.indexOf(id), box: $$('.strip', $('#body')).indexOf(box), w: cards[1] ? cards[1].offsetLeft - cards[0].offsetLeft : 0 });
+}
+let lastCam = null; // en Rutas la lista se rehace cuando el mapa termina de volver: hasta entonces se recuerda la cámara
+const camAt = (a, n) => live.cams.find(x => x.id === a.list[a.i + n]?.id);
+function camGo(n) { const a = current().args, c = current().name === 'camara' && camAt(a, n); if (c) { M.flyTo(c, 10); open('camara', { ...a, c, i: a.i + n }, { replace: true, to: $('#sheet').dataset.snap }); } }
+act('camgo', n => camGo(+n));
+act('camtry', b => { const f = b.closest('figure'), i = $('img', f); f.classList.remove('off'); i.src = i.src.replace(/&r=\d+$/, '') + '&r=' + Date.now(); });
 view('camara', {
-  title: a => a.n, snap: 'mid',
-  html(c) {
-    const s = nearest(live.stations, c);
-    return `<div class="shots">${c.shots.map(x => `<figure><img src="${esc(camUrl(x.url))}" alt="Cámara ${esc(c.n)} ${esc(x.txt)}" data-cam><figcaption>${esc(x.txt)}</figcaption></figure>`).join('')}</div>
-      ${s && s.d < 15 ? stationLine(s) : ''}<div class="row wrap"><button class="btn" data-act="check:${c.lat}:${c.lon}:${encodeURIComponent(c.n)}">¿Cómo está el camino hasta acá?</button></div><p class="note">Imagen de Vegagerðin. De noche puede verse oscura.</p>`;
+  title: a => a.c.n, snap: 'mid',
+  enter(a) { const n = camAt(a, 1); if (n) new Image().src = camUrl(n.shots[0].url); }, // la que sigue ya queda bajada
+  leave(a) { const p = a && current(); if (p?.strips && a.box >= 0) { p.strips[a.box] = a.i * a.w; p.focus = 'cam:' + a.c.id; } if (p?.name === 'rutas' && a.list.length > 1) lastCam = a.c.id; },
+  html({ c, list, i }) {
+    const s = nearest(live.stations, c), many = list.length > 1, nav = (n, t) => { const x = camAt({ list, i }, n); return `<button class="btn alt" data-act="camgo:${n}" ${x ? '' : 'disabled'}><small>${t}</small><span>${x ? esc(x.n) : n < 0 ? 'Es la primera' : 'Es la última'}</span></button>`; };
+    return `${many ? `<p class="note">${i + 1} de ${list.length}${list[i].at != null ? `, km ${Math.round(list[i].at)} del camino` : dist(c) ? `, a ${dist(c)}` : ''}</p>` : ''}
+      <div class="shots">${c.shots.map(x => `<figure><img src="${esc(camUrl(x.url))}" alt="Cámara ${esc(c.n)} ${esc(x.txt)}" data-cam><div class="gone">Sin imagen. <button class="btn alt" data-act="camtry">Probar de nuevo</button></div><figcaption>${esc(x.txt)}</figcaption></figure>`).join('')}</div>
+      ${s && s.d < 15 ? stationLine(s) : ''}<div class="row wrap"><button class="btn" data-act="check:${c.lat}:${c.lon}:${encodeURIComponent(c.n)}">¿Cómo está el camino hasta acá?</button></div><p class="note">Imagen de Vegagerðin. De noche puede verse oscura.</p>
+      ${many ? `<div class="camnav">${nav(-1, 'Anterior')}${nav(1, 'Siguiente')}</div>` : ''}`;
   }
 });
+// deslizar la foto de costado hace lo mismo que los botones
+let slide = null;
+$('#body').addEventListener('touchstart', e => { const t = e.touches[0]; slide = e.touches.length === 1 && e.target.closest('.shots') ? { x: t.clientX, y: t.clientY } : null; }, { passive: true });
+$('#body').addEventListener('touchend', e => { if (!slide) return; const t = e.changedTouches[0], dx = t.clientX - slide.x, dy = t.clientY - slide.y; slide = null; if (Math.abs(dx) > 50 && Math.abs(dx) > 2 * Math.abs(dy)) camGo(dx < 0 ? 1 : -1); }, { passive: true });
 document.addEventListener('error', e => { if (e.target.dataset?.cam !== undefined) e.target.closest('.cam, figure')?.classList.add('off'); }, true);
 
 /* ================= PARKING ================= */
@@ -409,7 +428,7 @@ on('maptap', ({ hit, lat, lon }) => {
   M.reveal({ lat, lon });
   if (hit) {
     const { layer, id } = hit;
-    if (layer === 'cams') { const c = live.cams.find(x => x.id === String(id)); if (c) return open('camara', c); }
+    if (layer === 'cams') { const c = live.cams.find(x => x.id === String(id)); if (c) return openCam(c.id, check() && $(`[data-act="cam:${CSS.escape(c.id)}"]`, $('#body'))?.closest('.strip')); }
     if (layer === 'parks') return open('pago', { i: id });
     if (layer === 'camps') { const c = camp(id); if (c) return open('camping', c); }
     if (layer === 'services') { const s = live.services[id]; return place({ lat: s.lat, lon: s.lon, n: s.n || SERV[s.k], serv: s }); }
@@ -427,5 +446,5 @@ on('wx', () => { recheck(); if (['clima', 'lugar', 'tramo', 'camara', 'viaje', '
 on('roads', () => { live.roadsTried = true; drawRoads(); M.drawStations(); recheck(); if (['rutas', 'lugar', 'camara'].includes(current().name)) render(); });
 on('svc', () => { if (['rutas', 'tramo', 'camino', 'sos'].includes(current().name)) render(); });
 on('services', () => { live.servTried = true; drawServ(); recheck(); if (['cerca', 'lugar', 'sos'].includes(current().name)) render(); });
-let mv; on('mapmove', () => { clearTimeout(mv); mv = setTimeout(() => { if (current().name === 'rutas' || (['parking', 'cerca'].includes(current().name) && !here())) render(); }, 180); });
+let mv; on('mapmove', () => { clearTimeout(mv); mv = setTimeout(() => { if (current().name === 'rutas' || (['parking', 'cerca'].includes(current().name) && !here())) render(); lastCam = null; }, 180); });
 export { loadRoads };
