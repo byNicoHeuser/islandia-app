@@ -255,6 +255,8 @@ export function paintField(f) {
   for (const [x, y] of [[W, 0], [0, H]]) { const d = g.createLinearGradient(0, 0, x, y); d.addColorStop(0, '#0000'); d.addColorStop(.09, '#000'); d.addColorStop(.91, '#000'); d.addColorStop(1, '#0000'); g.fillStyle = d; g.fillRect(0, 0, W, H); }
   g.globalCompositeOperation = 'source-over'; upload();
 }
+// el color de otra hora queda apagado mientras baja el que corresponde
+export const dim = on => { if (ready && map.getLayer('field')) map.setPaintProperty('field', 'raster-opacity', on ? .35 : .92); };
 export function clearField() { cv.getContext('2d').clearRect(0, 0, W, H); upload(); }
 // MapLibre copia el lienzo a la placa solo mientras "se reproduce": se prende un instante y se apaga
 function upload() { const s = map.getSource('field'); if (!s) return; s.play(); clearTimeout(hold); hold = setTimeout(() => map.getSource('field')?.pause(), 150); }

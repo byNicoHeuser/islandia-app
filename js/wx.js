@@ -61,7 +61,7 @@ act('wxhour', h => { stop(); hour = +h; if (current().name === 'clima') { drawFi
 /* ---------- mapa del clima ---------- */
 // cada mapa es una hora de un modelo; `shown` es el que se ve y `state`, si el pedido está bajando o falló
 let obsTemp = false, painted = 0; // de qué copia de Veður son los números dibujados
-let shown = null, state = 'load', want = 0, soon = 0, late = false; // late: se ve uno guardado y todavía no se sabe si hay otro más nuevo
+let shown = null, shownAt = 0, state = 'load', want = 0, soon = 0, late = false; // late: se ve uno guardado y todavía no se sabe si hay otro más nuevo
 const val = (f, v) => f.mode === 'wind' ? Math.hypot(v[0], v[1]) : v[0];
 const write = { wind: v => `${spd(v)}`, gust: v => `${spd(v)}`, temp: v => `${Math.round(v)}°`, rain: v => v < .05 ? '' : mm(v), sky: v => `${Math.round(v)}%` };
 const from = v => (Math.atan2(-v[0], -v[1]) * 180 / Math.PI + 360) % 360; // de dónde viene
@@ -72,37 +72,46 @@ const VK = { wind: 'f', temp: 't', sky: 'c' };
 const vAt = (p, i) => i < 0 ? null : mode === 'rain' ? p.p[i] == null ? null : p.p[i] + (p.s[i] || 0) : VK[mode] ? p[VK[mode]][i] : null;
 const vedurNums = () => { const i = hourIdx(when()); return (live.grid?.pts || []).map(p => ({ p, v: vAt(p, i) })).filter(x => x.v != null); };
 const vedurHere = p => { const i = hourIdx(when()), n = live.grid && nearest(live.grid.pts, p, x => vAt(x, i) != null); return n && n.d < 10 ? vAt(n.x, i) : null; };
+// ¿el color que se ve es de esta capa y esta hora? Mientras baja el que corresponde, el anterior queda apagado
+const matches = () => !!shown && shown.mode === mode && shownAt === when();
 function drawPin() {
-  if (!spot) return; const v = mode !== 'obs' && shown && shown.mode === mode && valueAt(shown, spot), of = v ? vedurHere(spot) : null, t = v ? write[mode](of ?? val(shown, v)) || '0' : '';
+  if (!spot) return; const of = mode === 'obs' ? null : vedurHere(spot), v = of == null && matches() && valueAt(shown, spot), t = of != null ? write[mode](of) || '0' : v ? write[mode](val(shown, v)) || '0' : '';
   M.drawPin(spot.me && !t ? null : { ...spot, l: t && t + (mode === 'wind' || mode === 'gust' ? ' ' + U() : mode === 'rain' ? ' mm' : '') });
 }
-function paint(f) {
-  shown = f; state = 'ok'; painted = live.grid?.t || 0; M.paintField(f); flow(uv(f)); drawPin();
-  const arrows = still() && uv(f), i = arrows ? [] : vedurNums();
-  if (i.length) return M.drawNums(i.map(({ p, v }) => ({ lat: p.lat, lon: p.lon, l: write[mode](v), o: mode === 'rain' ? -v : p.e > 400 ? 1 : 0 })).filter(x => x.l));
-  M.drawNums((arrows ? GRID : M.TOWNS).map(p => ({ p, v: valueAt(f, p) })).filter(x => x.v).map(({ p, v }) => ({ ...p, l: write[mode](val(f, v)), f: arrows ? val(f, v) : 0, d: arrows ? from(f.mode === 'gust' ? v.slice(1) : v) : null })));
+// Los números no esperan al color: los de Veður ya están en el teléfono. Del modelo salen solo donde Veður no publica (ráfagas) o si falta su pronóstico
+function paintNums() {
+  painted = live.grid?.t || 0; const arrows = still() && (mode === 'wind' || mode === 'gust'), own = mode === 'obs' ? [] : vedurNums();
+  if (own.length) { const i = hourIdx(when()); return M.drawNums(own.map(({ p, v }) => ({ lat: p.lat, lon: p.lon, l: write[mode](v), o: mode === 'rain' ? -v : p.e > 400 ? 1 : 0, f: v, d: arrows ? p.d[i] : null })).filter(x => x.l)); }
+  M.drawNums(!matches() ? [] : (arrows ? GRID : M.TOWNS).map(p => ({ p, v: valueAt(shown, p) })).filter(x => x.v).map(({ p, v }) => ({ ...p, l: write[mode](val(shown, v)), f: arrows ? val(shown, v) : 0, d: arrows ? from(mode === 'gust' ? v.slice(1) : v) : null })));
 }
-function wipe() { shown = null; M.clearField(); flow(null); M.drawNums([]); drawPin(); }
-const status = () => state === 'fail' ? navigator.onLine === false ? 'Sin señal: esta hora no quedó guardada' : 'No se pudo bajar este mapa' : state === 'load' ? 'Bajando el mapa…' : shown && late ? 'Buscando un cálculo más nuevo…' : '';
+function paint(f, t = shownAt) { shown = f; shownAt = t; state = 'ok'; M.paintField(f); M.dim(!matches()); flow(matches() ? uv(f) : null); paintNums(); drawPin(); }
+function wipe() { shown = null; M.clearField(); flow(null); paintNums(); drawPin(); }
+const status = () => {
+  const own = vedurNums().length, off = navigator.onLine === false;
+  if (state === 'fail') return mode === 'gust' ? off ? 'Sin señal: no hay ráfagas guardadas para esta hora' : 'No se pudieron bajar las ráfagas' : off ? own ? 'Sin señal: números de Veður guardados, sin color' : 'Sin señal: esta hora no quedó guardada' : own ? 'No se pudo bajar el color. Los números son de Veður' : 'No se pudo bajar este mapa';
+  return state === 'load' ? own ? 'Bajando el color…' : mode === 'gust' ? 'Bajando las ráfagas…' : 'Bajando el mapa…' : shown && late ? 'Buscando un cálculo más nuevo…' : '';
+};
 function showStatus() { const e = $('#wxst'); if (e) e.textContent = status(); }
 export async function drawField() {
   settle(); const k = ++want, m = mode, t = when(); clearTimeout(soon); forget(); // lo que se bajaba para otra hora u otra capa ya no hace falta
   if (m === 'obs') { state = 'ok'; wipe(); return; }
-  // otra capa no puede quedar pintada con la escala nueva; otra hora sí espera sobre la anterior
-  const slow = setTimeout(() => { if (k !== want) return; state = 'load'; if (shown && shown.mode !== m) wipe(); showStatus(); }, 120);
+  if (vedurNums().length) { paintNums(); if (spot && vedurHere(spot) != null) drawPin(); } // al instante; el resto espera un momento, por si el mapa ya está listo
+  // otra capa no puede quedar pintada con la escala nueva; el color de otra hora sí queda, apagado, hasta que llegue el suyo
+  const slow = setTimeout(() => { if (k !== want) return; state = 'load'; if (shown && shown.mode !== m) wipe(); else if (shown && !matches()) { M.dim(true); flow(null); } paintNums(); drawPin(); showStatus(); }, 120);
   try {
     const f = await frame(m, t); if (k !== want || current().name !== 'clima') return;
-    late = !asked && !fresh(f); paint(f); foot();
+    late = !asked && !fresh(f); paint(f, t); foot();
     // las horas que siguen, para que mover la barra sea inmediato; recién después, el relieve
     if (!playing) soon = setTimeout(() => { if (k === want) next(m, t).then(M.relief); }, 300);
-  } catch { if (k === want) { state = 'fail'; wipe(); } }
+  } catch { if (k === want) { state = 'fail'; wipe(); foot(); } }
   finally { clearTimeout(slow); if (k === want) showStatus(); }
 }
 // la hora siguiente sale primero. Se piden de nuevo en cada cambio: `frame` no baja dos veces lo mismo
 const next = (m, t) => Promise.allSettled(navigator.connection?.saveData ? [] : [1, 2].map(n => frame(m, t + n * HOUR, n)));
 const credit = () => {
-  if (!shown) return ''; const own = !(still() && uv(shown)) && vedurNums().length;
-  return `${own ? `<b>Números: Veður</b>, pronóstico en sus estaciones, calculado ${ago(live.grid.run)}. <b>Color de fondo:</b>` : `${mode === 'gust' ? 'Veður no publica ráfagas previstas. ' : ''}<b>Números y color:</b>`} modelo ${MODEL[shown.m]}, calculado ${ago(shown.ref)}${Math.abs(shown.t - when()) >= HOUR ? `, dato de las ${hUTC(shown.t)}` : ''}. Al tocar un punto ves el valor de Veður si hay una estación a menos de 10 km; si no, el del modelo.`;
+  const own = vedurNums().length, c = matches() ? `modelo ${MODEL[shown.m]}, calculado ${ago(shown.ref)}${Math.abs(shown.t - when()) >= HOUR ? `, dato de las ${hUTC(shown.t)}` : ''}.` : '';
+  if (!own && !c) return '';
+  return `${own ? `<b>Números: Veður</b>, pronóstico en sus estaciones, calculado ${ago(live.grid.run)}. ${c && '<b>Color de fondo:</b>'}` : `${mode === 'gust' ? 'Veður no publica ráfagas previstas. ' : ''}<b>Números y color:</b>`} ${c} ${own && c ? 'Al tocar un punto ves el valor de Veður si hay una estación a menos de 10 km; si no, el del modelo.' : ''}`;
 };
 function foot() { const e = $('#wxcr'); if (e) e.innerHTML = credit(); }
 const layers = () => ['alerts', 'alerts-line', ...(mode === 'obs' ? ['stations'] : ['field', 'hill', 'coast', 'glacier', still() && (mode === 'wind' || mode === 'gust') ? 'wind' : 'nums'])];
@@ -187,7 +196,7 @@ export function warnHtml() {
 }
 act('alerts', async b => { if (b) b.disabled = true; await loadVedur(); });
 const auroraHtml = () => '<h3>Auroras</h3><button class="btn alt" data-act="auroras">Ver dónde hay más chance esta noche</button>';
-on('wx', () => { M.drawStations(obsTemp && mode === 'obs'); M.drawAlerts(live.warnings || []); if (shown && current().name === 'clima' && live.grid && painted !== live.grid.t) paint(shown); });
+on('wx', () => { M.drawStations(obsTemp && mode === 'obs'); M.drawAlerts(live.warnings || []); if (current().name === 'clima' && live.grid && painted !== live.grid.t) { paintNums(); drawPin(); foot(); showStatus(); } });
 on('runs', () => { if (current().name !== 'clima' || playing || mode === 'obs' || !runs[0]) return; if (!shown || !fresh(shown)) drawField(); else { late = false; showStatus(); } });
 on('mapstyle', () => { if (shown && current().name === 'clima') paint(shown); });
 
