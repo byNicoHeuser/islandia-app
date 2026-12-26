@@ -1,9 +1,7 @@
 // Mapa: estilo propio sobre teselas vectoriales de OpenFreeMap, con una base mínima incluida en la app.
-import * as ml from '../vendor/maplibre-gl.mjs';
-import { emit, on, km, rad, windLvl, spd } from './core.js';
+import { $, emit, on, km, rad, windLvl, spd } from './core.js';
 import { live, SERV } from './feeds.js';
 import { BOX, W, H } from './grid.js';
-ml.setWorkerUrl(new URL('../vendor/maplibre-gl-worker.mjs', import.meta.url).href);
 
 const dark = matchMedia('(prefers-color-scheme: dark)');
 const PAL = {
@@ -13,6 +11,9 @@ const PAL = {
 export let C = PAL[dark.matches ? 'dark' : 'light'];
 const FONT = ['Overpass Semi'], BOLD = ['Overpass Heavy'];
 const abs = p => new URL('../' + p, import.meta.url).href;
+// MapLibre (270 KB y sus estilos) baja aparte: el estado de rutas del panel no lo espera. Con mala señal se insiste hasta que llegue
+const again = async (f, n = 0) => { try { return await f(n); } catch { await new Promise(ok => setTimeout(ok, 3000)); return again(f, n + 1); } };
+const lib = Promise.all([again(n => import('../vendor/maplibre-gl.mjs' + (n ? '?' + n : ''))), again(() => new Promise((onload, onerror) => $('link[rel=stylesheet]').before(Object.assign(document.createElement('link'), { rel: 'stylesheet', href: abs('vendor/maplibre-gl.css'), onload, onerror }))))]).then(l => l[0]);
 const FC = f => ({ type: 'FeatureCollection', features: f || [] });
 const pt = (p, props) => ({ type: 'Feature', properties: props, geometry: { type: 'Point', coordinates: [p.lon, p.lat] } });
 const line = (coords, props) => ({ type: 'Feature', properties: props || {}, geometry: { type: 'LineString', coordinates: coords } });
@@ -150,10 +151,29 @@ async function loadBase() {
     if (ready) map.getSource('base')?.setData(baseData);
   } catch {}
 }
-export function initMap() {
-  loadBase();
-  map = new ml.Map({ container: 'map', style: style(), bounds: mainBounds, maxBounds: [[-62, 30], [24, 79]], minZoom: 3.6, maxZoom: 18, dragRotate: false, pitchWithRotate: false, attributionControl: false });
-  map.touchZoomRotate.disableRotation();
+// Cámara de reserva hasta que arranca MapLibre: hace sus mismas cuentas (Mercator, mundo de 512 px), así el panel ya sabe qué se ve y a qué distancia, y el mapa nace en esa posición
+function stub() {
+  const el = $('#map'), hold = el.appendChild(document.createElement('i')), calls = []; let z = 5, x = 0, y = 0;
+  const side = () => 512 * 2 ** z, at = ([lon, lat]) => [(lon + 180) / 360, (1 - mercY(lat) / Math.PI) / 2], mx = () => el.clientWidth / 2, my = () => el.clientHeight / 2;
+  const unproject = ([a, b]) => ({ lng: (x + (a - mx()) / side()) * 360 - 180, lat: (2 * Math.atan(Math.exp(Math.PI * (1 - 2 * (y + (b - my()) / side())))) - Math.PI / 2) * 180 / Math.PI });
+  return {
+    unproject, getZoom: () => z, getCenter: () => unproject([mx(), my()]),
+    project: c => { const [a, b] = at(c); return { x: mx() + (a - x) * side(), y: my() + (b - y) * side() }; },
+    easeTo({ center, zoom = z, offset = [0, 0] }) { if (center) [x, y] = at(center); z = zoom; x -= offset[0] / side(); y -= offset[1] / side(); },
+    fitBounds([so, ne], { padding: p, maxZoom }) {
+      const [a, d] = at(so), [c, b] = at(ne); z = Math.min(maxZoom, Math.log2(Math.min((el.clientWidth - p.left - p.right) / (c - a), (el.clientHeight - p.top - p.bottom) / (d - b)) / 512));
+      x = (a + c) / 2 + (p.right - p.left) / 2 / side(); y = (b + d) / 2 + (p.bottom - p.top) / 2 / side();
+    },
+    // lo que se pida antes de tiempo (avisos, el lienzo del viento) pasa al mapa de verdad
+    on: (...a) => { calls.push(a); }, getSource() {}, getLayer() {}, getCanvas: () => hold,
+    pass(to) { calls.forEach(a => to.on(...a)); while (hold.nextSibling && hold.nextSibling !== to.getCanvasContainer()) to.getCanvas().after(hold.nextSibling); hold.remove(); }
+  };
+}
+export async function initMap() {
+  const early = map = stub(); loadBase();
+  const ml = await lib; ml.setWorkerUrl(abs('vendor/maplibre-gl-worker.mjs')); C = PAL[dark.matches ? 'dark' : 'light'];
+  map = new ml.Map({ container: 'map', style: style(), center: early.getCenter(), zoom: early.getZoom(), maxBounds: [[-62, 30], [24, 79]], minZoom: 3.6, maxZoom: 18, dragRotate: false, pitchWithRotate: false, attributionControl: false, transformRequest: noteTile });
+  early.pass(map); map.touchZoomRotate.disableRotation();
   map.addControl(new ml.AttributionControl({ compact: true }), 'top-right');
   map.once('idle', () => document.querySelector('.maplibregl-ctrl-attrib')?.classList.remove('maplibregl-compact-show'));
   const setup = async () => {
@@ -167,8 +187,13 @@ export function initMap() {
   map.on('error', () => {}); // sin señal las teselas fallan: queda la base
   map.on('click', onTap);
   map.on('moveend', () => emit('mapmove'));
+  map.on('idle', () => { emit('mapidle'); keepTiles(); });
   dark.addEventListener('change', () => { C = PAL[dark.matches ? 'dark' : 'light']; ready = false; omtOk = false; map.setStyle(style(), { diff: false }); });
 }
+// Primera visita: los mosaicos bajan antes de que haya service worker y no quedarían guardados. Cuando ya está, se le piden de nuevo: salen de la memoria del navegador, sin gastar señal
+const loose = new Set(), sw = navigator.serviceWorker;
+function noteTile(url) { if (!sw?.controller && /openfreemap|elevation-tiles/.test(url)) loose.add(url); }
+export function keepTiles() { if (sw?.controller) for (const u of loose) { loose.delete(u); fetch(u, { cache: 'force-cache' }).catch(() => {}); } }
 function baseVisible() { if (ready) for (const l of ['b-sea', 'b-ice', 'b-road', 'b-label']) map.setLayoutProperty(l, 'visibility', omtOk ? 'none' : 'visible'); }
 export function setData(k, features) { data[k] = FC(features); if (ready) map.getSource(k)?.setData(data[k]); }
 function setVis(k, v) { shown[k] = v; if (ready && map.getLayer(k)) map.setLayoutProperty(k, 'visibility', v ? 'visible' : 'none'); }
@@ -256,8 +281,8 @@ const calm = matchMedia('(prefers-reduced-motion: reduce)');
 export const flyTo = (p, zoom) => map.easeTo({ center: [p.lon, p.lat], zoom: Math.max(map.getZoom(), zoom || 0), offset: [0, -(padBottom - 60) / 2], duration: calm.matches ? 0 : 600 });
 export function fit(coords, maxZoom = 12) {
   if (!coords.length) return;
-  const b = new ml.LngLatBounds(coords[0], coords[0]); coords.forEach(c => b.extend(c));
-  map.fitBounds(b, { padding: pads(), maxZoom, duration: calm.matches ? 0 : 600 });
+  const lon = coords.map(c => c[0]), lat = coords.map(c => c[1]);
+  map.fitBounds([[Math.min(...lon), Math.min(...lat)], [Math.max(...lon), Math.max(...lat)]], { padding: pads(), maxZoom, duration: calm.matches ? 0 : 600 });
 }
 export const zoomOut = z => { if (map.getZoom() > z + 1) map.easeTo({ zoom: z, duration: calm.matches ? 0 : 600 }); };
 export const fitIceland = () => fit(mainBounds);
