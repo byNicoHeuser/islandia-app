@@ -42,11 +42,11 @@ function table(l, G, p) {
 const noFc = () => live.grid ? '<p class="note">Veður no tiene una estación con pronóstico a menos de 40 km, o la copia guardada ya venció.</p>' : live.gridTried ? '<p class="note old">No se pudo bajar el pronóstico de Veður.</p><button class="btn alt" data-act="fcretry">Probar de nuevo</button>' : '<p class="note">Bajando pronóstico…</p>';
 act('fcretry', () => { live.gridTried = false; render(); emit('refresh'); });
 let seen = null; // el pronóstico que está en el panel, para cambiar de hora o de día sin rehacerlo todo
-// días, tabla y resumen de un lugar
-export function forecast(p) {
+// días, tabla y resumen de un lugar. `night: false`, para la pantalla que ya muestra la noche en otro lado
+export function forecast(p, { night = true } = {}) {
   settle(); const f = pointForecast(p); seen = null; if (!f) return noFc();
   const G = placeGusts(p), l = axis(f); if (at > l.at(-1).t + 6 * HOUR) at = nowHour(); // esa hora no está en este pronóstico
-  seen = { p, f, G }; return `${strip(f, G)}${table(l, G, p)}<div id="wxday">${daySum(seen)}</div>`;
+  seen = { p, f, G, night }; return `${strip(f, G)}${table(l, G, p)}<div id="wxday">${daySum(seen)}</div>`;
 }
 // lo que cayó en el día, separado: el aguanieve cuenta mitad y mitad
 function fallTxt(f, d) {
@@ -60,12 +60,12 @@ function spans(steps, G, lvl) {
   const two = out.length > 2 ? out.slice().sort((a, b) => b[1] - b[0] - a[1] + a[0]).slice(0, 2).sort((a, b) => a[0] - b[0]) : out, h = i => new Date(steps[i].t).getUTCHours();
   const t = two.map(([a, z]) => a === z ? `a las ${h(a)}` : `de ${h(a)} a ${h(z)}`).join(' y '); return t && ` ${out.length > 2 ? 'Sobre todo ' + t : t[0].toUpperCase() + t.slice(1)}.`;
 }
-function daySum({ p, f, G }) {
+function daySum({ p, f, G, night }) {
   const day = isoDay(closest(axis(f), at).t), d = f.days.find(x => x.day === day), now = today(at), sun = sunTimes(day, p.lat, p.lon), peak = d.steps.reduce((a, b) => b.f > a.f ? b : a), g = top(gustsOf(G, day)), lvl = Math.max(meanLvl(d.f), windLvl(g?.[1])), s = now && nearest(live.stations, p), fall = fallTxt(f, d);
   return `<h3>${now ? 'Hoy' : dayLong(day)}</h3>
     <div class="now">${wxIcon(now ? f.now.k : d.k)}<b class="big">${deg(now ? f.now.c : d.max)}</b><span><b>${esc(now ? f.now.w : d.w)}</b><small>${now ? 'Previsto para ahora' : `Mínima ${deg(d.min)}`}${fall ? `. ${fall}` : ''}</small></span></div>
     <p class="say s${lvl}"><b>${WIND_TXT[lvl]}.</b>${spans(d.steps, G, lvl)} Hasta ${spd(d.f)} ${U()} a las ${hUTC(peak.t)}${g ? `, con ráfagas de ${spd(g[1])} a las ${hUTC(g[0])}` : ''}.${sun ? ` Luz de ${hm(sun.rise)} a ${hm(sun.set)}.` : ''}</p>
-    ${s && s.d < 40 ? stationLine(s) : ''}
+    ${s && s.d < 40 ? stationLine(s) : ''}${night ? nightHtml(p, now ? undefined : day) : ''}
     <p class="note">Viento en ${U()}. Pronóstico de Veður para ${esc(f.n)}, a ${fmtKm(f.km)}${f.e > 300 ? ` y a ${f.e} m de altura` : ''}, calculado ${ago(live.grid.run)}.${Date.parse(day) - Date.now() > 2 * DAY ? ' Tan lejos da un dato cada 3 o 6 horas y puede cambiar bastante.' : ''} ${G === undefined ? 'Bajando las ráfagas de Open-Meteo…' : G ? 'Ráfagas de Open-Meteo (modelo de 2 km los primeros dos días).' : 'No se pudieron bajar las ráfagas de Open-Meteo.'}</p>`;
 }
 // "Esta noche": lo que hace falta saber para dormir en la van y salir a la mañana. `day`, para la noche de otro día
@@ -223,7 +223,7 @@ view('clima', {
     if (!spot) return ''; settle(); seen = null;
     if (mode === 'obs') return modes() + obsHtml();
     const f = pointForecast(spot), G = placeGusts(spot), l = axis(f); if (at > l.at(-1).t + 6 * HOUR) at = nowHour();
-    if (f) seen = { p: spot, f, G };
+    if (f) seen = { p: spot, f, G, night: true };
     return `${modes()}${dayChips(l, f, G)}${table(l, G, spot)}<div id="wxday">${f ? daySum(seen) : noFc()}</div>
       ${warnHtml()}<details id="wxcr">${credit()}</details>${auroraHtml()}
       <h3>Unidad del viento</h3>${seg('unit', [['kmh', 'km/h'], ['ms', 'm/s, como los carteles']], unit())}
