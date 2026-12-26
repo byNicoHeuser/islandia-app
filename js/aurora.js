@@ -3,7 +3,7 @@ import { $, esc, on, getData, km, fmtKm, hUTC, isoDay, DIAS, inIceland, sunAlt, 
 import { live, nearest, campShut, fcAt, hourIdx, loadKp } from './feeds.js';
 import { frame, forget, fresh, runs, valueAt, latAt, lonAt, W, H } from './grid.js';
 import * as M from './map.js';
-import { view, act, open, back, render, current, here, chips, aim } from './ui.js';
+import { view, act, open, render, current, here, chips, aim } from './ui.js';
 import { campOn } from './trip.js';
 import { askPos } from './tools.js';
 
@@ -163,7 +163,7 @@ view('auroras', {
       ${data ? chips('aurhour', [['all', 'Toda la noche'], ...data.l.map(f => [f.t, hUTC(f.t)])], hour) : ''}${body()}`;
   }
 });
-act('auroras', () => current().name === 'auroras' ? back() : open('auroras'));
+act('auroras', () => open('auroras'));
 act('aurme', () => { spot = mySpot(); paint(); render(true); });
 on('geo', () => { const h = here(); if (h && current().name === 'auroras' && (!spot || spot.auto && (!spot.me || km(spot, h) > 3))) { spot = mySpot(); if (data) paint(); render(); } });
 act('aurnight', n => { night = n; if (!spot || spot.auto) spot = mySpot(); hour = 'all'; load(); aim('.chips'); });
