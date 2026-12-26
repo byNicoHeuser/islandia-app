@@ -7,6 +7,7 @@ import { pickAurora } from './aurora.js';
 import { forecast, stationLine, pickSpot } from './wx.js';
 import { route, analyze, routeGusts } from './route.js';
 import { trip, dayStops } from './trip.js';
+import { tapAlert } from './alerts.js';
 
 const from = () => here() || M.center();
 const dist = p => { const h = here(); return h ? fmtKm(km(h, p)) : ''; };
@@ -319,6 +320,7 @@ act('share', async () => {
 on('maptap', ({ hit, lat, lon }) => {
   if (current().name === 'clima') { const s = hit && hit.layer === 'stations' && live.stations[hit.id]; if (inIceland({ lat, lon })) pickSpot(s || { lat, lon }); return; }
   if (current().name === 'auroras') return pickAurora({ lat, lon });
+  if (current().name === 'alertas') return tapAlert({ lat, lon });
   M.reveal({ lat, lon });
   if (hit) {
     const { layer, id } = hit;

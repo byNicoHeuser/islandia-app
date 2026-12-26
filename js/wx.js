@@ -1,17 +1,20 @@
 // Clima: elegir lugar, día y hora una sola vez, y verlo igual en el mapa y en el panel.
 import { $, $$, esc, on, emit, km, fmtKm, hUTC, hm, isoDay, dayLabel, ago, setUnit, unit, U, spd, windLvl, meanLvl, WIND_TXT, dirTxt, sunTimes, DIAS, pad2, sources } from './core.js';
-import { live, nearest, pointForecast, placeGusts, tonight, loadVedur, hourIdx, ALERT } from './feeds.js';
+import { live, nearest, pointForecast, placeGusts, tonight, hourIdx, ALERT } from './feeds.js';
 import { frame, forget, fresh, asked, valueAt, runs, MODEL } from './grid.js';
 import { flow, still } from './flow.js';
 import * as M from './map.js';
-import { here, view, act, onInput, open, render, pauseRender, aim, markAt, current, relayer, seg, lv, lvm, SIGN, wxIcon, arrow } from './ui.js';
+import { here, view, act, onInput, open, render, pauseRender, aim, markAt, current, relayer, seg, lv, lvm, wxIcon, arrow } from './ui.js';
 import { trip, dayStops } from './trip.js';
+import { warnHtml, alertColor, dayMark, drawAreas, spotLine, AREAS } from './alerts.js';
+export { warnHtml };
 
 const body = $('#body'), HOUR = 3600e3, DAY = 864e5, nowHour = () => Math.floor(Date.now() / HOUR) * HOUR;
 // una sola marca de tiempo para todo: la tabla, los días, el encabezado y el mapa
 let mode = 'wind', at = nowHour(), playing = null, spot = null, picked = null;
 const settle = () => { if (at < nowHour()) at = nowHour(); }; // si la hora elegida ya pasó, se corre a ahora
 const today = t => isoDay(t) === isoDay();
+export const timeNow = () => { settle(); return at; }, setTime = t => { at = Math.max(Math.floor(t / HOUR) * HOUR, nowHour()); };
 export function setDay(d) { if (!live.grid || d < isoDay() || Date.parse(d + 'T12:00:00Z') > live.grid.times.at(-1)) return false; at = d === isoDay() ? nowHour() : Date.parse(d + 'T12:00:00Z'); return true; }
 const dayName = d => d === isoDay() ? 'Hoy' : d === isoDay(Date.now() + DAY) ? 'Mañana' : DIAS[new Date(d).getUTCDay()] + ' ' + new Date(d).getUTCDate();
 const dayLong = d => { const s = new Date(d).toLocaleDateString('es', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' }); return s[0].toUpperCase() + s.slice(1); };
@@ -23,18 +26,19 @@ export const stationLine = ({ x, d }) => `<div class="meas"><span>Medido en <b>$
 const gustsOf = (G, day) => G ? [...G].filter(([t, v]) => v != null && t >= nowHour() && isoDay(t) === day) : [], top = l => l.length ? l.reduce((a, b) => b[1] > a[1] ? b : a) : null;
 const gustTag = (G, g, lvl = windLvl(g?.[1])) => g ? `<b class="g g${lvl}">ráf ${spd(g[1])}</b>` : G === undefined ? '<b class="g gx">ráf …</b>' : '';
 // días compactos de Clima: la peor ráfaga, con el color del peor de los dos niveles, el de la ráfaga o el del viento medio
-const dayChips = (l, f, G) => `<div class="strip dstrip dchips" role="group" aria-label="Día" data-aim>${[...new Set(l.map(x => isoDay(x.t)))].map(k => {
-  const d = f?.days.find(x => x.day === k), g = top(gustsOf(G, k)), lvl = Math.max(windLvl(g?.[1]), meanLvl(d?.f));
-  return `<button data-act="wxday:${k}" aria-pressed="${k === isoDay(at)}" aria-label="${esc(dayLong(k))}${d ? `: ${esc(d.w)}, viento hasta ${spd(d.f)}` : ''}${g ? `, ráfagas de ${spd(g[1])}` : ''} ${U()}"><b>${dayName(k)}</b>${gustTag(G, g, lvl) || (d ? `<b class="g g${meanLvl(d.f)}">medio ${spd(d.f)}</b>` : '')}</button>`;
+const tri = (p, k) => { const a = dayMark(p, k); return a ? [`<i class="tri al${a.color}"></i>`, `, alerta ${ALERT[a.color]}`] : ['', '']; };
+const dayChips = (l, f, G, p) => `<div class="strip dstrip dchips" role="group" aria-label="Día" data-aim>${[...new Set(l.map(x => isoDay(x.t)))].map(k => {
+  const d = f?.days.find(x => x.day === k), g = top(gustsOf(G, k)), lvl = Math.max(windLvl(g?.[1]), meanLvl(d?.f)), [mark, says] = tri(p, k);
+  return `<button data-act="wxday:${k}" aria-pressed="${k === isoDay(at)}" aria-label="${esc(dayLong(k))}${d ? `: ${esc(d.w)}, viento hasta ${spd(d.f)}` : ''}${g ? `, ráfagas de ${spd(g[1])}` : ''} ${U()}${says}"><b>${dayName(k)}</b><span>${mark}${gustTag(G, g, lvl) || (d ? `<b class="g g${meanLvl(d.f)}">medio ${spd(d.f)}</b>` : '')}</span></button>`;
 }).join('')}</div>`;
-const strip = (f, G) => `<div class="strip dstrip" role="group" aria-label="Día del pronóstico" data-aim>${f.days.map(d => { const g = top(gustsOf(G, d.day)); return `<button class="dcard w${Math.max(windLvl(g?.[1]), meanLvl(d.f))}" data-act="wxday:${d.day}" aria-pressed="${d.day === isoDay(at)}" aria-label="${esc(dayLong(d.day))}: ${esc(d.w)}, de ${deg(d.min)} a ${deg(d.max)}, viento hasta ${spd(d.f)}${g ? `, ráfagas de ${spd(g[1])}` : ''} ${U()}"><b>${dayName(d.day)}</b><span>${wxIcon(d.k)}<i>${deg(d.max)}<small>${deg(d.min)}</small></i></span><span>${lvm(d.f)}${gustTag(G, g)}</span></button>`; }).join('')}</div>`;
+const strip = (f, G, p) => `<div class="strip dstrip" role="group" aria-label="Día del pronóstico" data-aim>${f.days.map(d => { const g = top(gustsOf(G, d.day)), [mark, says] = tri(p, d.day); return `<button class="dcard w${Math.max(windLvl(g?.[1]), meanLvl(d.f))}" data-act="wxday:${d.day}" aria-pressed="${d.day === isoDay(at)}" aria-label="${esc(dayLong(d.day))}: ${esc(d.w)}, de ${deg(d.min)} a ${deg(d.max)}, viento hasta ${spd(d.f)}${g ? `, ráfagas de ${spd(g[1])}` : ''} ${U()}${says}"><b>${dayName(d.day)}${mark}</b><span>${wxIcon(d.k)}<i>${deg(d.max)}<small>${deg(d.min)}</small></i></span><span>${lvm(d.f)}${gustTag(G, g)}</span></button>`; }).join('')}</div>`;
 // La tabla por hora es la línea de tiempo: todos los días seguidos, una columna por dato. Sin pronóstico de Veður quedan las horas del modelo
 const axis = f => f ? f.days.flatMap(d => d.steps) : modelHours().map(t => ({ t }));
 function modelHours() { const l = []; for (const r of runs) for (const t of r.times) if (t >= nowHour() && t > (l.at(-1) || 0)) l.push(t); return l.length ? l : Array.from({ length: 48 }, (_, i) => nowHour() + i * HOUR); }
 const closest = (l, t, of = x => x.t) => l.reduce((a, b) => Math.abs(of(b) - t) < Math.abs(of(a) - t) ? b : a);
 function table(l, G, p) {
   const sel = closest(l, at), days = new Map(); for (const x of l) { const k = isoDay(x.t); days.set(k, [...days.get(k) || [], x]); }
-  const cell = (x, dark) => { const g = G?.get(x.t); return `<button class="${dark ? 'n' : ''}" data-act="wxhour:${x.t}" data-t="${x.t}" aria-pressed="${x === sel}" aria-label="${hUTC(x.t)}${x.w ? `, ${esc(x.w)}, ${deg(x.c)}, viento ${spd(x.f)} ${U()}${dirTxt(x.d) ? ' del ' + dirTxt(x.d) : ''}` : ''}${g != null ? `, ráfagas ${spd(g)}` : ''}${x.r ? `, ${mm(x.r)} milímetros` : ''}"><small>${pad2(new Date(x.t).getUTCHours())}</small>${x.k ? wxIcon(x.k, dark) : '<i></i>'}<b>${deg(x.c)}</b>${x.f == null ? '<i></i>' : `<b class="g g${meanLvl(x.f)}">${spd(x.f)}${x.d == null ? '' : arrow(x.d)}</b>`}${g != null ? lv(g) : `<i>${G === undefined ? '…' : ''}</i>`}<small class="mm">${x.r ? mm(x.r) : ''}</small></button>`; };
+  const cell = (x, dark) => { const g = G?.get(x.t), al = alertColor(p, x.t); return `<button class="${dark ? 'n' : ''}"${al ? ` style="--al:${al}"` : ''} data-act="wxhour:${x.t}" data-t="${x.t}" aria-pressed="${x === sel}" aria-label="${hUTC(x.t)}${x.w ? `, ${esc(x.w)}, ${deg(x.c)}, viento ${spd(x.f)} ${U()}${dirTxt(x.d) ? ' del ' + dirTxt(x.d) : ''}` : ''}${g != null ? `, ráfagas ${spd(g)}` : ''}${x.r ? `, ${mm(x.r)} milímetros` : ''}"><small>${pad2(new Date(x.t).getUTCHours())}</small>${x.k ? wxIcon(x.k, dark) : '<i></i>'}<b>${deg(x.c)}</b>${x.f == null ? '<i></i>' : `<b class="g g${meanLvl(x.f)}">${spd(x.f)}${x.d == null ? '' : arrow(x.d)}</b>`}${g != null ? lv(g) : `<i>${G === undefined ? '…' : ''}</i>`}<small class="mm">${x.r ? mm(x.r) : ''}</small></button>`; };
   return `<div class="strip hours" role="group" aria-label="Hora del pronóstico${current().name === 'clima' ? ' y del mapa' : ''}" data-aim><div class="lab" aria-hidden="true"><i></i><i></i><span>Hora</span><i></i><span>°C</span><span>Viento</span><span>Ráfaga</span><span>mm</span></div>${[...days].map(([k, h]) => {
     const s = sunTimes(k, p.lat, p.lon), t0 = Date.parse(k + 'T00:00:00Z'), gap = h.length > 1 ? (h[1].t - h[0].t) / HOUR : 1, n = dayName(k), d = new Date(k);
     return `<div class="dg" role="group" aria-label="${esc(dayLong(k))}"><b class="dn" aria-hidden="true">${n}${/ /.test(n) ? '' : `, ${DIAS[d.getUTCDay()]} ${d.getUTCDate()}`}${gap > 1 ? `<small>, cada ${gap} h</small>` : ''}</b><div>${h.map(x => cell(x, !!s && ((x.t - t0) / HOUR < s.rise || (x.t - t0) / HOUR > s.set))).join('')}</div></div>`; }).join('')}</div>`;
@@ -46,7 +50,7 @@ let seen = null; // el pronóstico que está en el panel, para cambiar de hora o
 export function forecast(p, { night = true } = {}) {
   settle(); const f = pointForecast(p); seen = null; if (!f) return noFc();
   const G = placeGusts(p), l = axis(f); if (at > l.at(-1).t + 6 * HOUR) at = nowHour(); // esa hora no está en este pronóstico
-  seen = { p, f, G, night }; return `${strip(f, G)}${table(l, G, p)}<div id="wxday">${daySum(seen)}</div>`;
+  seen = { p, f, G, night }; return `${strip(f, G, p)}${table(l, G, p)}<div id="wxday">${daySum(seen)}</div>`;
 }
 // lo que cayó en el día, separado: el aguanieve cuenta mitad y mitad
 function fallTxt(f, d) {
@@ -153,7 +157,7 @@ const status = () => {
 };
 function showStatus() { const e = $('#wxst'); if (e) e.textContent = status(); }
 export async function drawField() {
-  settle(); const k = ++want, m = mode, t = at; clearTimeout(soon); forget(); // lo que se bajaba para otra hora u otra capa ya no hace falta
+  settle(); const k = ++want, m = mode, t = at; clearTimeout(soon); forget(); drawAreas(mode === 'obs' ? nowHour() : at); // lo que se bajaba para otra hora u otra capa ya no hace falta
   if (m === 'obs') { state = 'ok'; wipe(); return; }
   if (vedurNums().length) { paintNums(); if (spot && vedurHere(spot) != null) drawPin(); } // al instante; el resto espera un momento, por si el mapa ya está listo
   // otra capa no puede quedar pintada con la escala nueva; el color de otra hora sí queda, apagado, hasta que llegue el suyo
@@ -176,7 +180,7 @@ const credit = () => {
     <p class="note">${own ? `Los números son el pronóstico de Veður en sus estaciones, calculado ${ago(live.grid.run)}. ` : mode === 'gust' ? 'Veður no publica ráfagas previstas: los números y el color son del modelo. ' : ''}${c ? `Modelo ${MODEL[shown.m]}, calculado ${ago(shown.ref)}${old}. ` : ''}${own ? 'Al tocar un punto ves el valor de Veður si hay una estación a menos de 10 km; si no, el del modelo.' : ''}</p>`;
 };
 function foot() { const e = $('#wxcr'); if (e) e.innerHTML = credit(); }
-const layers = () => ['alerts', 'alerts-line', ...(mode === 'obs' ? ['stations'] : ['field', 'hill', 'coast', 'glacier', ...still() && (mode === 'wind' || mode === 'gust') ? ['wind'] : ['nums', 'nums-top']])];
+const layers = () => [...AREAS, ...(mode === 'obs' ? ['stations'] : ['field', 'hill', 'coast', 'glacier', ...still() && (mode === 'wind' || mode === 'gust') ? ['wind'] : ['nums', 'nums-top']])];
 // referencia: la misma escala de colores del mapa, con los valores que importan
 const LEG = { wind: ['Viento', [0, 5, 10, 15, 20, 28]], gust: ['Ráfagas', [0, 5, 13, 20, 25, 35]], temp: ['°C', [-20, -10, -5, 0, 5, 10, 20]], sky: ['Nubes, %', [0, 25, 50, 75, 100]], rain: ['Lluvia', [.1, .5, 2, 5, 12]] };
 function scale() {
@@ -205,9 +209,9 @@ act('measured', () => { const h = here(); mode = 'obs'; obsTemp = false; if (h) 
 const places = () => { const h = here(), a = []; if (picked) a.push(picked); if (h) a.push({ n: 'Donde estás', lat: h.lat, lon: h.lon, me: 1 }); return [...a, ...dayStops().map(s => ({ n: s.n, lat: s.lat, lon: s.lon })), ...M.TOWNS].filter((x, i, l) => l.findIndex(y => y.n === x.n) === i); };
 export function pickSpot(p) { // tocar el mapa en Clima cambia el lugar sin salir de la pantalla
   const t = nearest(M.TOWNS, p), s = live.grid && nearest(live.grid.pts, p);
-  picked = spot = { lat: p.lat, lon: p.lon, n: p.n || (t && t.d < 5 ? t.x.n : s ? 'Cerca de ' + s.x.n : 'Este punto') }; drawPin(); drawObs(); render();
+  picked = spot = { lat: p.lat, lon: p.lon, n: p.n || (t && t.d < 5 ? t.x.n : s ? 'Cerca de ' + s.x.n : 'Este punto') }; drawPin(); drawObs(); spotLine(spot); render();
 }
-onInput('spot', el => { spot = places()[+el.value]; el.blur(); drawPin(); drawObs(); M.flyTo(spot, 6.5); render(); });
+onInput('spot', el => { spot = places()[+el.value]; el.blur(); drawPin(); drawObs(); spotLine(spot); M.flyTo(spot, 6.5); render(); });
 const IC = {
   wind: '<path d="M3 9h11a3 3 0 1 0-3-3M3 13h15.500a2.750 2.750 0 1 1-2.750 2.750M3 17h7a2.250 2.250 0 1 1-2.250 2.250"/>', gust: '<path d="M5 3v18M5 5l14 2.500v6L5 16M10 6v9M15 6.800v7.400"/>', rain: '<path d="M7 14.500a4 4 0 0 1 .3-8A5.500 5.500 0 0 1 17.800 8a3.300 3.300 0 0 1-.3 6.500M8.500 17.500l-1 3M13 17.500l-1 3M17.500 17.500l-1 3"/>',
   temp: '<path d="M12 3a2.200 2.200 0 0 0-2.200 2.200v8.300a4.200 4.200 0 1 0 4.400 0V5.200A2.200 2.200 0 0 0 12 3zM12 9v8"/>', sky: '<path d="M7 18.500a4.500 4.500 0 0 1 .3-9 6 6 0 0 1 11.500 1.800 3.600 3.600 0 0 1-.3 7.200z"/>', obs: '<circle cx="12" cy="12" r="1.500"/><path d="M7.800 16.200a6 6 0 0 1 0-8.400M16.200 7.800a6 6 0 0 1 0 8.400M4.900 19.100a10 10 0 0 1 0-14.200M19.100 4.900a10 10 0 0 1 0 14.200"/>'
@@ -217,14 +221,16 @@ const playBtn = () => mode === 'obs' ? '' : `<button class="ic" data-act="play" 
 view('clima', {
   title: 'Clima', snap: 'peek', peek: 340, layers, legend: () => scale() + `<em id="wxst" role="status">${status()}</em>`,
   extra: () => `<select data-change="spot" aria-label="Lugar del pronóstico">${places().map((x, i) => `<option value="${i}" ${spot && x.n === spot.n ? 'selected' : ''}>${esc(x.n)}</option>`).join('')}</select><output id="when">${mode === 'obs' ? 'ahora' : label(at)}</output>${playBtn()}`,
-  enter() { const h = here(); document.documentElement.toggleAttribute('data-clima', true); if (!spot || spot.me) spot = h ? { n: 'Donde estás', lat: h.lat, lon: h.lon, me: 1 } : places()[0]; drawPin(); drawObs(); drawField(); M.fitIceland(); render(true); },
-  leave() { document.documentElement.removeAttribute('data-clima'); stop(); want++; clearTimeout(soon); forget(); flow(null); M.drawPin(null); M.drawNums([]); },
+  enter() { const h = here(); document.documentElement.toggleAttribute('data-clima', true); if (!spot || spot.me) spot = h ? { n: 'Donde estás', lat: h.lat, lon: h.lon, me: 1 } : places()[0]; drawPin(); drawObs(); spotLine(spot); drawField(); M.fitIceland(); render(true); },
+  // con otra pantalla encima no corren ni el viento animado ni la reproducción; al volver, `enter` rearma todo
+  pause() { document.documentElement.removeAttribute('data-clima'); spotLine(null); stop(); endSlide(); want++; clearTimeout(soon); forget(); flow(null); M.drawPin(null); },
+  leave() { this.pause(); M.drawNums([]); },
   html() {
     if (!spot) return ''; settle(); seen = null;
     if (mode === 'obs') return modes() + obsHtml();
     const f = pointForecast(spot), G = placeGusts(spot), l = axis(f); if (at > l.at(-1).t + 6 * HOUR) at = nowHour();
     if (f) seen = { p: spot, f, G, night: true };
-    return `${modes()}${dayChips(l, f, G)}${table(l, G, spot)}<div id="wxday">${f ? daySum(seen) : noFc()}</div>
+    return `${modes()}${dayChips(l, f, G, spot)}${table(l, G, spot)}<div id="wxday">${f ? daySum(seen) : noFc()}</div>
       ${warnHtml()}<details id="wxcr">${credit()}</details>${auroraHtml()}
       <h3>Unidad del viento</h3>${seg('unit', [['kmh', 'km/h'], ['ms', 'm/s, como los carteles']], unit())}
       <div class="row wrap"><button class="btn alt" data-act="fuentes">De dónde sale cada dato</button><a class="btn alt" href="https://en.vedur.is/" target="_blank" rel="noopener">Abrir Veður</a></div>`;
@@ -245,17 +251,8 @@ act('play', async () => {
   if (playing === me) { stop(); if (current().name === 'clima') drawField(); }
 });
 
-/* ---------- alertas y auroras ---------- */
-export function warnHtml() {
-  const w = live.warnings, more = '<div class="row wrap"><button class="btn alt" data-act="alerts">Probar de nuevo</button><a class="btn alt" href="https://en.vedur.is/alerts" target="_blank" rel="noopener">Ver alertas en Veður</a></div>';
-  if (!w) return live.alertsTried ? `<p class="note old">Veður no contestó al pedir las alertas, así que no sé si hay alguna. Miralas en su página antes de salir.</p>${more}` : '';
-  const late = live.alertsBad ? `<p class="note old">Alertas de ${ago(live.alertsT)}: Veður no contestó desde entonces.</p>${more}` : '';
-  if (!w.length) return late || `<p class="note">Sin alertas de clima en Islandia, según Veður, ${ago(live.alertsT)}.</p>`;
-  return `<div class="warn">${SIGN.care}<div>${w.slice(0, 6).map(a => `<b>Alerta ${ALERT[a.color]}: ${esc(a.title.toLowerCase())}</b><small>${esc(a.area)}${a.from > Date.now() ? `, desde ${dayLabel(a.from)} ${hUTC(a.from)}` : ''}${a.to ? `, hasta ${dayLabel(a.to)} ${hUTC(a.to)}` : ''}</small><p lang="en">${esc(a.txt)}</p>`).join('')}<a href="https://en.vedur.is/alerts" target="_blank" rel="noopener">Ver en Veður</a></div></div>${late}`;
-}
-act('alerts', async b => { if (b) b.disabled = true; await loadVedur(); });
 const auroraHtml = () => '<h3>Auroras</h3><button class="btn alt" data-act="auroras">Ver dónde hay más chance esta noche</button>';
-on('wx', () => { drawObs(); M.drawAlerts(live.warnings || []); if (current().name !== 'clima' || mode === 'obs') return; settle();
+on('wx', () => { drawObs(); if (current().name !== 'clima') return; settle(); drawAreas(at); spotLine(spot); if (mode === 'obs') return;
   if (state === 'ok' && shown && !matches()) return void drawField(); // pasó la hora
   if (live.grid && painted !== live.grid.t) { paintNums(); drawPin(); foot(); showStatus(); } });
 on('runs', () => { if (current().name !== 'clima' || playing || mode === 'obs' || !runs[0]) return; if (!shown || !fresh(shown)) drawField(); else { late = false; showStatus(); } });

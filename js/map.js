@@ -61,8 +61,12 @@ function style() {
       omt('road-case', 'line', 'transportation', { filter: ['in', ['get', 'class'], ['literal', ['motorway', 'trunk', 'primary', 'secondary']]], layout: { 'line-cap': 'round' }, paint: { 'line-color': C.roadCase, 'line-width': z(5, 1.4, 10, 5, 16, 18) } }),
       omt('road', 'line', 'transportation', { filter: ['in', ['get', 'class'], ['literal', ['motorway', 'trunk', 'primary', 'secondary']]], layout: { 'line-cap': 'round' }, paint: { 'line-color': C.road, 'line-width': z(5, .6, 10, 3, 16, 14) } }),
       omt('building', 'fill', 'building', { minzoom: 14, paint: { 'fill-color': C.roadCase, 'fill-opacity': .6 } }),
-      { id: 'alerts', type: 'fill', source: 'alerts', layout: vis(false), paint: { 'fill-color': ['get', 'c'], 'fill-opacity': .14 } },
-      { id: 'alerts-line', type: 'line', source: 'alerts', layout: vis(false), paint: { 'line-color': ['get', 'c'], 'line-width': 2.5 } },
+      // llenas las que rigen a la hora elegida; las de otra hora, solo el borde punteado
+      { id: 'alerts', type: 'fill', source: 'alerts', filter: ['get', 'on'], layout: vis(false), paint: { 'fill-color': ['get', 'c'], 'fill-opacity': .24 } },
+      { id: 'alerts-case', type: 'line', source: 'alerts', filter: ['get', 'on'], layout: vis(false), paint: { 'line-color': '#17303a', 'line-width': 5.5, 'line-opacity': .8 } },
+      { id: 'alerts-line', type: 'line', source: 'alerts', filter: ['get', 'on'], layout: vis(false), paint: { 'line-color': ['get', 'c'], 'line-width': 3 } },
+      { id: 'alerts-off-case', type: 'line', source: 'alerts', filter: ['!', ['get', 'on']], layout: vis(false), paint: { 'line-color': '#17303a', 'line-width': 4.5, 'line-dasharray': [1.11, .89], 'line-opacity': .6 } },
+      { id: 'alerts-off', type: 'line', source: 'alerts', filter: ['!', ['get', 'on']], layout: vis(false), paint: { 'line-color': ['get', 'c'], 'line-width': 2.5, 'line-dasharray': [2, 1.6] } },
       { id: 'trip', type: 'line', source: 'trip', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': C.me, 'line-width': ['case', ['get', 'on'], 5, 2.5], 'line-opacity': ['case', ['get', 'on'], .95, .45] } },
       { id: 'route', type: 'line', source: 'route', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': C.ink, 'line-width': z(5, 7, 12, 14), 'line-opacity': .9 } },
       { id: 'roads-mont', type: 'line', source: 'roads', minzoom: 5.2, filter: ['get', 'mont'], paint: { 'line-color': ['get', 'color'], 'line-width': z(5, .8, 12, 3), 'line-dasharray': [3, 2], 'line-opacity': .75 } },
@@ -185,7 +189,7 @@ function setVis(k, v) {
   if (k === 'hill' && v && hill < 0) map.once('idle', () => { if (hill < 0 && shown.hill && map.isSourceLoaded('terrain')) store.set('hill', hill = 1); });
 }
 // muestra solo las capas de la herramienta activa
-const TOOL_LAYERS = ['alerts', 'alerts-line', 'nums', 'nums-top', 'roads-mont', 'roads', 'roads-case', 'roads-closed', 'points', 'cams', 'field', 'hill', 'glacier', 'coast', 'wind', 'stations', 'parks', 'services', 'camps', 'trip', 'stops', 'route'];
+const TOOL_LAYERS = ['alerts', 'alerts-case', 'alerts-line', 'alerts-off-case', 'alerts-off', 'nums', 'nums-top', 'roads-mont', 'roads', 'roads-case', 'roads-closed', 'points', 'cams', 'field', 'hill', 'glacier', 'coast', 'wind', 'stations', 'parks', 'services', 'camps', 'trip', 'stops', 'route'];
 export function showLayers(list) { TOOL_LAYERS.forEach(l => setVis(l, list.includes(l))); }
 
 const HIT = ['pin', 'car', 'points', 'cams', 'parks', 'services', 'camps', 'stops', 'stations', 'roads', 'roads-mont'];
@@ -208,7 +212,7 @@ export function drawStations(temp = how[0], sel = how[1]) {
   how = [temp, sel]; const on = s => !!sel && s.lat === sel.lat && s.lon === sel.lon, tag = (s, i) => ({ id: i, on: on(s), up: on(s) && !!sel.up });
   setData('stations', live.stations.map((s, i) => ({ s, i })).filter(x => !temp || x.s.t != null).map(({ s, i }) => pt(s, temp ? { ...tag(s, i), l: Math.round(s.t) + '°', lv: s.t <= 0 ? 4 : 5 } : { ...tag(s, i), l: String(spd(s.fg ?? s.f)), lv: windLvl(s.fg ?? s.f) })));
 }
-export const drawAlerts = list => setData('alerts', list.filter(a => a.poly.length > 2).map(a => ({ type: 'Feature', properties: { c: ['', '#e0b400', '#e0671c', '#d3172f'][a.color] }, geometry: { type: 'Polygon', coordinates: [a.poly.map(p => [p[1], p[0]])] } })));
+export const drawAlerts = list => setData('alerts', list.filter(a => a.poly.length > 2).map(a => ({ type: 'Feature', properties: { on: !!a.on, c: ['', '#e0b400', '#e0671c', '#d3172f'][a.color] }, geometry: { type: 'Polygon', coordinates: [a.poly.map(p => [p[1], p[0]])] } })));
 export const drawParks = list => setData('parks', list.map((p, i) => pt(p, { id: i, n: p.n })));
 // fuel: 'd' o 'b' escribe el precio debajo de cada estación; si no entran todos, ganan los más baratos
 export const drawServices = (k, fuel) => setData('services', (live.services || []).map((s, i) => ({ s, i, v: fuel && s.gas ? s.gas[fuel] : null })).filter(x => x.s.k === k).map(x => pt(x.s, { id: x.i, k: x.s.k, o: x.v ?? (x.s.n ? 998 : 999), l: x.v == null ? '' : x.v.toFixed(1).replace('.', ',') })));

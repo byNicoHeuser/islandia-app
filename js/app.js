@@ -5,6 +5,7 @@ import { loadRuns, tidy } from './grid.js';
 import * as M from './map.js';
 import { state, here, open, act, render, current, setSnap, lv, lvm } from './ui.js';
 import { parkChanged, tick, focusSearch } from './tools.js';
+import { alertChip } from './alerts.js';
 import './trip.js';
 
 /* ---------- ubicación ---------- */
@@ -36,8 +37,9 @@ function nowHere(p) {
 function chips() {
   const out = TRIAL ? ['<span>Versión de prueba</span>'] : [], p = here();
   if (navigator.onLine === false) out.push('<span>Sin señal</span>');
+  const [al, mine] = alertChip(); if (mine) out.push(al);
   if (p) out.push(nowHere(p));
-  if (live.warnings && live.warnings.length) out.push(`<button class="w" data-act="chip:clima">${live.warnings.length === 1 ? '1 alerta' : live.warnings.length + ' alertas'} de clima</button>`);
+  if (!mine) out.push(al);
   const k = store.get('park', null);
   if (k) { const m = Math.ceil((k.start + k.mins * 6e4 - Date.now()) / 6e4); out.push(`<button class="${m <= 0 ? 'x' : m <= 10 ? 'w' : ''}" data-act="chip:parking">${m <= 0 ? 'Parking vencido' : `Parking: ${m < 60 ? m + ' min' : Math.floor(m / 60) + ' h ' + m % 60 + ' min'}`}</button>`); }
   const h = out.join(''); if ($('#chips').innerHTML !== h) $('#chips').innerHTML = h;

@@ -42,6 +42,7 @@ svg{flex:none}
 #sos{width:62px;border-radius:14px;background:var(--red);color:#fff;font-size:20px;font-weight:850;padding-top:4px;box-shadow:0 2px 10px #0b1f2738}
 #chips{grid-column:1/-1;display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;pointer-events:none;padding-bottom:6px}
 #chips>*{pointer-events:auto;flex:none;height:34px;display:flex;align-items:center;gap:5px;padding:3px 12px 0;border-radius:9px;background:var(--paper);font-weight:650;font-size:14.5px;box-shadow:0 1px 5px #0b1f2730}
+#chips .al1{background:var(--sign);color:#17303a}#chips .al2{background:#c4520f;color:#fff}#chips .al3{background:var(--red);color:#fff}
 #chips .w{background:var(--sign);color:#17303a}#chips .x{background:var(--red);color:#fff}
 /* en Clima el panel ya dice el tiempo de acá */
 #chips small{font-size:13px;font-weight:600}html[data-clima] #chips .here{display:none}
@@ -151,7 +152,7 @@ html[data-snap=mid] #fabs,html[data-sub] #fabs{display:none}
 .list em{text-align:right}.list em .g{display:inline-block}.price{white-space:nowrap;font-weight:800;color:var(--ink);font-variant-numeric:tabular-nums}
 .best{display:flex;align-items:center;justify-content:space-between;gap:12px;text-align:left;padding:12px 14px 10px;border-radius:14px;background:light-dark(#d9eedf,#1d4534)}.best .price{flex:none;font-size:22px}.best small{color:inherit}
 .plain li .sw{align-self:center;height:26px}.plain li .sw+span{flex:1}.src li>small{text-align:right;flex:none;max-width:42%}.src b{white-space:normal}.src i{font-style:normal;font-weight:700;color:light-dark(#1c6b48,#7fd6ab)}
-.warn{display:flex;gap:12px;padding:12px;border-radius:14px;background:light-dark(#fff3c0,#453c13)}.warn svg{width:42px;height:42px}.warn b{display:block;line-height:1.25}.warn small{color:inherit}.warn p{font-size:14px;line-height:1.35;margin:3px 0 10px}.plain .ko{white-space:normal;text-align:right}
+.plain .ko{white-space:normal;text-align:right}
 
 /* Clima: el lugar es el título, seis capas parejas y una sola línea de tiempo que es también la tabla por hora */
 html[data-clima] #title{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
@@ -165,7 +166,7 @@ html[data-clima] #extra{flex:1;display:flex;align-items:center;gap:8px}
 .lays [aria-pressed=true]{background:var(--lupin);color:var(--on-lupin)}
 .dcard{border-bottom:4px solid var(--w)}.dstrip .w0{--w:#24805a}.dstrip .w1{--w:var(--sign)}.dstrip .w2{--w:#c4520f}.dstrip .w3{--w:var(--red)}
 .dchips{gap:5px}.dchips button{flex:1 0 62px;height:44px;padding:2px 2px 0;border-radius:10px;background:var(--well);display:grid;justify-items:center;align-content:center;gap:1px;white-space:nowrap}
-.dchips b:first-child{font-size:13.5px;line-height:1.25}.dchips .g{min-width:0;padding:2px 5px 0;border-radius:5px;font-size:12px;line-height:1.25}.g.gx{background:none;color:var(--soft)}
+.dchips span{display:flex;align-items:center;gap:3px}.dchips .tri{margin:0}.dchips>button>b{font-size:13.5px;line-height:1.25}.dchips .g{min-width:0;padding:2px 5px 0;border-radius:5px;font-size:12px;line-height:1.25}.g.gx{background:none;color:var(--soft)}
 .dchips [aria-pressed=true]{background:var(--paper);box-shadow:inset 0 0 0 2.5px var(--lupin)}.dchips [aria-pressed=true]>b:first-child{color:var(--lupin)}
 .hours{--d:18px;--h:20px;--i:26px;--t:20px;--v:26px;--m:18px;gap:0;padding:0;overscroll-behavior-x:contain}.hours i{font-style:normal;color:var(--soft)}
 .hours .lab,.hours button{flex:none;display:grid;grid-template-rows:var(--h) var(--i) var(--t) var(--v) var(--v) var(--m);align-items:center}
@@ -175,10 +176,15 @@ html[data-clima] #extra{flex:1;display:flex;align-items:center;gap:8px}
 .hours [aria-pressed=true]{border-radius:9px;box-shadow:inset 0 0 0 2.5px var(--lupin)}
 .hours small{font-size:13.5px;font-weight:700;font-variant-numeric:tabular-nums}.hours button>b{font-variant-numeric:tabular-nums}.hours .wx{width:26px;height:26px}.hours .mm{color:light-dark(#1b62b3,#8cc4ff);font-size:12.5px}
 .hours .g{display:flex;align-items:center;justify-content:center;gap:1px;min-width:34px;height:22px;padding:3px 3px 0;border-radius:6px;font-size:14px;line-height:1}.hours .ar{width:11px;height:11px;margin-top:-3px}.hours .ar path{stroke-width:2.6}
+/* alertas */
+#alert{pointer-events:auto;display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:44px;padding:4px 12px 0;border-radius:11px;font-size:14px;font-weight:750;line-height:1.2;text-align:left;box-shadow:0 2px 10px #0b1f2738;max-width:560px}#alert::after{content:"";flex:none;width:8px;height:8px;margin:-4px 2px 0 0;border:solid;border-width:2.5px 2.5px 0 0;rotate:45deg}
+#alert.al1{background:var(--sign);color:#17303a}#alert.al2{background:#c4520f;color:#fff}#alert.al3{background:var(--red);color:#fff}
+.alerts li>button{align-items:stretch}.alerts li>div{display:block;min-height:0;padding:0 0 12px 20px}.alerts li p{font-size:15px;line-height:1.4}.alerts .mine{color:var(--ink);font-weight:750}
+.tri{flex:none;display:inline-block;width:0;height:0;margin-left:4px;border:5px solid transparent;border-top:0;border-bottom:8px solid var(--sign)}.tri.al2{border-bottom-color:#e0671c}.tri.al3{border-bottom-color:var(--red)}
 .obsf{grid-template-columns:none;grid-auto-flow:column}.obsf .g{font-size:21px;font-weight:800;line-height:1.1;padding:4px 8px 0}.obsf b{line-height:1.25}#body>div>h3:first-child{margin-top:2px}
 #wxday{display:grid;gap:12px;margin-top:4px}#wxday h3{margin:0}#body #wxcr summary{min-height:44px;font-size:14px;font-weight:500;color:var(--soft)}#wxcr u{color:var(--lupin);font-weight:700}#wxcr summary::marker{content:""}#wxcr summary::-webkit-details-marker{display:none}
 /* en pantallas bajas se ajusta todo un poco, así la tabla entra completa con el panel chico */
-@media (max-height:700px){html[data-clima] #head{padding-top:12px}html[data-clima] #body{gap:5px;padding-top:0}.lays{padding:1px}.lays button{height:42px;gap:1px}.dchips button{height:40px}.hours{--d:16px;--h:18px;--i:23px;--t:18px;--v:23px;--m:16px;padding:0}.hours .wx{width:23px;height:23px}.hours .g{height:20px}html[data-clima] #fabs{display:none}}
+@media (max-height:700px){html[data-clima] #head{padding-top:12px}html[data-clima] #body{gap:5px;padding-top:0}.lays{padding:1px}.lays button{height:42px;gap:1px}.dchips button{height:40px}.hours{--d:16px;--h:18px;--i:23px;--t:18px;--v:23px;--m:16px;padding:0}.hours .wx{width:23px;height:23px}.hours .g{height:20px}html[data-clima] #fabs{display:none}#alert{min-height:36px}html[data-clima]:has(#alert:not([hidden])) #chips [class^=al]{display:none}}
 
 /* camino */
 .verdict{display:flex;align-items:center;gap:14px;padding:16px;border-radius:16px;background:var(--well)}
