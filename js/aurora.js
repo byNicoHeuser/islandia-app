@@ -1,7 +1,7 @@
 // Auroras: dónde y a qué hora hay más chance cada noche. Cruza nubes, actividad magnética, cercanía al óvalo y oscuridad.
 import { $, esc, on, getData, km, fmtKm, rad, hUTC, isoDay, DIAS, inIceland } from './core.js';
 import { live, nearest, campShut } from './feeds.js';
-import { frame, loadRuns, runs, valueAt, latAt, lonAt, W, H } from './grid.js';
+import { frame, forget, fresh, runs, valueAt, latAt, lonAt, W, H } from './grid.js';
 import * as M from './map.js';
 import { view, act, open, back, render, current, here, chips, aim } from './ui.js';
 
@@ -10,20 +10,23 @@ const LABEL = s => s < .15 ? 'Muy difícil' : s < .35 ? 'Poco probable' : s < .6
 
 /* ---------- actividad magnética ---------- */
 let outlook = null; // Kp máximo de cada día, a 27 días
-async function loadSun(now) {
-  const N = 'https://services.swpc.noaa.gov/', jobs = [];
-  if (!outlook) jobs.push(fetch(N + 'text/27-day-outlook.txt', { signal: AbortSignal.timeout(15000) }).then(r => r.ok ? r.text() : '').then(t => {
+const N = 'https://services.swpc.noaa.gov/';
+async function loadOutlook() {
+  if (!outlook) await fetch(N + 'text/27-day-outlook.txt', { signal: AbortSignal.timeout(15000) }).then(r => r.ok ? r.text() : '').then(t => {
     const m = new Map(); for (const x of t.matchAll(/^(\d{4} \w{3} \d{2})\s+\d+\s+\d+\s+(\d+)/gm)) m.set(isoDay(Date.parse(x[1] + ' UTC')), +x[2]); if (m.size) outlook = m;
-  }).catch(() => {}));
-  if (now) {
-    jobs.push(getData('Óvalo de auroras (NOAA)', N + 'json/ovation_aurora_latest.json', { timeout: 20000, valid: d => d?.coordinates?.length > 1e4 }).then(r => { if (r) live.oval = { t: Date.parse(r.d['Observation Time']), by: new Map(r.d.coordinates.filter(c => c[1] >= 60 && c[1] <= 70).map(c => [c[0] + ',' + c[1], c[2]])) }; }));
-    jobs.push(getData('Viento solar (NOAA)', N + 'products/summary/solar-wind-mag-field.json', { valid: d => d?.[0]?.bz_gsm != null }).then(r => { if (r) live.bz = { v: +r.d[0].bz_gsm, t: Date.parse(r.d[0].time_tag) }; }));
-  }
-  await Promise.allSettled(jobs);
+  }).catch(() => {});
+}
+// lo de ahora mismo no entra en el puntaje: son datos aparte, y el del óvalo pesa casi 1 MB. Se pide cuando el mapa ya está dibujado
+async function loadNow() {
+  await Promise.allSettled([
+    getData('Óvalo de auroras (NOAA)', N + 'json/ovation_aurora_latest.json', { timeout: 20000, valid: d => d?.coordinates?.length > 1e4 }).then(r => { if (r) live.oval = { t: Date.parse(r.d['Observation Time']), by: new Map(r.d.coordinates.filter(c => c[1] >= 60 && c[1] <= 70).map(c => [c[0] + ',' + c[1], c[2]])) }; }),
+    getData('Viento solar (NOAA)', N + 'products/summary/solar-wind-mag-field.json', { valid: d => d?.[0]?.bz_gsm != null }).then(r => { if (r) live.bz = { v: +r.d[0].bz_gsm, t: Date.parse(r.d[0].time_tag) }; })
+  ]);
 }
 // primero el pronóstico de 3 días en bloques de 3 h; si no llega, el máximo diario del panorama de 27 días
+const kp3h = t => (live.kp || []).find(x => t >= x.t && t < x.t + 3 * HOUR);
 function kpAt(t) {
-  const k = (live.kp || []).find(x => t >= x.t && t < x.t + 3 * HOUR); if (k) return { kp: k.kp, far: false };
+  const k = kp3h(t); if (k) return { kp: k.kp, far: false };
   const d = outlook?.get(isoDay(t)); return d == null ? null : { kp: d, far: true };
 }
 // el borde sur del óvalo baja unos 2 grados por cada punto de Kp. Más al sur todavía se ve, bajo sobre el horizonte norte
@@ -39,7 +42,7 @@ const moon = t => { const a = ((t - Date.UTC(2000, 0, 6, 18, 14)) / DAY / 29.530
 const tonight = () => isoDay(Date.now() - 6 * HOUR);
 const hours = n => STEPS.map(h => Date.parse(n + 'T00:00:00Z') + h * HOUR).filter(t => t > Date.now() - HOUR);
 const nights = () => { const end = Math.min(Math.max(0, ...runs.map(r => r.times.at(-1))), Date.now() + 9 * DAY), l = []; for (let t = Date.parse(tonight() + 'T00:00:00Z'); t + 22 * HOUR < end; t += DAY) l.push(isoDay(t)); return l; };
-let night = null, hour = 'all', data = null, state = 'load', want = 0, spot = null;
+let night = null, hour = 'all', data = null, state = 'load', want = 0, spot = null, got = 0;
 // un mapa de chance por hora, en centésimos de 0 a 1
 function score(f, t) {
   const o = new Int16Array(W * H), k = kpAt(t), s = sun(t), c = f.a[0], A = new Float32Array(H), D = new Float32Array(40);
@@ -56,13 +59,15 @@ function whole(l) {
   for (let i = 1; i < l.length; i++) { const a = l[i - 1].a[0], b = l[i].a[0]; for (let k = 0; k < o.length; k++) { const v = (a[k] + b[k]) >> 1; if (v > o[k]) o[k] = v; } }
   return { ...l[0], a: [o] };
 }
-async function load() {
-  const k = ++want; state = 'load'; data = null; M.clearField(); M.drawNums([]); render();
+async function load(again) { // again: ya hay un mapa a la vista y salió una corrida nueva; el anterior queda hasta tener el nuevo
+  const k = ++want, T = hours(night); forget(); got = 0; if (again !== true) { state = 'load'; data = null; M.clearField(); M.drawNums([]); render(); }
   try {
-    await Promise.all([runs.length || loadRuns(), loadSun(night === tonight())]); if (k !== want) return;
-    const T = hours(night), got = await Promise.allSettled(T.map(t => frame('sky', t).then(f => score(f, t)))), l = got.filter(x => x.value).map(x => x.value);
-    if (k !== want) return; if (!l.length) throw new Error('sin nubes');
-    data = { l, all: whole(l), miss: T.length - l.length }; state = 'ok'; paint(); render();
+    // el orden de los lugares sale de la noche entera: se cuenta cuántas horas llegaron, pero no se muestra un puntaje a medias
+    const sky = T.map(t => frame('sky', t).then(f => { if (k === want) { got++; if (!data) render(); } return { f, t }; }));
+    const [r] = await Promise.all([Promise.allSettled(sky), T.every(kp3h) || loadOutlook()]); if (k !== want) return;
+    const l = r.filter(x => x.value).map(x => score(x.value.f, x.value.t)); if (!l.length) throw new Error('sin nubes');
+    data = { l, all: whole(l), miss: T.length - l.length }; state = 'ok'; paint(); render(); M.relief();
+    if (night === tonight()) loadNow().then(() => { if (k === want) render(); });
   } catch { if (k === want) { state = 'fail'; render(); } }
 }
 const shown = () => data && (hour === 'all' ? data.all : data.l.find(x => x.t === hour)) || null;
@@ -84,7 +89,7 @@ function kpText() {
 }
 const num = v => v.toFixed(1).replace('.', ',').replace(',0', '');
 function body() {
-  if (state === 'load') return '<p class="note">Bajando nubes y actividad magnética…</p>';
+  if (state === 'load') return `<p class="note">Bajando nubes y actividad magnética${got ? `: ${got} de ${hours(night).length} horas` : ''}…</p>`;
   if (state === 'fail') return `<p class="note old">${navigator.onLine === false ? 'Sin señal: no hay datos guardados de esta noche.' : 'No se pudo armar el mapa de auroras.'}</p><button class="btn alt" data-act="aurretry">Probar de nuevo</button>`;
   const k = kpText(), h = here(), at = hour === 'all' ? null : hour, F = shown();
   const cand = [...M.TOWNS.map(t => ({ ...t, k: 'Pueblo' })), ...ISL.winterCamps.filter(c => !campShut(c, Date.parse(night) + 22 * HOUR)).map(c => ({ ...c, k: 'Camping' }))].map(p => ({ p, b: best(p) })).sort((a, b) => b.b.all - a.b.all);
@@ -103,7 +108,7 @@ view('auroras', {
   title: 'Auroras', snap: 'peek', peek: 300, layers: () => ['field', 'hill', 'coast', 'glacier', 'nums'],
   legend: () => `<b>Chance de ver auroras</b><div class="scale"><i class="bar" style="background:linear-gradient(90deg,${M.rampCss('aur', 0, 1)})"></i><div><span style="left:4%">0</span><span style="left:35%">35</span><span style="left:60%">60</span><span style="left:96%">100</span></div></div>`,
   enter() { if (!night || night < tonight()) night = tonight(); spot = null; M.fitIceland(); load(); },
-  leave() { want++; data = null; M.drawPin(null); M.drawNums([]); M.clearField(); },
+  leave() { want++; forget(); data = null; M.drawPin(null); M.drawNums([]); M.clearField(); },
   html() {
     const l = nights(); if (!l.includes(night)) l.unshift(night);
     return `${chips('aurnight', l.map(n => [n, nightName(n)]), night).replace('class="strip', 'data-aim class="strip')}
@@ -117,3 +122,4 @@ act('aurretry', load);
 export function pickAurora(p) { if (!data || !inIceland(p)) return; const t = nearest(M.TOWNS, p); spot = { lat: p.lat, lon: p.lon, n: p.n || (t && t.d < 8 ? t.x.n : t ? `A ${fmtKm(t.d)} de ${t.x.n}` : 'Este punto') }; paint(); render(); }
 act('aurspot', (la, lo, n) => { const p = { lat: +la, lon: +lo, n: decodeURIComponent(n) }; pickAurora(p); M.flyTo(p, 7); $('#body').scrollTop = 0; });
 on('mapstyle', paint);
+on('runs', () => { if (current().name === 'auroras' && (state === 'load' || data?.l.some(x => !fresh(x.cloud)))) load(!!data); });
