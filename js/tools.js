@@ -354,8 +354,10 @@ view('camino', {
     if (c.busy) return '<p class="lead">Revisando rutas, viento y luz…</p>';
     if (c.fail) return `<p class="lead">No se pudo calcular el recorrido.</p><p>Hace falta señal, o no hay ruta en auto hasta ese punto.</p><button class="btn" data-act="recheck">Probar de nuevo</button>`;
     const bad = r.segs.filter(s => s.risk >= 2), to = c.pts[c.pts.length - 1], far = tooFar(c);
-    return `${far ? '<p class="lead">Falta mucho para tener pronóstico. Este es el estado de las rutas hoy.</p>' : `${when(c)}
-      <div class="verdict v-${r.tone}">${SIGN[r.level]}<div><h2>${r.title}</h2><p>${r.why.map(esc).join('. ')}.</p></div></div>`}
+    // en un glaciar o una playa sin camino, el recorrido termina antes: se dice antes que nada
+    const [lon, lat] = c.rt.line[c.rt.line.length - 1], gap = km({ lat, lon }, to), short = gap > 1 ? `El auto llega hasta ${fmtKm(gap)} de este punto.` : '';
+    return `${far ? '<p class="lead">Falta mucho para tener pronóstico. Este es el estado de las rutas hoy.</p>' + (short && `<p>${short}</p>`) : `${when(c)}
+      <div class="verdict v-${r.tone}">${SIGN[r.level]}<div><h2>${r.title}</h2><p>${short && `<b>${short}</b> `}${r.why.map(esc).join('. ')}.</p></div></div>`}
       ${worst(r, far)}
       ${bar(r)}
       ${c.rt.avoids ? `<p>El camino más corto está cerrado (${esc([...new Set(c.rt.avoids)].slice(0, 2).join('; '))}). Este da la vuelta por otro lado: ${fmtKm(Math.max(0, c.rt.more))} más.</p>` : ''}
