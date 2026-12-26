@@ -610,7 +610,7 @@ view('sos', {
       <h3>Hospitales con guardia las 24 horas</h3><ul class="list">${er.map(({ e, i, d }) => `<li><button data-act="er:${i}">${pic}<span><b>${esc(e.n)}</b><small>${esc(e.at)}</small></span><em>${f ? fmtKm(Math.round(d)) : ''}</em></button></li>`).join('')}</ul>
       ${h ? `<h3>Centro de salud más cercano</h3><ul class="list"><li><button data-act="serv:${live.services.indexOf(h.x)}">${pic}<span><b>${esc(h.x.n)}</b><small>${esc(h.x.h ? brief(h.x.h).t : 'Sin horario cargado: llamá antes al 1700')}</small></span><em>${fmtKm(h.d < 10 ? h.d : Math.round(h.d))}</em></button></li></ul>` : ''}
       ${f ? '<p class="note">Kilómetros por ruta, aproximados: funcionan sin señal.</p>' : ''}
-      <h3>También sirve</h3><div class="row wrap"><a class="btn alt" href="tel:1777">Rutas: 1777</a><a class="btn alt" href="https://safetravel.is/" target="_blank" rel="noopener">SafeTravel</a><a class="btn alt" href="https://www.112.is/en" target="_blank" rel="noopener">112.is</a></div><p class="note">El 1777 atiende de 6:30 a 22.</p>`;
+      <h3>También sirve</h3><div class="row wrap"><a class="btn alt" href="tel:1777">Rutas: 1777</a><a class="btn alt" href="https://safetravel.is/" target="_blank" rel="noopener">SafeTravel</a><a class="btn alt" href="https://www.112.is/en" target="_blank" rel="noopener">112.is</a></div><p class="note">El 1777 atiende de 6:30 a 22. Si con chip extranjero no entra, es el <a href="tel:+3545221100">+354 522 1100</a>.</p>`;
   }
 });
 // solo se cambia el texto de la ubicación, y nunca mientras el dedo está apoyado ahí: el botón de llamar no se mueve

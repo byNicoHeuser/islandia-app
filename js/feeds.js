@@ -37,6 +37,7 @@ const POINTS = { VEGAVINNA: 'Obras', ALLUR_AKSTUR_BANN: 'Prohibido circular', VA
 const HINTS = [[/sjó(?!n)|ölduhæð/i, 'Puede entrar el mar a la ruta', 1], [/snjóflóð/i, 'Riesgo de avalancha', 1], [/lokað|lokast/i, 'Puede haber cortes', 1], [/spreng/i, 'Voladuras, cortes breves'], [/þrenging/i, 'Calzada angosta'], [/hámarkshraði/i, 'Velocidad reducida']];
 export const ROADS_OLD = 3 * 3600e3;
 export const roadsStale = () => !live.roadsT || Date.now() - live.roadsT > ROADS_OLD;
+export const pointsStale = () => !live.pointsT || Date.now() - live.pointsT > ROADS_OLD;
 
 const https = u => String(u || '').replace(/^http:/, 'https:');
 const isUrl = u => /^https:\/\/[^\s"'<>]+$/.test(u);
@@ -59,7 +60,7 @@ async function relayRoads() {
   const [segs, pts, stations] = await Promise.all([ask('Estado de rutas en vivo (Vegagerðin)', '/segs'), ask('Avisos de ruta en vivo (Vegagerðin)', '/pts').then(d => d || ask('Avisos de ruta en vivo (Vegagerðin)', '/pts')), ask('Estaciones de ruta en vivo (Vegagerðin)', '/stations'), showSaved()]);
   if (!segs) return;
   const t = Math.max(...segs.map(s => Date.parse(s.DagsKeyrtUt) || 0)); if (!t) return; // la hora es la que declara Vegagerðin, no la del pedido
-  const old = roadsRaw || {}, m = { t: new Date(t).toISOString(), segs, pts: pts || old.pts, stations: stations || old.stations, cams: old.cams };
+  const old = roadsRaw || {}, m = { t: new Date(t).toISOString(), segs, pts: pts || old.pts, pt: pts ? 0 : old.pt || Date.parse(old.t) || 0, stations: stations || old.stations, cams: old.cams };
   useRoads(m, geo || {});
   try { await (await caches.open('isl-data-v1')).put(new URL(LIVE, location.href).href, new Response(JSON.stringify(m))); } catch {}
 }
@@ -93,10 +94,11 @@ export function openOn(r, day) { if (!Array.isArray(r.hours)) return ''; const w
 }
 function useRoads(m, geo) {
   // si llega algo más viejo que lo que ya se ve, solo completa lo que faltaba (trazado, cámaras)
-  if (roadsRaw && Date.parse(m.t) < Date.parse(roadsRaw.t)) m = { ...roadsRaw, cams: m.cams || roadsRaw.cams, pts: roadsRaw.pts || m.pts, stations: roadsRaw.stations || m.stations };
+  if (roadsRaw && Date.parse(m.t) < Date.parse(roadsRaw.t)) m = { ...roadsRaw, cams: m.cams || roadsRaw.cams, pts: roadsRaw.pts || m.pts, pt: roadsRaw.pts ? roadsRaw.pt : Date.parse(m.t), stations: roadsRaw.stations || m.stations };
   else if (roadsRaw && !m.cams) m.cams = roadsRaw.cams;
   roadsRaw = m;
   live.roadsT = +new Date(m.t);
+  live.pointsT = m.pts ? m.pt || live.roadsT : 0; // pt: hora de los avisos, solo si son más viejos que el estado
   live.roads = m.segs.map(s => {
     const code = pick(s, 'AstandYfirbord') || 'OTHEKKT', extra = pick(s, 'AstandVidbotaruppl');
     const c = COND[code] || [pick(s, 'AstandLysingEn') || code, '#7f8c94', 1];
