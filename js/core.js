@@ -76,15 +76,28 @@ export async function copy(txt, okMsg) { try { await navigator.clipboard.writeTe
 
 /* ---------- pedidos ---------- */
 export const sources = {};
-// Hay redes donde api.vedur.is no se encuentra (visto en dic 2026): ahí se pide lo mismo por el relevo, y se sigue así hasta cerrar la app
+export const wait = ms => new Promise(ok => setTimeout(ok, ms));
+export const soon = (p, ms) => Promise.race([p, wait(ms)]); // undefined si no llegó a tiempo
+// Hay redes donde api.vedur.is no se encuentra (visto en dic 2026): ahí se pide lo mismo por el relevo. Descubrirlo puede llevar de milésimas
+// a decenas de segundos, así que se recuerda entre visitas. Una memoria equivocada no deja a nadie sin datos: si el camino elegido falla
+// o no contesta en 4 segundos se prueba el otro, y en cada arranque (y cada 10 minutos) se tantea de nuevo el directo sin frenar nada.
 const VEDUR = 'https://api.vedur.is/';
-let detour = false;
+let detour = Date.now() - store.get('detour', 0) < 7 * 864e5, probed = 0;
+const setDetour = on => { if (on === detour) return; detour = on; if (on) store.set('detour', probed = Date.now()); else store.del('detour'); };
+function probe() {
+  if (Date.now() - probed < 10 * 6e4) return; probed = Date.now();
+  fetch(VEDUR + 'cap/v1/capbroker/active/category/Met', { signal: AbortSignal.timeout(10000) }).then(r => { if (r.ok) setDetour(false); }, () => {});
+}
 export async function get(url, opt) {
-  const alt = RELAY && url.startsWith(VEDUR) ? RELAY + '/vedur/' + url.slice(VEDUR.length) : null;
-  const relay = async () => { const r = await fetch(alt, opt); if (r.status < 500) return r; await new Promise(ok => setTimeout(ok, 1000)); return fetch(alt, opt); }; // Veður a veces falla una vez suelta
-  if (alt && detour) return relay();
-  try { return await fetch(url, opt); }
-  catch (e) { if (!alt || !(e instanceof TypeError) || navigator.onLine === false) throw e; const r = await relay(); detour ||= r.ok; return r; }
+  if (!RELAY || !url.startsWith(VEDUR)) return fetch(url, opt);
+  const alt = RELAY + '/vedur/' + url.slice(VEDUR.length), direct = () => fetch(url, opt);
+  const relay = async () => { const r = await fetch(alt, opt); if (r.status < 500) return r; await wait(1000); return fetch(alt, opt); }; // Veður a veces falla una vez suelta
+  const was = detour, one = (was ? relay : direct)(); let r;
+  if (was) probe();
+  try { r = await soon(one, 4000); } catch (e) { if (!(e instanceof TypeError) || navigator.onLine === false) throw e; } // solo si no se pudo conectar vale la pena probar el otro
+  if (r && (r.ok || !was)) return r;
+  const two = (was ? direct : relay)(), good = (p, on) => p.then(x => { if (!x.ok) throw 0; setDetour(on); return x; });
+  try { return await Promise.any([good(one, was), good(two, !was)]); } catch { return r || two; }
 }
 export async function getData(name, url, { timeout = 15000, cacheKey, maxAge = 0, valid = d => !!d, init } = {}) {
   const c = cacheKey ? store.get(cacheKey) : null;

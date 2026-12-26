@@ -1,5 +1,5 @@
 // Fuentes de datos: rutas, cámaras, estaciones, viento, alertas, auroras y servicios.
-import { DATA, RELAY, store, get, getData, sources, emit, km, isoDay } from './core.js';
+import { DATA, RELAY, store, get, getData, sources, emit, km, isoDay, soon } from './core.js';
 import { parse, pack } from './forec.js';
 import { readOsm, OSMQ } from './osm.js';
 
@@ -36,27 +36,35 @@ const isUrl = u => /^https:\/\/[^\s"'<>]+$/.test(u);
 // última copia guardada en el teléfono: se muestra al instante mientras se pide la nueva
 async function saved(url) { try { const r = await caches.match(new URL(url, location.href).href); return r ? await r.json() : null; } catch { return null; } }
 let geo = null;
-// Con el relevo (relay/worker.js) el estado llega directo de Vegagerðin. La copia de GitHub queda de respaldo, y siempre gana lo más nuevo.
+// Con el relevo (relay/worker.js) el estado llega directo de Vegagerðin y sale primero. La copia de GitHub, que atrasa horas, queda de respaldo, y siempre gana lo más nuevo.
 const LIVE = 'data/roads-live.json';
+let roadsRaw = null, shown = null;
+export async function loadRoads() { const relay = relayRoads().catch(() => {}); await Promise.all([relay, copyRoads(relay)]); }
+// lo guardado se muestra una sola vez y completo: la copia más nueva, con su trazado y sus cámaras
+const showSaved = () => shown ||= Promise.all([LIVE, DATA + 'roads.json', DATA + 'roads-geo.json'].map(saved)).then(([l, c, g]) => {
+  geo ||= g; const m = [l, c].filter(m => m?.segs?.length).sort((a, b) => Date.parse(b.t) - Date.parse(a.t))[0];
+  if (m && !live.roads) useRoads({ ...m, cams: c?.cams || m.cams }, geo || m.geo || {});
+}).catch(() => {});
 async function relayRoads() {
   if (!RELAY) return;
-  if (!live.roads) { const m = await saved(LIVE); if (m?.segs?.length) useRoads(m, geo || {}); }
-  const ask = (n, part) => getData(n, RELAY + part, { timeout: 20000, init: { cache: 'no-cache' }, valid: d => Array.isArray(d) && (part !== '/segs' || d.length > 50) }).then(r => r?.d);
-  const [segs, pts, stations] = await Promise.all([ask('Estado de rutas en vivo (Vegagerðin)', '/segs'), ask('Avisos de ruta en vivo (Vegagerðin)', '/pts'), ask('Estaciones de ruta en vivo (Vegagerðin)', '/stations')]);
+  const ask = (n, part) => getData(n, RELAY + part, { timeout: 20000, init: { cache: 'no-cache', priority: 'high' }, valid: d => Array.isArray(d) && (part !== '/segs' || d.length > 50) }).then(r => r?.d);
+  const [segs, pts, stations] = await Promise.all([ask('Estado de rutas en vivo (Vegagerðin)', '/segs'), ask('Avisos de ruta en vivo (Vegagerðin)', '/pts').then(d => d || ask('Avisos de ruta en vivo (Vegagerðin)', '/pts')), ask('Estaciones de ruta en vivo (Vegagerðin)', '/stations'), showSaved()]);
   if (!segs) return;
   const t = Math.max(...segs.map(s => Date.parse(s.DagsKeyrtUt) || 0)); if (!t) return; // la hora es la que declara Vegagerðin, no la del pedido
   const old = roadsRaw || {}, m = { t: new Date(t).toISOString(), segs, pts: pts || old.pts, stations: stations || old.stations, cams: old.cams };
   useRoads(m, geo || {});
   try { await (await caches.open('isl-data-v1')).put(new URL(LIVE, location.href).href, new Response(JSON.stringify(m))); } catch {}
 }
-let roadsRaw = null;
-export const loadRoads = () => Promise.all([copyRoads(), relayRoads()]);
-async function copyRoads() {
-  const first = !live.roads, net = getData('Rutas, cámaras y estaciones (Vegagerðin)', DATA + 'roads.json', { timeout: 25000, init: { cache: 'no-cache' }, valid: d => d && d.segs && d.segs.length });
-  const lines = geo || getData('Trazado de rutas (Vegagerðin)', DATA + 'roads-geo.json', { timeout: 40000, valid: d => d && Object.keys(d).length > 50 }).then(r => r && (geo = r.d));
-  if (first) { const [m, g] = await Promise.all([saved(DATA + 'roads.json'), saved(DATA + 'roads-geo.json')]); if (m?.segs?.length && !live.roads) { geo ||= g; useRoads(m, geo || m.geo || {}); } }
-  const [r, g] = await Promise.all([net, lines]);
-  if (r) useRoads(r.d, g || geo || r.d.geo || {}); else if (roadsRaw && geo) useRoads(roadsRaw, geo); else emit('roads');
+let lines = null;
+async function copyRoads(relay) {
+  await showSaved(); const had = geo;
+  if (had && roadsRaw?.cams) await soon(relay, 3000); // con algo completo a la vista, la copia deja pasar al estado en vivo; si el relevo tarda, sale igual
+  // el trazado se pide una vez por visita; casi siempre es igual al guardado, así que el estado no lo espera
+  lines ||= getData('Trazado de rutas (Vegagerðin)', DATA + 'roads-geo.json', { timeout: 40000, valid: d => d && Object.keys(d).length > 50 }).then(r => { if (!r) lines = null; else if (!geo || JSON.stringify(r.d) !== JSON.stringify(geo)) geo = r.d; });
+  const r = await getData('Rutas, cámaras y estaciones (Vegagerðin)', DATA + 'roads.json', { timeout: 25000, init: { cache: 'no-cache' }, valid: d => d && d.segs && d.segs.length });
+  if (r && had) useRoads(r.d, geo);
+  await lines; const m = r?.d || roadsRaw;
+  if (m && (geo !== had || r && !had)) useRoads(m, geo || m.geo || {}); else if (!r) emit('roads');
 }
 function useRoads(m, geo) {
   // si llega algo más viejo que lo que ya se ve, solo completa lo que faltaba (trazado, cámaras)
@@ -161,31 +169,35 @@ const WX = { 'Clear sky': 'Despejado', 'Partly cloudy': 'Algo nublado', Cloudy: 
 const kindOf = w => /thunder/i.test(w) ? 'storm' : /snow/i.test(w) ? 'snow' : /sleet|freezing/i.test(w) ? 'sleet' : /rain|drizzle|hail/i.test(w) ? 'rain' : /fog|dust/i.test(w) ? 'fog' : /clear/i.test(w) ? 'clear' : /partly/i.test(w) ? 'partly' : 'cloud';
 const HOUR = 3600e3, FAR = 40; // distancia máxima a una estación, en km
 export async function loadForecast() {
-  const net = getData('Pronóstico (Veður)', DATA + 'forecast.json', { timeout: 25000, init: { cache: 'no-cache' }, valid: d => d && d.st && d.st.length });
-  if (!live.grid) { const m = await saved(DATA + 'forecast.json'); if (m?.st?.length && !live.grid) useForecast(m); }
-  if (RELAY && !fcRaw) { const m = await saved(FC_LIVE); if (m?.st?.length) useForecast(m); }
-  const r = await net; live.gridTried = true;
-  if (r) useForecast(r.d); else emit('wx');
-  await newerForecast().catch(() => {});
+  if (!live.grid) (await Promise.all([saved(FC_LIVE), saved(DATA + 'forecast.json')])).filter(m => m?.st?.length).sort((a, b) => runOf(b) - runOf(a) || Date.parse(b.t) - Date.parse(a.t)).slice(0, 1).forEach(useForecast);
+  // si Veður sigue en la misma corrida que ya se ve entera, la copia (100 KB) no trae nada; si no contesta enseguida, se pide igual
+  const asked = fcRaw && askRun(), run = await soon(asked, 2500), full = fcRaw && fcRaw.st.length >= store.get('c.fcn', 1e4) && fcRaw.st.every(s => s.a === fcRaw.st[0].a);
+  if (!(full && run && run <= runOf(fcRaw))) {
+    const r = await getData('Pronóstico (Veður)', DATA + 'forecast.json', { timeout: 25000, init: { cache: 'no-cache' }, valid: d => d && d.st && d.st.length });
+    live.gridTried = true; if (r) { useForecast(r.d); store.set('c.fcn', r.d.st.length); } else emit('wx');
+  } else sources['Pronóstico (Veður)'] = { ok: true, t: Date.now() };
+  live.gridTried = true; await newerForecast(asked).catch(() => {});
 }
 // Veður calcula el pronóstico unas pocas veces por día. Se le pregunta por una estación y solo si hay uno más nuevo que la copia se baja entero.
-const FC_LIVE = 'data/forecast-live.json', runOf = m => Date.parse(m.st[0].a.replace(' ', 'T') + 'Z');
+const FC_LIVE = 'data/forecast-live.json', runOf = m => Date.parse(m.st[0].a.replace(' ', 'T') + 'Z'), NOW = 'Pronóstico al momento (Veður)';
 let fcRaw = null;
-async function newerForecast() {
+const ask = async ids => { const r = await fetch(`${RELAY}/forec?ids=${ids.join(';')}`, { signal: AbortSignal.timeout(25000) }); if (!r.ok) throw new Error('error ' + r.status); return parse(await r.text()); };
+const failed = e => { sources[NOW] = { ok: false, t: Date.now(), msg: e instanceof TypeError ? 'no respondió' : e.name === 'TimeoutError' ? 'tardó demasiado' : e.message, last: live.gridChecked || null }; return null; };
+// hora de la corrida que tiene Veður en este momento, o null si no contesta
+const askRun = async () => { if (RELAY) try { const [one] = await ask([fcRaw.st[0].i]); if (!one) throw new Error('respuesta vacía'); return runOf({ st: [one] }); } catch (e) { return failed(e); } return null; };
+async function newerForecast(asked) {
   if (!RELAY || !fcRaw) return;
-  const N = 'Pronóstico al momento (Veður)', ask = async ids => { const r = await fetch(`${RELAY}/forec?ids=${ids.join(';')}`, { signal: AbortSignal.timeout(25000) }); if (!r.ok) throw new Error('error ' + r.status); return parse(await r.text()); };
-  const base = fcRaw.st;
-  try {
-    const [one] = await ask([base[0].i]); if (!one) throw new Error('respuesta vacía');
-    if (runOf({ st: [one] }) > runOf(fcRaw)) {
+  const run = await (asked || askRun()), base = fcRaw.st;
+  if (run) try {
+    if (run > runOf(fcRaw)) {
       const parts = []; for (let i = 0; i < base.length; i += 50) parts.push(base.slice(i, i + 50).map(s => s.i));
       const all = (await Promise.all(parts.map(ask))).flat();
       if (all.length < base.length * .9) throw new Error('respuesta incompleta');
       const m = pack(all, base); useForecast(m);
       try { await (await caches.open('isl-data-v1')).put(new URL(FC_LIVE, location.href).href, new Response(JSON.stringify(m))); } catch {}
     }
-    live.gridChecked = Date.now(); sources[N] = { ok: true, t: Date.now() };
-  } catch (e) { sources[N] = { ok: false, t: Date.now(), msg: e instanceof TypeError ? 'no respondió' : e.name === 'TimeoutError' ? 'tardó demasiado' : e.message, last: live.gridChecked || null }; }
+    live.gridChecked = Date.now(); sources[NOW] = { ok: true, t: Date.now() };
+  } catch (e) { failed(e); }
   emit('sources'); emit('wx');
 }
 let gridT = '';
