@@ -98,7 +98,6 @@ html[data-snap=mid] #fabs,html[data-sub] #fabs{display:none}
 .btn.main{align-self:stretch;min-height:52px;font-size:17px}
 .btn.danger{color:light-dark(#a81226,#ff9aa5)}
 .ic{flex:none;width:44px;height:44px;border-radius:12px;display:grid;place-items:center;color:var(--ink)}
-.ic.sure{background:var(--red);color:#fff}
 .seg{display:grid;grid-auto-flow:column;grid-auto-columns:auto;background:var(--well);border-radius:12px;padding:3px}
 .seg button{min-height:40px;padding:4px 4px 0;border-radius:10px;font-weight:650;font-size:15px}
 .seg [aria-pressed=true]{background:var(--paper);font-weight:800;box-shadow:0 1px 3px #0b1f2733}

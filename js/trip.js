@@ -225,12 +225,19 @@ view('editar', {
       <div class="row wrap"><button class="btn alt" data-act="newday">Agregar un día al final</button>${T.days.length > 1 ? `<button class="btn alt danger" data-act="delday:${i}">Borrar este día</button>` : ''}</div>`;
   }
 });
-const changed = () => { save(); lines = {}; drawTrip(false); render(true); };
-// los borrados piden un segundo toque
+// rehace la pantalla sin moverla, aunque haya un campo con el foco
+const redo = () => { const f = document.activeElement; if (/INPUT|TEXTAREA|SELECT/.test(f?.tagName)) f.blur(); render(); };
+const changed = () => { save(); lines = {}; drawTrip(false); if (['viaje', 'editar'].includes(current().name)) redo(); };
+// Una sola regla para borrar: al primer toque, y el aviso ofrece deshacerlo en su mismo lugar. `list` y `put` leen y guardan la lista
+let cutAt = 0; // un toque doble no borra también el que quedó en su lugar
+function remove(list, k, put, msg) {
+  const l = list(), x = l[k]; if (!x || Date.now() - cutAt < 400) return; cutAt = Date.now(); l.splice(k, 1); put(l); toast(msg, () => { const l = list(); l.splice(Math.min(k, l.length), 0, x); put(l); });
+}
+// lo que no se puede deshacer pide un segundo toque
 function twice(b, txt) { if (b.dataset.sure) return true; b.dataset.sure = 1; const old = b.textContent; b.textContent = txt; setTimeout(() => { if (b.isConnected) { b.textContent = old; delete b.dataset.sure; } }, 3500); return false; }
 onInput('dname', (el, i) => { T.days[i].title = el.value.trim(); save(); });
 act('mv', (i, k, n) => { const s = T.days[i].stops, j = +k + +n; if (s[j]) { [s[k], s[j]] = [s[j], s[k]]; changed(); } });
-act('rm', (i, k) => { T.days[i].stops.splice(+k, 1); changed(); });
+act('rm', (i, k) => { const d = T.days[i]; remove(() => d.stops, +k, () => changed(), 'Parada quitada'); });
 act('newday', () => { const l = T.days[T.days.length - 1].stops.at(-1); T.days.push({ title: 'Día ' + (T.days.length + 1), stops: l ? [{ n: l.n, lat: l.lat, lon: l.lon }] : [] }); seen = T.days.length - 1; save(); lines = {}; open('viaje'); });
 act('delday', (i, b) => { if (!twice(b, 'Tocá de nuevo para borrarlo')) return; T.days.splice(+i, 1); seen = null; save(); lines = {}; open('viaje'); });
 on('addstop', ({ day, stop }) => { T.days[day].stops.push(stop); save(); delete lines[day]; toast(`Sumado al día ${day + 1}`); });
@@ -267,7 +274,6 @@ function gastos() {
     <h3>Gastos cargados</h3><ul class="list edit">${ex.slice().reverse().map(e => `<li><div><span><b>${esc(e.desc || 'Gasto')}</b><small>Pagó ${esc(P[e.payer] || '?')}, ${e.split && e.split.length < P.length ? 'entre ' + e.split.map(i => esc(P[i])).join(', ') : 'entre todos'}${e.date ? ', ' + esc(e.date) : ''}</small></span><em>${esc(e.amt.toLocaleString('es'))} ${esc(e.cur)}</em><button class="ic" data-act="xdel:${e.id}" aria-label="Borrar ${esc(e.desc || 'gasto')}"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div></li>`).join('')}</ul>` : '<p class="note">Cargá el primero y la app calcula quién le debe a quién.</p>'}
     <details><summary>Nombres y tipo de cambio</summary>${P.map((n, i) => `<label class="fld side">Persona ${i + 1}<input value="${esc(n)}" data-change="person:${i}"></label>`).join('')}${CUR.slice(1).map(c => `<label class="fld side">1 ${c} en ISK<input type="number" step="any" inputmode="decimal" value="${R[c]}" data-change="rate:${c}"></label>`).join('')}<p class="note">Los gastos quedan solo en este teléfono.</p></details>`;
 }
-let undo = null;
 onInput('expense', f => {
   const amt = parseFloat(f.elements.amt.value.replace(/\.(?=\d{3}(\D|$))/g, '').replace(',', '.')), split = $$('input[name=split]:checked', f).map(x => +x.value);
   if (!(amt > 0)) return toast('Poné un monto'); if (!split.length) return toast('Elegí entre quiénes se divide');
@@ -275,7 +281,8 @@ onInput('expense', f => {
   if (!store.set('expenses', ex)) return toast('No se pudo guardar: el teléfono no tiene espacio');
   store.set('lastcur', f.elements.cur.value); store.set('lastpayer', +f.elements.payer.value); render(true); toast('Gasto guardado');
 });
-act('xdel', (id, b) => { const ex = store.get('expenses', []); if (undo !== id) { undo = id; b.classList.add('sure'); toast('Tocá de nuevo la cruz para borrarlo'); setTimeout(() => { undo = null; b.classList.remove('sure'); }, 3500); return; } store.set('expenses', ex.filter(x => String(x.id) !== id)); undo = null; render(); toast('Gasto borrado'); });
+const expenses = () => store.get('expenses', []), putExp = l => { store.set('expenses', l); if (current().name === 'viaje') redo(); };
+act('xdel', id => remove(expenses, expenses().findIndex(x => String(x.id) === id), putExp, 'Gasto borrado'));
 act('xcopy', () => { const { ex, pay, P, R } = balance(); copy(['Gastos Islandia', ...ex.map(e => `${e.date || ''} ${e.desc || 'Gasto'}: ${e.amt} ${e.cur} (pagó ${P[e.payer]})`), '', ...pay.map(t => `${P[t.from]} le debe a ${P[t.to]}: ${Math.round(t.v)} ISK (${Math.round(t.v / (R.EUR || 145))} EUR)`)].join('\n'), 'Resumen copiado'); });
 onInput('person', (el, i) => { const p = people(); p[i] = el.value.trim() || 'Persona ' + (+i + 1); store.set('people', p); });
 onInput('rate', (el, c) => { const r = rates(); if (+el.value > 0) { r[c] = +el.value; store.set('rates', r); } });
@@ -292,8 +299,11 @@ function listas() {
 }
 onInput('todo', (el, i) => { const t = todos(); t[i].ok = el.checked; store.set('todo', t); });
 onInput('camp', (el, id) => { const o = store.get('campOk', {}); o[id] = el.checked; store.set('campOk', o); el.blur(); render(); });
-act('tdel', i => { const t = todos(); t.splice(+i, 1); store.set('todo', t); render(); });
-onInput('tnew', f => { const v = f.elements.t.value.trim(); if (!v) return; const t = todos(); t.push({ t: v, ok: false }); store.set('todo', t); render(true); });
+act('tdel', i => remove(todos, +i, t => { store.set('todo', t); if (current().name === 'viaje') redo(); }, 'Pendiente borrado'));
+onInput('tnew', f => { const v = f.elements.t.value.trim(); if (!v) return; const t = todos(); t.push({ t: v, ok: false }); store.set('todo', t); redo();
+  // lo agregado queda a la vista y el campo, listo para cargar otro
+  const n = $('[data-submit=tnew]'), b = $('#body'); n.elements.t.focus({ preventScroll: true }); b.scrollTop += Math.max(0, n.getBoundingClientRect().bottom - b.getBoundingClientRect().bottom + 16);
+});
 
 /* ---------- ajustes ---------- */
 let dl = null;
