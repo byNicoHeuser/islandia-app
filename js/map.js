@@ -167,6 +167,7 @@ export function initMap() {
   map.on('error', () => {}); // sin señal las teselas fallan: queda la base
   map.on('click', onTap);
   map.on('moveend', () => emit('mapmove'));
+  map.on('movestart', e => { if (e.originalEvent) { last = null; touched = Date.now(); } });
   dark.addEventListener('change', () => { C = PAL[dark.matches ? 'dark' : 'light']; ready = false; omtOk = false; map.setStyle(style(), { diff: false }); });
 }
 function baseVisible() { if (ready) for (const l of ['b-sea', 'b-ice', 'b-road', 'b-label']) map.setLayoutProperty(l, 'visibility', omtOk ? 'none' : 'visible'); }
@@ -234,8 +235,13 @@ function lut(mode) {
   for (let i = 0; i < 1024; i++) { const v = lo + (hi - lo) * i / 1023; let k = 1; while (k < r.length - 1 && v > r[k][0]) k++; const [a, x] = r[k - 1], [c, y] = r[k], q = Math.max(0, Math.min(1, (v - a) / (c - a))); for (let j = 0; j < 4; j++) b[i * 4 + j] = x[j] + (y[j] - x[j]) * q; }
   return LUTS[mode] = { t, lo, k: 1023 / (hi - lo) / 100 };
 }
-// degradé para la referencia: posición de 0 a 1 según el valor
-export function rampCss(mode, from, to) { return RAMP[mode].filter(([v]) => v >= from && v <= to).map(([v, h]) => `${h.slice(0, 7)} ${((v - from) / (to - from) * 100).toFixed(1)}%`).join(','); }
+// referencia con los valores escritos encima: cada tramo entre marcas mide lo mismo, así los valores chicos también se distinguen
+export function ramp(mode, stops, txt = v => v) {
+  const r = RAMP[mode], n = stops.length - 1, at = v => { let k = 1; while (k < r.length - 1 && v > r[k][0]) k++; const [a, x] = r[k - 1], [c, y] = r[k], q = Math.max(0, Math.min(1, (v - a) / (c - a))), X = hex(x), Y = hex(y); return X.map((m, i) => Math.round(m + (Y[i] - m) * q)); };
+  const css = []; for (let i = 0; i <= n * 4; i++) { const k = Math.min(n - 1, i >> 2), v = stops[k] + (stops[k + 1] - stops[k]) * (i / 4 - k); css.push(`rgb(${at(v)}) ${i / (n * 4) * 100}%`); }
+  const dark = v => { const [a, b, c] = at(v); return a * .299 + b * .587 + c * .114 < 140; };
+  return `<div class="ramp" style="background:linear-gradient(90deg,${css})">${stops.slice(1, -1).map((v, i) => `<span style="left:${(i + 1) / n * 100}%;--t:${dark(v) ? '#fff' : '#17303a'}">${txt(v)}</span>`).join('')}</div>`;
+}
 let hold = 0;
 export function paintField(f) {
   const g = cv.getContext('2d'), im = g.createImageData(W, H), o = new Uint32Array(im.data.buffer), [a, b] = f.a, n = W * H, L = lut(f.mode === 'rain' ? 'rain' : f.mode), S = f.mode === 'rain' && lut('snow'), lo = L.lo * 100;
@@ -256,21 +262,37 @@ on('mapstyle', upload);
 export const drawNums = list => setData('wind', list.map(p => pt(p, { l: p.l, o: p.o ?? 0, d: p.d ?? 0, f: p.f ?? 0, calm: p.d == null })));
 
 /* ---------- cámara ---------- */
-export let padBottom = 0;
-export const setPad = b => { padBottom = b; };
-const pads = () => ({ top: 168, left: 14, right: 14, bottom: Math.min(padBottom + 30, innerHeight - 260) });
-const calm = matchMedia('(prefers-reduced-motion: reduce)');
-export const flyTo = (p, zoom) => map.easeTo({ center: [p.lon, p.lat], zoom: Math.max(map.getZoom(), zoom || 0), offset: [0, -(padBottom - 60) / 2], duration: calm.matches ? 0 : 600 });
-export function fit(coords, maxZoom = 12) {
-  if (!coords.length) return;
-  const b = new ml.LngLatBounds(coords[0], coords[0]); coords.forEach(c => b.extend(c));
-  map.fitBounds(b, { padding: pads(), maxZoom, duration: calm.matches ? 0 : 600 });
+// lo que tapa el panel: `padBottom`, ahora; `padLow`, con el panel en lo más bajo. "Lo que se ve" se cuenta siempre con esta última:
+// así abrir el panel para leer una lista no cambia la lista
+export let padBottom = 0; let padLow = 0, padLeft = 0;
+export const setPad = (now, low, left = 0) => { padBottom = now; padLow = low; padLeft = left; };
+// la parte del mapa sin controles encima, medida en la pantalla
+function pads() {
+  const box = q => [...document.querySelectorAll(q)].map(e => e.getBoundingClientRect()).filter(b => b.height), H = innerHeight, side = innerWidth > H && H < 520, fabs = box('#fabs')[0], low = box('#legend')[0];
+  const top = Math.max(0, ...box('#search,#chips>*').map(b => b.bottom)) + 20, bottom = fabs ? H - fabs.top + 10 : (low ? H - low.top : side ? document.querySelector('#dock').offsetHeight : padBottom) + 14;
+  return { top, left: side ? box('#sheet')[0].right + 20 : 20, right: fabs ? 20 : 74, bottom: Math.min(bottom, H - top - 60) };
 }
-export const zoomOut = z => { if (map.getZoom() > z + 1) map.easeTo({ zoom: z, duration: calm.matches ? 0 : 600 }); };
+const calm = matchMedia('(prefers-reduced-motion: reduce)'), ms = () => calm.matches ? 0 : 600;
+// Los movimientos esperan a que el panel tenga su altura final (un microtask). El último se repite si cambia esa altura, salvo que la persona haya movido el mapa
+let last = null, frozen = false; export let touched = 0;
+const move = f => { if (frozen) return; last = f; queueMicrotask(() => { if (last === f) f(); }); };
+export const refit = () => { if (last) move(last); };
+export const freeze = f => { frozen = true; try { f(); } finally { frozen = false; } }; // para volver a una pantalla sin que mueva el mapa
+export const camera = () => ({ center: map.getCenter(), zoom: map.getZoom(), last });
+export function restore(c) { last = c.last; map.easeTo({ center: c.center, zoom: c.zoom, duration: ms() }); }
+export const flyTo = (p, zoom) => move(() => { const a = pads(); map.easeTo({ center: [p.lon, p.lat], zoom: Math.max(map.getZoom(), zoom || 0), offset: [(a.left - a.right) / 2, (a.top - a.bottom) / 2], duration: ms() }); });
+// corre el mapa solo si el punto quedó tapado
+export const reveal = p => queueMicrotask(() => { const a = pads(), q = map.project([p.lon, p.lat]); if (q.x < a.left || q.x > innerWidth - a.right || q.y < a.top + 40 || q.y > innerHeight - a.bottom) flyTo(p); });
+export const fit = (coords, maxZoom = 12) => coords.length && move(() => fitNow(coords, maxZoom));
+function fitNow(coords, maxZoom) {
+  const b = new ml.LngLatBounds(coords[0], coords[0]); coords.forEach(c => b.extend(c));
+  // el centro se calcula aparte del zoom: en pantallas chicas el zoom tiene un mínimo y `fitBounds` dejaría el lugar fuera de la vista
+  const a = pads(), c = map.cameraForBounds(b, { padding: a, maxZoom }), m = map.cameraForBounds(b); if (!m) return;
+  map.easeTo({ center: m.center, zoom: Math.min(maxZoom, Math.max(3.9, c?.zoom || 0)), offset: [(a.left - a.right) / 2, (a.top - a.bottom) / 2], duration: ms() });
+}
 export const fitIceland = () => fit(mainBounds);
-// parte del mapa que no tapa el panel
-export function inView(p) { const q = map.project([p.lon, p.lat]); return q.x > 0 && q.y > 60 && q.x < innerWidth && q.y < innerHeight - padBottom; }
-export const center = () => { const c = map.unproject([innerWidth / 2, (innerHeight - padBottom + 60) / 2]); return { lat: c.lat, lon: c.lng }; };
+export function inView(p) { const q = map.project([p.lon, p.lat]); return q.x > padLeft && q.y > 60 && q.x < innerWidth && q.y < innerHeight - padLow; }
+export const center = () => { const c = map.unproject([(innerWidth + padLeft) / 2, (innerHeight - padLow + 60) / 2]); return { lat: c.lat, lon: c.lng }; };
 
 /* ---------- mapa sin señal ---------- */
 // La clave de caché no lleva la versión de las teselas (igual que en sw.js), así lo descargado sirve aunque cambien.

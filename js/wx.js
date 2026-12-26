@@ -1,6 +1,6 @@
 // Clima: elegir lugar, día y hora una sola vez, y verlo igual en el mapa y en el panel.
 import { $, $$, esc, on, emit, km, fmtKm, hUTC, hm, isoDay, dayLabel, ago, setUnit, unit, U, spd, windLvl, meanLvl, WIND_TXT, dirTxt, sunTimes, DIAS, pad2, sources } from './core.js';
-import { live, nearest, pointForecast, placeGusts, loadVedur, hourIdx, ALERT } from './feeds.js';
+import { live, nearest, pointForecast, placeGusts, tonight, loadVedur, hourIdx, ALERT } from './feeds.js';
 import { frame, forget, fresh, asked, valueAt, runs, MODEL } from './grid.js';
 import { flow, still } from './flow.js';
 import * as M from './map.js';
@@ -47,6 +47,13 @@ export function forecast(p, { days = true } = {}) {
     ${table(d, G, p)}
     ${s && s.d < 40 ? stationLine(s) : ''}
     <p class="note">Viento en ${U()}. Pronóstico de Veður para ${esc(f.n)}, a ${fmtKm(f.km)}${f.e > 300 ? ` y a ${f.e} m de altura` : ''}, calculado ${ago(live.grid.run)}.${Date.parse(day) - Date.now() > 2 * DAY ? ' Tan lejos da un dato cada 3 o 6 horas y puede cambiar bastante.' : ''} ${G === undefined ? 'Bajando las ráfagas de Open-Meteo…' : G ? 'Ráfagas de Open-Meteo (modelo de 2 km los primeros dos días).' : 'No se pudieron bajar las ráfagas de Open-Meteo.'}</p>`;
+}
+// "Esta noche": lo que hace falta saber para dormir en la van y salir a la mañana. `day`, para la noche de otro día
+export function nightHtml(p, day) {
+  const n = tonight(p, day); if (!n) return '';
+  const lvl = Math.max(meanLvl(n.wind.v), windLvl(n.gust?.v)), span = r => `de ${new Date(r[0]).getUTCHours()} a ${new Date(r[1]).getUTCHours()}`, cm = Math.round(n.snow);
+  const fall = [n.snow >= .1 ? n.snow < 1 ? 'Algo de nieve, menos de 1 cm' : `Nieve: unos ${cm} cm, ${span(n.snows)}` : '', n.rain >= .1 ? `Lluvia: ${mm(n.rain)} mm${n.snow >= .1 ? '' : ', ' + span(n.wets)}` : ''].filter(Boolean).join('. ') || 'Sin nieve ni lluvia';
+  return `<div class="say s${Math.max(lvl, n.snow >= 10 ? 1 : 0)} night"><small>${n.on ? 'Lo que queda de la noche, hasta las 9' : `${day && day !== isoDay() ? 'Esa noche' : 'Esta noche'}, de 18 a 9`}</small><b>${fall}.</b> Mínima ${deg(n.min)}. Viento hasta ${spd(n.wind.v)} ${U()}${n.gust ? `, ráfagas de ${spd(n.gust.v)} a las ${new Date(n.gust.t).getUTCHours()}` : ''}.${n.snow >= 10 ? ' Puede tapar la salida: dejá la pala a mano.' : ''}${n.snow >= 1 ? '<small>1 mm de agua es cerca de 1 cm de nieve.</small>' : ''}</div>`;
 }
 act('wxday', d => { stop(); setDay(d); if (current().name === 'clima') { drawField(); relayer(); } render(); aim('.hours'); });
 act('wxhour', h => { stop(); hour = +h; if (current().name === 'clima') { drawField(); relayer(); } render(); });
@@ -100,11 +107,12 @@ const credit = () => {
 function foot() { const e = $('#wxcr'); if (e) e.innerHTML = credit(); }
 const layers = () => ['alerts', 'alerts-line', ...(mode === 'obs' ? ['stations'] : ['field', 'hill', 'coast', 'glacier', still() && (mode === 'wind' || mode === 'gust') ? 'wind' : 'nums'])];
 // referencia: la misma escala de colores del mapa, con los valores que importan
-const LEG = { wind: ['Viento', 0, 28, [5, 10, 15, 20]], gust: ['Ráfagas', 0, 35, [5, 13, 20, 25]], temp: ['Temperatura', -20, 20, [-15, -5, 0, 5, 15]], sky: ['Cielo tapado', 0, 100, [0, 50, 100]], rain: ['Lluvia', .1, 12, [1, 5, 10]] };
+const LEG = { wind: ['Viento', [0, 5, 10, 15, 20, 28]], gust: ['Ráfagas', [0, 5, 13, 20, 25, 35]], temp: ['°C', [-20, -10, -5, 0, 5, 10, 20]], sky: ['Nubes, %', [0, 25, 50, 75, 100]], rain: ['Lluvia', [.1, .5, 2, 5, 12]] };
 function scale() {
-  if (mode === 'obs') return obsTemp ? legend(['Temperatura medida ahora', ['#2368c9', 'cero o menos'], ['#8a5a2b', 'sobre cero']]) : legend([`Viento medido ahora, ${U()}`, ['#2f9e6e', 'tranquilo'], ['#ffcf1f', `${spd(13)} fuerte`], ['#e0671c', `${spd(20)} muy fuerte`], ['#d3172f', `${spd(25)} peligroso`]]);
-  const [n, a, b, t] = LEG[mode], w = mode === 'wind' || mode === 'gust', bar = m => `<i class="bar" style="background:linear-gradient(90deg,${M.rampCss(m, a, b)})"></i>`;
-  return `<b>${n}${w ? `, ${U()}` : mode === 'temp' ? ', °C' : mode === 'rain' ? ' y nieve, mm por hora' : ', %'}</b><div class="scale">${bar(mode)}${mode === 'rain' ? bar('snow') : ''}<div>${t.map(v => `<span style="left:${(v - a) / (b - a) * 100}%">${w ? spd(v) : v}</span>`).join('')}</div></div>`;
+  if (mode === 'obs') return obsTemp ? legend(['Medido ahora', ['#2368c9', 'cero o menos'], ['#8a5a2b', 'sobre cero']]) : legend([`Ráfaga medida, ${U()}`, ['#2f9e6e', '0'], ['#ffcf1f', spd(13)], ['#e0671c', spd(20)], ['#d3172f', spd(25)]]);
+  const [n, t] = LEG[mode], w = mode === 'wind' || mode === 'gust';
+  if (mode === 'rain') return ['rain', 'snow'].map(m => `<b>${m === 'rain' ? 'Lluvia' : 'Nieve'}</b>${M.ramp(m, t, v => String(v).replace('.', ','))}`).join('');
+  return `<b>${n}${w ? ' ' + U() : ''}</b>${M.ramp(mode, t, w ? spd : v => v)}`;
 }
 export const legend = ([t, ...l]) => `<b>${t}</b>${l.map(([c, x]) => `<span><i style="--c:${c}"></i>${x}</span>`).join('')}`;
 
