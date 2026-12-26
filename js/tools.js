@@ -236,7 +236,7 @@ view('sumar', { title: 'Sumar al viaje', html: a => `<label class="fld">Nombre<i
 act('addto', i => { const a = current().args; emit('addstop', { day: +i, stop: { n: $('#newname').value.trim() || 'Parada nueva', lat: +a.lat.toFixed(5), lon: +a.lon.toFixed(5) } }); back(); });
 
 /* ================= EL CAMINO ================= */
-let chk = null;
+// cada consulta vive en los argumentos de su vista: así, al volver, la anterior está como quedó
 const DEP = [[0, 'Ahora'], [2, 'En 2 h'], [4, 'En 4 h'], ['m', 'Mañana 9 h']];
 const depart = k => k === 'm' ? +new Date(isoDay(Date.now() + 864e5) + 'T09:00:00Z') : Date.now() + k * 3600e3;
 const origins = () => [...(here() ? [{ n: 'Donde estás', lat: here().lat, lon: here().lon }] : []), ...dayStops().map(s => ({ n: s.n, lat: s.lat, lon: s.lon })), ...M.TOWNS];
@@ -245,19 +245,19 @@ act('check', (lat, lon, n) => {
   if (!here() && km(f, to) < 1) f = o.find(x => km(x, to) > 1);
   openCheck([f, to], to.n);
 });
-export function openCheck(pts, title, day, skip = []) { chk = { pts, title, dep: 0, day, skip, res: null, rt: null, busy: true }; M.drawPin(null); open('camino', {}, { to: 'mid' }); runCheck(true); }
-async function runCheck(fit) {
-  const c = chk; c.busy = true; c.fail = false; render();
-  let rt = await route(c.pts); if (rt) { rt = await openRoute(c.pts, rt).catch(() => null) || rt; await routeGusts(rt); } if (c !== chk) return;
-  c.busy = false; c.rt = rt; if (!rt) { c.fail = true; return render(); }
-  c.res = analyze(rt, depart(c.dep)); M.drawRoute(rt.line); if (fit) M.fit(rt.line); render();
+export function openCheck(pts, title, day, skip = []) { const c = { pts, title, dep: 0, day, skip, res: null, rt: null, busy: true }; M.drawPin(null); open('camino', c, { to: 'mid' }); runCheck(c); }
+const calc = c => { if (c.rt) c.res = analyze(c.rt, depart(c.dep)); }, onTop = c => current().args === c;
+async function runCheck(c) {
+  const k = c.run = {}; c.busy = true; c.fail = false; if (onTop(c)) render();
+  let rt = await route(c.pts); if (rt) { rt = await openRoute(c.pts, rt).catch(() => null) || rt; await routeGusts(rt); } if (c.run !== k) return; // mientras tanto se pidió otro origen
+  c.busy = false; c.rt = rt; c.fail = !rt; calc(c);
+  if (onTop(c)) { if (rt) { M.drawRoute(rt.line); M.fit(rt.line); } render(); } // si hay otra pantalla encima, se dibuja al volver
 }
 view('camino', {
-  title: () => chk.day != null ? `Camino del día ${chk.day + 1}` : `Hasta ${chk.title}`,
-  layers: () => ['route', 'roads', 'roads-case', 'roads-closed', 'points', 'cams'], leave() { M.drawRoute(null); chk = null; },
-  html() {
-    const c = chk, r = c.res;
-    const o = origins(), head = `${c.day == null ? `<label class="fld side">Salís de<select data-change="origin">${o.map((x, i) => `<option value="${i}" ${km(x, c.pts[0]) < .05 ? 'selected' : ''}>${esc(x.n)}</option>`).join('')}</select></label>` : ''}${chips('dep', DEP, c.dep)}`;
+  title: c => c.day != null ? c.title : `Hasta ${c.title}`,
+  layers: () => ['route', 'roads', 'roads-case', 'roads-closed', 'points', 'cams'], enter(c) { calc(c); M.drawRoute(c.rt?.line); }, leave: () => M.drawRoute(null),
+  html(c) {
+    const r = c.res, o = origins(), head = `${c.day == null ? `<label class="fld side">Salís de<select data-change="origin">${o.map((x, i) => `<option value="${i}" ${km(x, c.pts[0]) < .05 ? 'selected' : ''}>${esc(x.n)}</option>`).join('')}</select></label>` : ''}${chips('dep', DEP, c.dep)}`;
     if (c.busy) return head + '<p class="lead">Revisando rutas, viento y luz…</p>';
     if (c.fail) return head + `<p class="lead">No se pudo calcular el recorrido.</p><p>Hace falta señal, o no hay ruta en auto hasta ese punto.</p><button class="btn" data-act="recheck">Probar de nuevo</button>`;
     const bad = r.segs.filter(s => s.risk >= 2), to = c.pts[c.pts.length - 1];
@@ -280,10 +280,11 @@ view('camino', {
 });
 // el recorrido dibujado como una tira: color del estado en cada tramo
 const bar = r => `<div class="roadbar" role="img" aria-label="Estado a lo largo del recorrido">${r.segs.filter(s => s.code !== 'OTHEKKT').sort((a, b) => a.sev - b.sev).map(s => `<i style="left:${100 * s.from / r.total}%;width:${Math.max(.8, 100 * (s.to - s.from) / r.total)}%;background:${s.color}"></i>`).join('')}</div><div class="ends"><small>Salida</small><small>Llegada</small></div>`;
-act('dep', k => { if (!chk) return; chk.dep = k === 'm' ? 'm' : +k; if (chk.rt) chk.res = analyze(chk.rt, depart(chk.dep)); render(); });
-act('recheck', () => runCheck(true));
-onInput('origin', el => { chk.pts[0] = origins()[+el.value]; el.blur(); runCheck(true); });
-export function recheck() { if (current().name === 'camino' && chk && chk.rt) { chk.res = analyze(chk.rt, depart(chk.dep)); render(); } }
+const check = () => current().name === 'camino' ? current().args : null;
+act('dep', k => { const c = check(); if (!c) return; c.dep = k === 'm' ? 'm' : +k; calc(c); render(); });
+act('recheck', () => { const c = check(); if (c) runCheck(c); });
+onInput('origin', el => { const c = check(); el.blur(); if (c) { c.pts[0] = origins()[+el.value]; runCheck(c); } });
+export function recheck() { const c = check(); if (c?.rt) { calc(c); render(); } }
 
 /* ================= BUSCAR Y SOS ================= */
 let results = [], q = '', searching = false;
