@@ -408,22 +408,60 @@ onInput('origin', el => { const c = check(); el.blur(); if (c) { c.pts[0] = orig
 export function recheck() { const c = check(); if (c?.rt) { calc(c); render(); } }
 
 /* ================= BUSCAR Y SOS ================= */
-let results = [], q = '', searching = false;
+let results = [], q = '', searching = false, wide = null; // wide: la última búsqueda en toda Islandia, { q, l }; l es null si no hubo señal
 const norm = s => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/ð/g, 'd').replace(/þ/g, 'th').replace(/æ/g, 'ae');
-const known = () => [...M.TOWNS, ...ISL.parkings, ...trip().days.flatMap(d => d.stops)].filter((x, i, a) => a.findIndex(y => y.n === x.n) === i);
+// para comparar: sin acentos ni signos, y con las letras dobles como una (Seljalandsfoss, Hella)
+const key = s => norm(s).replace(/[^a-z0-9]+/g, ' ').trim().replace(/([a-z])\1+/g, '$1');
+const SHOP = { fuel: 'Estación de servicio', supermarket: 'Súper', pool: 'Pileta', health: 'Salud' };
+const OSM = { city: 'Ciudad', town: 'Pueblo', village: 'Pueblo', hamlet: 'Caserío', municipality: 'Municipio', county: 'Municipio', suburb: 'Barrio', waterfall: 'Cascada', peak: 'Monte', ridge: 'Monte', volcano: 'Volcán', glacier: 'Glaciar', beach: 'Playa', bay: 'Bahía o fiordo', fjord: 'Fiordo', cape: 'Cabo', island: 'Isla', islet: 'Isla', valley: 'Valle', water: 'Lago', river: 'Río', hot_spring: 'Termas', geyser: 'Géiser', cave_entrance: 'Cueva', viewpoint: 'Mirador', attraction: 'Atracción', museum: 'Museo', church: 'Iglesia', place_of_worship: 'Iglesia', hotel: 'Hotel', guest_house: 'Alojamiento', hostel: 'Hostel', camp_site: 'Camping', parking: 'Parking', restaurant: 'Restaurante', cafe: 'Café', fuel: 'Estación de servicio', swimming_pool: 'Pileta', farm: 'Granja', isolated_dwelling: 'Granja', locality: 'Paraje', road: 'Ruta o calle', residential: 'Calle', bridge: 'Puente' };
+// todo lo que ya está en el teléfono y tiene nombre. Un mismo nombre en el mismo lugar aparece una sola vez, con el primer tipo de esta lista
+let pool = { of: [] };
+function known() {
+  const of = [live.services, live.stations, live.cams, live.grid, trip()]; if (of.every((x, i) => x === pool.of[i])) return pool.l;
+  const as = (l, k) => (l || []).map(x => ({ n: x.n, lat: x.lat, lon: x.lon, k })), seen = new Map(), all = [...as(M.TOWNS, 'Pueblo'), ...as(trip().days.flatMap(d => d.stops), 'Parada del viaje'), ...as(ISL.parkings, 'Parking pago'), ...as(ISL.winterCamps, 'Camping'), ...as(live.grid?.pts, 'Estación meteorológica'), ...as(live.stations, 'Estación meteorológica'), ...as(live.cams, 'Cámara'), ...(live.services || []).filter(s => SHOP[s.k]).map(s => ({ n: s.n, lat: s.lat, lon: s.lon, k: SHOP[s.k], serv: s }))];
+  const l = all.filter(x => { if (!x.n || !x.lat) return false; x.id = key(x.n); const had = seen.get(x.id) || []; if (had.some(y => km(x, y) < 3)) return false; seen.set(x.id, [...had, x]); return true; });
+  pool = { of, l }; return l;
+}
+// 0 igual, 1 empieza igual, 2 empieza una palabra, 3 está adentro
+const fit = (w, x) => x.id === w || key(x.n.split(' (')[0]) === w ? 0 : x.id.startsWith(w) ? 1 : x.id.includes(' ' + w) ? 2 : x.id.includes(w) ? 3 : -1;
+// cuántas letras hay que cambiar para que lo escrito sea el comienzo de alguna palabra del nombre
+function typos(w, id) {
+  let best = 9; for (let s = 0; s >= 0; s = id.indexOf(' ', s) + 1 || -1) {
+    const t = id.slice(s, s + w.length + 2); let row = Array.from({ length: t.length + 1 }, (_, j) => j);
+    for (let i = 1; i <= w.length; i++) { const p = row; row = [i]; for (let j = 1; j <= t.length; j++) row[j] = Math.min(p[j] + 1, row[j - 1] + 1, p[j - 1] + (w[i - 1] === t[j - 1] ? 0 : 1)); }
+    best = Math.min(best, Math.min(...row) + (s ? .5 : 0)); // a igualdad, primero los que empiezan así
+  } return best;
+}
+function local() {
+  const w = key(q), me = from(), out = wide?.q === q.trim() && wide.l || []; if (!w) { results = M.TOWNS.slice(0, 8).map(x => ({ ...x, k: 'Pueblo' })); return; }
+  const base = [...known(), ...out.filter(x => !known().some(y => y.id === x.id && km(x, y) < .5 && y.k === x.k))], town = x => x.k === 'Pueblo' || x.k === 'Ciudad' ? 0 : 1;
+  const put = (l, max) => l.sort((a, b) => a.s - b.s || town(a.x) - town(b.x) || a.d - b.d).slice(0, max).map(o => o.x), row = (x, s) => ({ x, s, d: km(me, x) });
+  results = put(base.map(x => row(x, fit(w, x))).map(o => o.s < 0 && out.includes(o.x) ? { ...o, s: 4 } : o).filter(o => o.s >= 0), 10);
+  const n = w.replace(/ /g, '').length, slack = n > 7 ? 2 : n > 4 ? 1 : 0;
+  if (results.length < 3 && slack) results.push(...put(known().filter(x => !results.includes(x)).map(x => row(x, typos(w, x.id))).filter(o => o.s < slack + 1), 6));
+}
+// tipo y zona, para distinguir lugares que se llaman igual
+function kindOf(x) { const t = nearest(M.TOWNS, x), n = t && t.x.n.split(' (')[0]; return [x.k, !t || t.d < 1 && x.k === 'Pueblo' ? '' : t.d < 3 ? `en ${n}` : `a ${fmtKm(t.d)} de ${n}`].filter(Boolean).join(', '); }
 view('buscar', {
   title: 'Buscar', snap: 'full',
-  html: () => `<ul class="list">${results.map((r, i) => `<li><button data-act="res:${i}"><i class="sw" style="--c:#ffcf1f"></i><span><b>${esc(r.n)}</b><small>${esc(r.sub || '')}</small></span><em>${dist(r)}</em></button></li>`).join('')}</ul>${searching ? '<p class="lead">Buscando…</p>' : q && !results.length ? '<p class="lead">No aparece. Probá con el nombre en islandés o tocá el mapa.</p>' : ''}<p class="note">${q ? 'Tocá Buscar en el teclado para ver toda Islandia.' : 'Escribí un lugar, o tocá cualquier punto del mapa.'}</p>`
+  html() {
+    const asked = wide?.q === q.trim() && wide, off = !navigator.onLine || asked && !asked.l, w = q.trim();
+    return `<ul class="list">${results.map((r, i) => `<li><button data-act="res:${i}"><i class="sw" style="--c:#ffcf1f"></i><span><b>${esc(r.n)}</b><small>${esc(kindOf(r))}</small></span><em>${dist(r)}</em></button></li>`).join('')}</ul>
+      ${!w ? '<p class="note">Escribí un lugar, o tocá cualquier punto del mapa.</p>' : searching ? '<p class="lead" role="status">Buscando…</p>' : `${results.length ? asked?.l && !asked.l.length ? '<p class="note">No apareció nada más en toda Islandia.</p>' : '' : `<p class="lead" role="status">${asked?.l ? 'No apareció en toda Islandia. Probá con menos letras o tocá el mapa.' : 'No está entre los lugares guardados.'}</p>`}
+      ${off ? '<p class="note">Sin señal: solo se busca en los lugares guardados.</p>' : ''}${!asked?.l && navigator.onLine ? '<button class="btn main" data-act="wide">Buscar en toda Islandia</button>' : ''}`}`;
+  }
 });
-function local() { const n = norm(q.trim()); results = n ? known().filter(x => norm(x.n).includes(n)).slice(0, 8) : M.TOWNS.slice(0, 8); }
-onInput('q', el => { q = el.value; local(); if (current().name !== 'buscar') open('buscar'); else render(true); });
+onInput('q', el => { q = el.value; searching = false; local(); if (current().name !== 'buscar') open('buscar'); else render(true); });
 export function focusSearch() { local(); if (current().name !== 'buscar') open('buscar'); }
-onInput('search', async f => {
-  q = f.elements.q.value.trim(); if (!q) return; f.elements.q.blur(); searching = true; local(); render(true);
-  const asked = q, r = await searchPlaces(q); if (asked !== q) return; searching = false;
-  if (!r) toast('Sin conexión: solo se busca en los lugares guardados'); else results = [...results, ...r.filter(x => !results.some(y => km(x, y) < .5))]; if (current().name === 'buscar') render(true);
-});
-act('res', i => { const r = results[i]; $('#q').value = ''; q = ''; M.flyTo(r, 11); open('lugar', { n: r.n, lat: r.lat, lon: r.lon }, { replace: true }); });
+// afuera se busca solo cuando la persona lo pide: el servidor de OpenStreetMap no permite consultar en cada letra
+async function searchWide() {
+  const asked = q.trim(); if (!asked || searching) return; $('#q').blur(); searching = true; local(); render(true);
+  const l = await searchPlaces(asked); if (asked !== q.trim()) return;
+  searching = false; wide = { q: asked, l: l && l.map(x => ({ ...x, k: OSM[x.type] || OSM[x.kind] || '', id: key(x.n) })) }; local(); if (current().name === 'buscar') render(true);
+}
+onInput('search', f => { q = f.elements.q.value; searchWide(); }); act('wide', searchWide);
+for (const e of ['online', 'offline']) addEventListener(e, () => { if (current().name === 'buscar') render(true); });
+act('res', i => { const r = results[i]; $('#q').value = ''; q = ''; M.flyTo(r, 11); open('lugar', { n: r.n, lat: r.lat, lon: r.lon, serv: r.serv }, { replace: true }); });
 
 // Emergencia: lo que se lee por teléfono tiene que ser de ahora. Una ubicación vieja o imprecisa se dice como tal
 const sharp = p => p && Date.now() - p.t < 5 * 6e4 && (p.acc || 0) <= 200;

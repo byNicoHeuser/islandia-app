@@ -340,5 +340,5 @@ export function campShut(c, t = Date.now()) {
 /* ---------- buscador ---------- */
 export async function searchPlaces(q) {
   const r = await getData('Buscador (OpenStreetMap)', `https://nominatim.openstreetmap.org/search?format=jsonv2&countrycodes=is&limit=8&accept-language=es&q=${encodeURIComponent(q)}`, { valid: Array.isArray });
-  return r && r.d.map(x => ({ n: x.name || x.display_name.split(',')[0], sub: x.display_name.split(',').slice(1, 3).join(',').trim(), lat: +(+x.lat).toFixed(5), lon: +(+x.lon).toFixed(5) }));
+  return r && r.d.map(x => ({ n: x.name || x.display_name.split(',')[0], type: x.type, kind: x.addresstype, lat: +(+x.lat).toFixed(5), lon: +(+x.lon).toFixed(5) }));
 }
