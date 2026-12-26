@@ -7,6 +7,9 @@ import { pickAurora } from './aurora.js';
 import { forecast, stationLine, pickSpot } from './wx.js';
 import { route, analyze, routeGusts } from './route.js';
 import { trip, dayStops } from './trip.js';
+import { campOf, campNight, people } from './trip.js';
+import { tonight } from './feeds.js';
+import { nightHtml, setDay } from './wx.js';
 
 const from = () => here() || M.center();
 const dist = p => { const h = here(); return h ? fmtKm(km(h, p)) : ''; };
@@ -166,14 +169,32 @@ act('serv', i => { const s = live.services[i]; if (!s) return; M.flyTo(s, 12); p
 const camp = id => ISL.winterCamps.find(c => c.id === id), CHECKED = ISL.CAMPS_CHECKED.split('-').reverse().map(Number).join('/');
 const campPic = ok => ok ? `<svg class="pic" viewBox="0 0 28 28"><rect width="28" height="28" rx="6" fill="#1457a8"/>${M.PICTO.camp}</svg>` : `<svg class="pic" viewBox="0 0 28 28"><rect x="1" y="1" width="26" height="26" rx="6" fill="#fff" stroke="#1457a8" stroke-width="2" stroke-dasharray="3 2.200"/>${M.PICTO.camp.replaceAll('#fff', '#1457a8')}</svg>`;
 const campLink = w => /parka\.is/.test(w) ? 'Ver y reservar en Parka' : /campeasy/.test(w) ? 'Ver ficha en CampEasy' : /ferdalag|\/\/www\.(east|west|northiceland)\./.test(w) ? 'Ficha oficial de turismo' : 'Página oficial';
-const campSays = c => c.ok ? 'Abre en invierno' : 'Sin confirmar: llamá antes';
-// clima de esta noche en el camping: mínima y viento más fuerte de las próximas 18 horas
-const night = c => { const f = pointForecast(c); if (!f) return ''; const l = f.steps.filter(x => x.t < Date.now() + 18 * 3600e3), t = l.map(x => x.c).filter(x => x != null); return l.length && t.length ? `${Math.round(Math.min(...t))}° ${lvm(Math.max(...l.map(x => x.f)))}` : ''; };
+const campOk = id => !!store.get('campOk', {})[id];
+const campSays = c => campOk(c.id) ? 'Confirmado por ustedes' : c.sms ? 'Solo con reserva: SMS el día antes' : c.ok ? 'Abre en invierno' : 'Sin confirmar: llamá antes';
+// la misma noche que cuenta la ficha: mínima y viento más fuerte, de 18 a 9
+const night = c => { const n = tonight(c, undefined, false); return n ? `${Math.round(n.min)}° ${lvm(n.wind.v)}` : ''; };
+// mensaje para reservar, con la noche que figura en el viaje; sin fecha en el viaje, para mañana
+const smsUrl = c => {
+  const next = isoDay(Date.now() + 864e5), d = campNight(c.id) || next, day = new Date(d).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', timeZone: 'UTC' });
+  return `sms:${c.ph.replace(/ /g, '')}?&body=${encodeURIComponent(`Hello! Can we stay ${d === next ? 'tomorrow night, ' : d === isoDay() ? 'tonight, ' : 'on the night of '}${day}, with one campervan and ${people().length} people? Thank you`)}`;
+};
+const callBtn = (c, k, txt = `Llamar al ${c.ph}`) => c.ph ? `<a class="btn ${k}" href="tel:${c.ph.replace(/ /g, '')}">${txt}</a>` : '';
 const campRow = (c, sub, f) => `<li><button data-act="camp:${c.id}">${campPic(c.ok)}<span><b>${esc(c.n)}</b><small>${esc(sub)}</small></span><em>${f ? fmtKm(km(f, c)) : ''}${f && night(c) ? `<small>${night(c)}</small>` : ''}</em></button></li>`;
 const openCamps = () => ISL.winterCamps.filter(c => !campShut(c));
+// tarjeta de dónde duermen: estado, noche y cómo avisar, sin entrar a la ficha
+export function campCard(c, label, day) {
+  const n = tonight(c, day), sure = campOk(c.id);
+  return `<div class="nite"><button data-act="nite:${c.id}:${day || ''}">${campPic(c.ok || sure)}<span><small>${label}</small><b>${esc(c.n)}</b><small>${esc(campShut(c, day ? Date.parse(day) : undefined) || campSays(c))}</small>${n ? `<span>Mínima ${Math.round(n.min)}°, viento hasta ${lvm(n.wind.v)} ${U()}</span>` : ''}</span></button>
+    <div class="row wrap">${c.sms && !sure ? `<a class="btn" href="${smsUrl(c)}">Mandar SMS</a>` : callBtn(c, sure || c.ok ? 'alt' : '', 'Llamar')}<a class="btn alt" href="${navUrl(c)}" target="_blank" rel="noopener">Navegar</a></div></div>`;
+}
+// el día antes de un camping que se reserva por mensaje
+export function smsWarn(i) {
+  const c = campOf(i); if (!c?.sms || campOk(c.id)) return '';
+  return `<div class="campbad"><b>Hoy: mandar el SMS a ${esc(c.n.split(',')[0])} para mañana</b><p>Sin reserva no reciben. El mensaje ya sale escrito, en inglés.</p><div class="row wrap"><a class="btn" href="${smsUrl(c)}">Mandar SMS</a><button class="btn alt" data-act="campok:${c.id}:1">Ya está</button></div></div>`;
+}
 // aviso para las noches del viaje que caen en un camping cerrado o dudoso
 export function nightWarn(i) {
-  const d = trip().days[i], c = d && ISL.campings.find(x => x.bad && (d.sleep || '').includes(x.key)); if (!c) return '';
+  const d = trip().days[i], w = campOf(i), c = d && ISL.campings.find(x => x.bad && (w ? x.id === w.id : (d.sleep || '').includes(x.key))); if (!c || campOk(c.id)) return '';
   return `<div class="campbad"><b>${esc(c.n)} puede estar cerrado</b><p>${esc(c.bad)} <a href="${esc(c.src)}" target="_blank" rel="noopener">Ver la fuente</a></p><ul class="list">${c.alt.map(camp).filter(x => x && !campShut(x, Date.parse(trip().start) + i * 864e5)).map(x => campRow(x, campSays(x))).join('')}</ul></div>`;
 }
 view('campings', {
@@ -181,7 +202,7 @@ view('campings', {
   enter() { const l = openCamps(); M.drawPin(null); M.drawCamps(l); if (here()) fitNear(l); else M.fitIceland(); },
   html() {
     const f = from(), by = l => l.sort((a, b) => km(f, a) - km(f, b)), shut = by(ISL.winterCamps.filter(c => campShut(c)));
-    return `<p class="note">${here() ? 'Del más cercano al más lejano.' : 'Desde el centro del mapa.'} A la derecha, la mínima y el viento más fuerte (${U()}) de las próximas 18 horas.</p><ul class="list">${by(openCamps()).map(c => campRow(c, campSays(c), f)).join('')}</ul>
+    return `<p class="note">${here() ? 'Del más cercano al más lejano.' : 'Desde el centro del mapa.'} A la derecha, la mínima y el viento más fuerte (${U()}) de esta noche, hasta las 9.</p><ul class="list">${by(openCamps()).map(c => campRow(c, campSays(c), f)).join('')}</ul>
       ${shut.length ? `<h3>Cerrados hoy, no están en el mapa</h3><ul class="list">${shut.map(c => campRow(c, campShut(c), f)).join('')}</ul>` : ''}
       <p class="note">Apertura revisada a mano el ${CHECKED}. ${live.camps ? `Los que usan Parka se comparan además con su estado allí, copiado ${ago(live.camps.t)}.` : 'No se pudo bajar el estado del día de Parka.'} No hay una fuente en vivo para todos: llamá antes de contar con uno.</p>`;
   }
@@ -190,18 +211,24 @@ act('campings', () => current().name === 'campings' ? back() : open('campings'))
 view('camping', {
   title: a => a.n, snap: 'mid', layers: () => ['camps'], enter(a) { M.drawPin(a); }, leave: () => M.drawPin(null),
   html(c) {
-    const shut = campShut(c), st = live.camps && c.p && live.camps.s[c.p];
-    return `<p class="lead">${shut ? esc(shut) : campSays(c)}</p>
-      <p>${c.ok ? `Lo informa ${esc(c.src)}` : `Lo listan ${esc(c.src)}, pero no encontré confirmación del camping`}. Revisado el ${CHECKED}.${st === 'open' ? ` En Parka figura abierto (${ago(live.camps.t)}).` : ''}</p>
+    const shut = campShut(c, c.on ? Date.parse(c.on) : undefined), sure = campOk(c.id), st = live.camps && c.p && live.camps.s[c.p], own = campLink(c.w), ask = c.ph && !c.ok;
+    const web = k => `<a class="btn ${k}" href="${esc(c.w)}" target="_blank" rel="noopener">${own}</a>`;
+    return `<p class="lead">${esc(shut && !sure ? shut : campSays(c))}</p>${shut && sure ? `<p>${esc(shut)}.</p>` : ''}
+      ${nightHtml(c, c.on)}
+      ${c.sms && !sure ? `<a class="btn main" href="${smsUrl(c)}">Mandar SMS para reservar</a>` : ask && !sure ? callBtn(c, 'main') : web('main')}
+      <div class="row wrap">${ask && !sure && !c.sms ? '' : callBtn(c, 'alt')}${go(c)}${ask && !sure ? web('alt') : ''}<button class="btn alt" data-act="check:${c.lat}:${c.lon}:${encodeURIComponent(c.n)}">¿Cómo está el camino?</button></div>
+      <button class="switch" role="switch" aria-checked="${sure}" data-act="campok:${c.id}"><span>Confirmado: ya hablamos y abre</span><i></i></button>
       ${c.note ? `<p>${esc(c.note)}</p>` : ''}
-      <a class="btn main" href="${esc(c.w)}" target="_blank" rel="noopener">${campLink(c.w)}</a>
-      ${campLink(c.w) === 'Página oficial' ? '' : '<p class="note">No encontré una página propia de este camping.</p>'}
-      <div class="row wrap">${c.ph ? `<a class="btn alt" href="tel:${c.ph.replace(/ /g, '')}">Llamar</a>` : ''}${go(c)}<button class="btn alt" data-act="check:${c.lat}:${c.lon}:${encodeURIComponent(c.n)}">¿Cómo está el camino?</button></div>
-      ${c.ph ? `<p class="note">${esc(c.ph)}</p>` : ''}${forecast(c)}`;
+      <p class="note">${c.ok ? `Que abre en invierno lo informa ${esc(c.src)}` : `Lo listan ${esc(c.src)}, pero no encontré confirmación del camping`}. Revisado el ${CHECKED}.${st === 'open' ? ` En Parka figura abierto (${ago(live.camps.t)}).` : ''}${own === 'Página oficial' ? '' : ' No encontré una página propia de este camping.'}</p>
+      ${forecast(c, { night: false })}`;
   }
 });
-act('camp', id => { const c = camp(id); if (!c) return; M.drawCamps(openCamps()); M.flyTo(c, 10); open('camping', c); });
-on('camps', () => { if (['campings', 'camping'].includes(current().name)) { M.drawCamps(openCamps()); render(); } });
+// `on`: la noche del viaje (AAAA-MM-DD) desde la que se abrió; sin fecha, la de hoy
+export function openCamp(c, on) { M.drawCamps(openCamps()); M.flyTo(c, 10); if (on) setDay(on); open('camping', { ...c, on }); }
+act('camp', id => { const c = camp(id); if (c) openCamp(c); });
+act('nite', (id, on) => openCamp(camp(id), on));
+act('campok', (id, yes) => { const o = store.get('campOk', {}); o[id] = yes === '1' || !o[id]; store.set('campOk', o); render(); });
+on('camps', () => { const n = current().name; if (['campings', 'camping'].includes(n)) M.drawCamps(openCamps()); if (['campings', 'camping', 'viaje'].includes(n)) render(); });
 
 /* ================= UN LUGAR ================= */
 view('lugar', {

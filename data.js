@@ -176,7 +176,7 @@ ISL.campings = [
 
 // Campings que abren en invierno. ok: lo dice su página, el parque nacional, la oficina de turismo o su ficha en Parka.
 // Sin ok: lo dicen guías de alquiler de campers, pero no una fuente propia. p: ficha en Parka, para el estado del día.
-// shut: cierre dentro del invierno, [desde, hasta] en mes-día. Revisado a mano en la fecha CAMPS_CHECKED.
+// sms: se reserva por mensaje de texto, el día antes. shut: cierre dentro del invierno, [desde, hasta] en mes-día. Revisado a mano en la fecha CAMPS_CHECKED.
 ISL.CAMPS_CHECKED = '2026-12-21';
 ISL.winterCamps = [
   { id: 'reykjavik', n: 'Reykjavík Eco Campsite', lat: 64.14615, lon: -21.87602, ok: 1, ph: '+354 568 6944', w: 'https://www.reykjavikcampsite.is/', src: 'su página', note: 'En invierno abre solo el área A, para campers y motorhomes.' },
@@ -201,7 +201,7 @@ ISL.winterCamps = [
   { id: 'cja', n: 'CJA, Laugar', lat: 65.70172, lon: -17.34981, ok: 1, ph: '+354 864 3757', w: 'https://cja.is', p: 'cja', src: 'su ficha en Parka', note: 'Conviene reservar.' },
   { id: 'vaglaskogur', n: 'Vaglaskógur', lat: 65.70683, lon: -17.89101, ok: 1, ph: '+354 860 4714', w: 'https://parka.is/vaglaskogur', p: 'vaglaskogur', src: 'su ficha en Parka', note: 'En invierno, solo motorhomes en el sector F y sin electricidad.' },
   { id: 'hamrar', n: 'Hamrar, Akureyri', lat: 65.64809, lon: -18.08022, ok: 1, ph: '+354 461 2260', w: 'https://www.hamrar.is/', src: 'su página' },
-  { id: 'skeid', n: 'Skeið, Svarfaðardalur', lat: 65.85751, lon: -18.75865, ph: '+354 866 7036', w: 'https://www.skeid.net/', src: 'Rexby y CampEasy', note: 'Solo con reserva: SMS el día antes. Revisado el 24/12/2026.' },
+  { id: 'skeid', n: 'Skeið, Svarfaðardalur', lat: 65.85751, lon: -18.75865, ph: '+354 866 7036', sms: 1, w: 'https://www.skeid.net/', src: 'Rexby y CampEasy', note: 'Solo con reserva: SMS el día antes. Revisado el 24/12/2026.' },
   { id: 'illugastadir', n: 'Illugastaðir, Vatnsnes', lat: 65.608, lon: -20.87748, ok: 1, ph: '+354 869 8099', w: 'https://parka.is/illugastadir-vatnsnesi', p: 'illugastadir-vatnsnesi', src: 'su ficha en Parka', shut: ['05-01', '06-20'], note: 'Queda sobre la ruta 711, apartado de la ruta 1. Mirá el estado del camino antes de ir.' },
   { id: 'steinsstadir', n: 'Steinsstaðalaug, Varmahlíð', lat: 65.46779, lon: -19.35509, ph: '+354 899 8762', w: 'https://campeasy.com/campsites/steinsstadalaug-camping/', src: 'CampEasy y Foxie Campers' },
   { id: 'hverinn', n: 'Hverinn, Kleppjárnsreykir', lat: 64.65484, lon: -21.40675, ph: '+354 625 8888', w: 'https://www.hverinn.is', src: 'CampEasy, Foxie Campers y tjalda.is' },

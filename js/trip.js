@@ -1,12 +1,13 @@
 // Viaje: día a día, gastos, pendientes y ajustes. Usa las mismas claves guardadas que la versión anterior.
 import { $, $$, esc, store, on, emit, getData, km, fmtKm, fmtDur, hm, DIAS, sunTimes, toast, copy, sources, ago, plural, inIceland, unit } from './core.js';
-import { live, loadServices, pointForecast } from './feeds.js';
+import { live, loadServices, pointForecast, nearest } from './feeds.js';
 import * as M from './map.js';
 import { here, view, act, onInput, open, render, current, seg, chips, lvm } from './ui.js';
 import { route, savedLine } from './route.js';
 import { setDay } from './wx.js';
 import { openCheck, nightWarn } from './tools.js';
 import { warnHtml } from './wx.js';
+import { campCard, smsWarn, openCamp } from './tools.js';
 
 let T = store.get('trip', null);
 if (!T || !T.days || (T.v || 0) < ISL.TRIP_VERSION) { T = structuredClone(ISL.sampleTrip); store.set('trip', T);
@@ -25,6 +26,13 @@ const clamp = i => Math.min(Math.max(0, i), T.days.length - 1);
 export const dayIndex = () => clamp(seen ?? realDay() ?? store.get('dayManual', 0));
 const dateOf = i => { const t = midnight(i); if (t == null) return ''; const d = new Date(t); return `${DIAS[d.getUTCDay()]} ${d.getUTCDate()}/${d.getUTCMonth() + 1}`; };
 export const dayStops = (i = dayIndex()) => T.days[i].stops.filter(s => !s.via).map((s, k) => ({ ...s, num: k + 1, id: k }));
+const isoOf = i => { const t = midnight(i); return t == null ? null : new Date(t).toISOString().slice(0, 10); };
+// camping donde termina un día: el de la lista de invierno a menos de 1 km de la última parada
+export const campOf = i => { const s = T.days[i]?.stops.at(-1), n = s && nearest(ISL.winterCamps, s); return n && n.d < 1 ? n.x : null; };
+// la próxima noche del viaje en ese camping, como fecha
+export const campNight = id => { const now = new Date().toISOString().slice(0, 10), i = T.days.findIndex((d, k) => campOf(k)?.id === id && isoOf(k) >= now); return i < 0 ? null : isoOf(i); };
+// una parada del día abre la ficha del camping si es donde duermen, o donde durmieron la noche anterior
+const stopCamp = (i, k) => { const s = dayStops(i), c = k === s.length - 1 ? campOf(i) : k === 0 && i ? campOf(i - 1) : null; return c && km(c, s[k]) < 1 ? c : null; };
 // por dónde pasa el auto: algunas paradas quedan lejos de donde se estaciona
 const way = stops => stops.map(s => s.p ? { n: s.n, lat: s.p[0], lon: s.p[1] } : { n: s.n, lat: s.lat, lon: s.lon });
 const save = () => { store.set('trip', T); };
@@ -54,7 +62,7 @@ view('viaje', {
 act('vtab', t => { tab = t; render(true); });
 
 function dia() {
-  const i = dayIndex(), d = T.days[i], r = realDay(), today = r === i, s = dayStops(i), last = s[s.length - 1], iso = midnight(i) && new Date(midnight(i)).toISOString().slice(0, 10);
+  const i = dayIndex(), d = T.days[i], r = realDay(), today = r === i, s = dayStops(i), last = s[s.length - 1], iso = isoOf(i), bed = campOf(i);
   const sun = iso && last && sunTimes(iso, last.lat, last.lon), now = (Date.now() % 864e5) / 36e5;
   const light = !sun ? '' : today && now > sun.rise && now < sun.set ? `Quedan ${fmtDur(sun.set - now)} de luz. Anochece ${hm(sun.set)}.` : `Amanece ${hm(sun.rise)} y anochece ${hm(sun.set)}.`;
   const ms = ISL.milestones.map(m => ({ ...m, ms: new Date(m.t) - Date.now() })).filter(m => m.ms > -18e5 && m.ms < 36 * 36e5);
@@ -63,9 +71,9 @@ function dia() {
       <button class="ic" data-act="day:1" aria-label="Día siguiente" ${i < T.days.length - 1 ? '' : 'disabled'}><svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></button></div>
     ${r != null && r < 0 && i === 0 ? `<p class="lead">${r === -1 ? 'Falta 1 día' : `Faltan ${-r} días`} para salir.</p>` : ''}${r != null && seen != null && r >= 0 && r < T.days.length && !today ? '<button class="btn alt" data-act="today">Volver a hoy</button>' : ''}
     ${ms.map(m => `<p class="lead">${esc(m.n)}: ${m.ms > 0 ? 'en ' + fmtDur(m.ms / 36e5) : 'ahora'}</p>`).join('')}
-    ${today ? warnHtml() : ''}
-    <p>${d.km ? `${esc(d.km)} km${d.h ? `, unas ${String(d.h).replace('.', ',')} h al volante` : ''}. ` : ''}${light}${d.sleep && d.sleep !== '—' ? ` Duermen en ${esc(d.sleep)}.` : ''}</p>
-    ${nightWarn(i)}
+    ${r != null && i === clamp(r) ? smsWarn(r + 1) : ''}${today ? warnHtml() : ''}
+    <p>${d.km ? `${esc(d.km)} km${d.h ? `, unas ${String(d.h).replace('.', ',')} h al volante` : ''}. ` : ''}${light}${!bed && d.sleep && d.sleep !== '—' ? ` Duermen en ${esc(d.sleep)}.` : ''}</p>
+    ${bed ? campCard(bed, today ? 'Esta noche' : 'Dónde duermen', iso) : ''}${nightWarn(i)}
     ${(d.events || []).map(e => `<p class="ev"><b>${esc(e.t)}</b> ${esc(e.n)}</p>`).join('')}
     ${s.length > 1 ? `<button class="btn main" data-act="checkday">${today ? '¿Cómo está el camino hoy?' : '¿Cómo está este camino?'}</button>` : ''}
     ${effort(d, s, sun)}<ul class="list">${s.map(x => `<li><button data-act="stop:${x.id}"><span class="pp n ${x.opt ? 'o' : ''}">${x.num}</span><span><b>${esc(x.n)}</b>${about(x) ? `<small>${esc(about(x))}</small>` : ''}</span><em>${stopWx(x) || (here() ? fmtKm(km(here(), x)) : '')}</em></button></li>`).join('')}</ul>
@@ -74,7 +82,7 @@ function dia() {
 }
 act('day', n => { seen = clamp(dayIndex() + +n); if (!T.start) store.set('dayManual', seen); drawTrip(true); render(true); });
 act('today', () => { seen = null; drawTrip(true); render(true); });
-act('stop', i => { const s = dayStops()[i]; if (s) { const m = midnight(dayIndex()); if (m != null) setDay(new Date(m).toISOString().slice(0, 10)); M.flyTo(s, 11); open('lugar', { lat: s.lat, lon: s.lon, n: s.n }); } });
+act('stop', i => { const s = dayStops()[i], c = s && stopCamp(dayIndex(), +i); if (c) return openCamp(c, +i ? isoOf(dayIndex()) : undefined); if (s) { const m = midnight(dayIndex()); if (m != null) setDay(new Date(m).toISOString().slice(0, 10)); M.flyTo(s, 11); open('lugar', { lat: s.lat, lon: s.lon, n: s.n }); } });
 act('checkday', () => { const d = T.days[dayIndex()]; const on = d.stops.filter(s => !s.opt); openCheck(way(on.length > 1 ? on : d.stops), d.title, dayIndex(), on.length > 1 ? d.stops.filter(s => s.opt).map(s => s.n) : []); });
 
 /* ---------- editar ---------- */
@@ -110,7 +118,7 @@ const GROUP = ['Nico', 'Salva', 'Fredo', 'Padilla', 'Cilley'];
     store.set('people', p.map((n, i) => /^Persona \d$/.test(n) && !paid(i) && left.length ? left.splice(left.includes(GROUP[i]) ? left.indexOf(GROUP[i]) : 0, 1)[0] : n));
   }
 }
-const people = () => store.get('people', GROUP);
+export const people = () => store.get('people', GROUP);
 const rates = () => store.get('rates', { ISK: 1, EUR: 145, USD: 125, ARS: 0.1 });
 const nf = v => Math.round(v).toLocaleString('es');
 function balance() {
