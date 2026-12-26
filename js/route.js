@@ -51,7 +51,7 @@ function follow(line, roads, max = .08) {
         const t = Math.max(0, Math.min(1, -(ax * ux + ay * uy) / q)), d = Math.hypot(ax + t * ux, ay + t * uy); if (d >= bd) continue;
         let z = Math.abs(Math.atan2(uy, ux) - dir) % Math.PI; if (Math.min(z, Math.PI - z) < .7) { bd = d; best = e.s; }
       }
-      if (best) { const h = out.get(best.id) || { s: best, km: 0, from: cum }; h.km += L / n; h.to = cum + L / n; out.set(best.id, h); }
+      if (best) { const h = out.get(best.id) || { s: best, km: 0, from: cum, runs: [] }, r = h.runs.at(-1); h.km += L / n; h.to = cum + L / n; if (r && cum - r[1] < .5) r[1] = h.to; else h.runs.push([cum, h.to]); out.set(best.id, h); }
     }
   }
   return out;
@@ -84,17 +84,17 @@ function match(rt) {
   const of = [live.roads, live.points, live.cams, live.services, live.stations]; if (rt.m?.of.every((x, i) => x === of[i])) return rt.m;
   const { pts, total, near } = rt.g ||= steps(rt.line);
   // tramos de Vegagerðin que de verdad se recorren: cada 200 m, el más cercano a menos de 80 m y con el mismo rumbo. Así un cruce o una ruta paralela no cuentan
-  const hits = follow(rt.line, live.roads || []), segs = [...hits.values()].filter(h => h.km >= .2).map(h => ({ ...h.s, km: h.km, from: h.from, to: h.to })).sort((a, b) => a.from - b.from);
+  const hits = follow(rt.line, live.roads || []), segs = [...hits.values()].filter(h => h.km >= .2).map(h => ({ ...h.s, km: h.km, from: h.from, to: h.to, runs: h.runs.filter(([a, b]) => b - a >= .2) })).sort((a, b) => a.from - b.from);
   const blind = Math.max(0, total - segs.reduce((a, s) => a + (s.known ? s.km : 0), 0)), coverage = 1 - blind / total, grey = segs.filter(s => !s.known).sort((a, b) => b.km - a.km);
   // partes seguidas sin estado, para decir en qué kilómetros
   const cov = new Uint8Array(Math.max(1, Math.round(total))), gaps = [];
-  for (const s of segs) if (s.known) for (let k = Math.floor(s.from); k < s.to && k < cov.length; k++) cov[k] = 1;
+  for (const s of segs) if (s.known) for (const [a, b] of s.runs) for (let k = Math.floor(a); k < b && k < cov.length; k++) cov[k] = 1; // por pasadas: una ruta de ida y vuelta no tapa lo que hay en el medio
   cov.forEach((v, k) => { if (v) return; const g = gaps.at(-1); if (g?.to === k) g.to++; else gaps.push({ from: k, to: k + 1 }); });
 
   const along = (list, max) => (list || []).map(x => { const m = near(x, max); return m && { ...x, at: m.p.cum }; }).filter(Boolean).sort((a, b) => a.at - b.at);
   // lo peor del camino: la mayor gravedad; a igualdad, el asfalto más frío medido a menos de 15 km, y después el tramo más largo
   const top = Math.max(0, ...segs.map(s => s.risk)), cold = live.stations.filter(s => s.road != null);
-  const worst = top < 2 ? null : segs.filter(s => s.risk === top).map(s => { let c = null; for (let i = 0; i < pts.length; i += 5) { const p = pts[i]; if (p.cum >= s.from && p.cum <= s.to) for (const x of cold) if ((!c || x.road < c.road) && km(p, x) < 15) c = x; } return { s, road: c && c.road }; })
+  const worst = top < 2 ? null : segs.filter(s => s.risk === top).map(s => { let c = null; for (let i = 0; i < pts.length; i += 5) { const p = pts[i]; if (s.runs.some(([a, b]) => p.cum >= a && p.cum <= b)) for (const x of cold) if ((!c || x.road < c.road) && km(p, x) < 15) c = x; } const [from, to] = [...s.runs].sort((a, b) => b[1] - b[0] - a[1] + a[0])[0] || [s.from, s.to]; return { s, from, to, road: c && c.road }; })
     .sort((a, b) => (a.road ?? 99) - (b.road ?? 99) || b.s.km - a.s.km)[0];
   return rt.m = { of, pts, total, segs, blind, coverage, grey, gaps, worst, points: along(live.points, .5), cams: along(live.cams, .8), fuel: along((live.services || []).filter(s => s.k === 'fuel' && !s.dud), 1.5), tolls: along(ISL.tolls, .8), met: along(live.stations, 3) };
 }

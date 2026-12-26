@@ -495,12 +495,12 @@ function when(c) {
 // lo peor del camino en una línea que se toca, y otra para el viento si es naranja o rojo
 function worst(r, far) {
   const w = r.worst, p = !far && r.peak;
-  return (w ? `<button class="worst" data-act="road:${w.s.id}"><i class="sw" style="--c:${w.s.color}"></i><span><b>Lo peor: ${esc([w.s.sev >= 2 && w.s.label.toLowerCase(), w.s.extra].filter(Boolean).join(', '))}</b>, km ${Math.round(w.s.from)} a ${Math.round(w.s.to)}.${w.road != null ? ` Asfalto a ${Math.round(w.road)}°.` : ''}</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button>` : '')
+  return (w ? `<button class="worst" data-act="road:${w.s.id}"><i class="sw" style="--c:${w.s.color}"></i><span><b>Lo peor: ${esc([w.s.sev >= 2 && w.s.label.toLowerCase(), w.s.extra].filter(Boolean).join(', '))}</b>, km ${Math.round(w.from)} a ${Math.round(w.to)}.${w.road != null ? ` Asfalto a ${Math.round(w.road)}°.` : ''}</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button>` : '')
     + (p ? `<p class="gale">Viento: ${p.mean ? `medio de ${lvm(p.v)}` : `${p.now ? 'ráfaga medida' : 'ráfagas'} de ${lv(p.v)}`} ${U()} cerca del km ${Math.round(p.at)}, a las ${hUTC(p.t)}.</p>` : '');
 }
 // el recorrido dibujado como una tira: color del estado en cada tramo, rayado donde no hay datos y recuadrado donde está lo peor
-const bar = r => { const x = (s, min) => `left:${100 * s.from / r.total}%;width:${Math.max(min, 100 * (s.to - s.from) / r.total)}%`;
-  return `<div class="barbox"><div class="roadbar" role="img" aria-label="Estado a lo largo del recorrido">${r.segs.filter(s => s.known).sort((a, b) => a.risk - b.risk).map(s => `<i style="${x(s, .8)};background:${s.color}"></i>`).join('')}</div>${r.worst ? `<i class="mark" style="${x(r.worst.s, 2)}"></i>` : ''}<div class="ends"><small>km 0</small><small>km ${Math.round(r.total)}</small></div></div>`; };
+const bar = r => { const x = (a, b, min) => `left:${100 * a / r.total}%;width:${Math.max(min, 100 * (b - a) / r.total)}%`;
+  return `<div class="barbox"><div class="roadbar" role="img" aria-label="Estado a lo largo del recorrido">${r.segs.filter(s => s.known).sort((a, b) => a.risk - b.risk).flatMap(s => s.runs.map(([a, b]) => `<i style="${x(a, b, .8)};background:${s.color}"></i>`)).join('')}</div>${r.worst ? `<i class="mark" style="${x(r.worst.from, r.worst.to, 2)}"></i>` : ''}<div class="ends"><small>km 0</small><small>km ${Math.round(r.total)}</small></div></div>`; };
 // las que están a menos de 3 km una de otra cuentan como una: se muestra la más barata. Costco vende solo a socios
 function wayFuel(all) {
   const l = []; for (const x of all) { if (x.gas?.co === 'Costco') continue; const v = x.gas?.[fuel] ?? null, a = l.at(-1); if (a && x.at - a.x.at < 3) { if (v != null && (a.v == null || v < a.v)) l[l.length - 1] = { x, v }; } else l.push({ x, v }); }
