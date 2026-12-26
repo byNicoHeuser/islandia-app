@@ -38,7 +38,7 @@ function style() {
       omt: { type: 'vector', url: 'https://tiles.openfreemap.org/planet', attribution: '<a href="https://openfreemap.org">OpenFreeMap</a> © <a href="https://www.openmaptiles.org/">OpenMapTiles</a> © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>' },
       terrain: { type: 'raster-dem', encoding: 'terrarium', tileSize: 256, maxzoom: 11, tiles: ['https://elevation-tiles-prod.s3.amazonaws.com/terrarium/{z}/{x}/{y}.png'], bounds: [-25, 63, -13, 67], attribution: '<a href="https://registry.opendata.aws/terrain-tiles/">Relieve: Terrain Tiles</a>' },
       field: { type: 'canvas', canvas: 'fieldcv', animate: false, coordinates: [[BOX.w, BOX.n], [BOX.e, BOX.n], [BOX.e, BOX.s], [BOX.w, BOX.s]] },
-      roads: empty(), points: empty(), alerts: empty(), cams: empty(), wind: empty(), stations: empty(), parks: empty(), services: empty(), camps: empty(), trip: empty(), stops: empty(), route: empty(), me: empty(), acc: empty(), car: empty(), pin: empty()
+      roads: empty(), points: empty(), alerts: empty(), cams: empty(), wind: empty(), stations: empty(), parks: empty(), services: empty(), camps: empty(), trip: empty(), stops: empty(), route: empty(), sel: empty(), me: empty(), acc: empty(), car: empty(), pin: empty()
     },
     layers: [
       { id: 'bg', type: 'background', paint: { 'background-color': C.land } },
@@ -63,6 +63,7 @@ function style() {
       { id: 'alerts-line', type: 'line', source: 'alerts', layout: vis(false), paint: { 'line-color': ['get', 'c'], 'line-width': 2.5 } },
       { id: 'trip', type: 'line', source: 'trip', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': C.me, 'line-width': ['case', ['get', 'on'], 5, 2.5], 'line-opacity': ['case', ['get', 'on'], .95, .45] } },
       { id: 'route', type: 'line', source: 'route', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': C.ink, 'line-width': z(5, 7, 12, 14), 'line-opacity': .9 } },
+      { id: 'sel', type: 'line', source: 'sel', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': C.me, 'line-width': z(5, 10.6, 12, 15) } }, // el tramo abierto: 4 px de cada lado de la línea de color
       { id: 'roads-mont', type: 'line', source: 'roads', minzoom: 5.2, filter: ['get', 'mont'], paint: { 'line-color': ['get', 'color'], 'line-width': z(5, .8, 12, 3), 'line-dasharray': [3, 2], 'line-opacity': .75 } },
       { id: 'roads-case', type: 'line', source: 'roads', filter: ['!', ['get', 'mont']], layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': C.halo, 'line-width': z(5, 4, 12, 10.5) } },
       { id: 'roads', type: 'line', source: 'roads', filter: ['!', ['get', 'mont']], layout: { 'line-cap': 'round', 'line-join': 'round', 'line-sort-key': ['get', 'sev'] }, paint: { 'line-color': ['get', 'color'], 'line-width': z(5, 2.6, 12, 7) } },
@@ -184,11 +185,19 @@ function setVis(k, v) {
 const TOOL_LAYERS = ['alerts', 'alerts-line', 'nums', 'roads-mont', 'roads', 'roads-case', 'roads-closed', 'points', 'cams', 'field', 'hill', 'glacier', 'coast', 'wind', 'stations', 'parks', 'services', 'camps', 'trip', 'stops', 'route'];
 export function showLayers(list) { TOOL_LAYERS.forEach(l => setVis(l, list.includes(l))); }
 
-const HIT = ['pin', 'car', 'points', 'cams', 'parks', 'services', 'camps', 'stops', 'stations', 'roads', 'roads-mont'];
+const HIT = ['pin', 'car', 'points', 'cams', 'parks', 'services', 'camps', 'stops', 'stations'], LINES = ['roads', 'roads-mont'];
+// distancia en la pantalla entre el dedo y un ícono, o el punto más cercano de una línea
+function gap({ geometry: g, layer }, { x, y }) {
+  const at = c => { const p = map.project(c); return [p.x - x, p.y - y]; };
+  if (g.type === 'Point') { const [a, b] = at(g.coordinates); return Math.hypot(a, b - (layer.id === 'pin' ? 20 : 0)); }
+  let d = 1e9; for (const l of g.type === 'LineString' ? [g.coordinates] : g.coordinates) l.map(at).forEach(([a, b], i, o) => { const [p, q] = o[i - 1] || [a, b], u = a - p, v = b - q, n = u * u + v * v, t = n ? Math.max(0, Math.min(1, -(p * u + q * v) / n)) : 0; d = Math.min(d, Math.hypot(p + t * u, q + t * v)); });
+  return d;
+}
+// Un ícono gana solo a menos de 16 px de su centro. Si no, la línea más cercana: `roads` trae también las que quedaron a menos de 6 px de ella
 function onTap(e) {
-  const { x, y } = e.point, layers = HIT.filter(l => map.getLayer(l) && shown[l] !== false);
-  const f = map.queryRenderedFeatures([[x - 11, y - 11], [x + 11, y + 11]], { layers }).sort((a, b) => HIT.indexOf(a.layer.id) - HIT.indexOf(b.layer.id))[0];
-  emit('maptap', { hit: f && { layer: f.layer.id, id: f.properties.id }, lat: e.lngLat.lat, lon: e.lngLat.lng });
+  const { x, y } = e.point, under = (list, r) => map.queryRenderedFeatures([[x - r, y - r], [x + r, y + r]], { layers: list.filter(l => map.getLayer(l) && shown[l] !== false) }).map(f => ({ layer: f.layer.id, id: f.properties.id, d: gap(f, e.point) })).sort((a, b) => a.d - b.d || list.indexOf(a.layer) - list.indexOf(b.layer));
+  const icon = under(HIT, 11)[0], lines = under(LINES, 18), hit = icon && (icon.d < 16 || !lines.length) ? icon : lines[0];
+  emit('maptap', { hit, roads: [...new Set(lines.filter(l => l.d < lines[0].d + 6).map(l => l.id))], lat: e.lngLat.lat, lon: e.lngLat.lng, closer: map.getZoom() < 6 && (() => map.easeTo({ zoom: Math.max(6, map.getZoom() + 2), around: e.lngLat, duration: ms() }, { originalEvent: e.originalEvent })) });
 }
 
 /* ---------- capas ---------- */
@@ -206,6 +215,7 @@ export const drawParks = list => setData('parks', list.map((p, i) => pt(p, { id:
 export const drawServices = (k, fuel) => setData('services', (live.services || []).map((s, i) => ({ s, i, v: fuel && s.gas ? s.gas[fuel] : null })).filter(x => x.s.k === k).map(x => pt(x.s, { id: x.i, k: x.s.k, o: x.v ?? (x.s.n ? 998 : 999), l: x.v == null ? '' : x.v.toFixed(1).replace('.', ',') })));
 export const drawCamps = list => setData('camps', list.map(c => pt(c, { id: c.id, n: c.n, ok: !!c.ok })));
 export const drawTrip = (lines, stops) => { setData('trip', lines.map(l => line(l.c, { on: l.on }))); setData('stops', stops.map(s => pt(s, { id: s.id, l: String(s.num), opt: !!s.opt }))); };
+export const drawSel = r => setData('sel', r ? (r.geo || []).filter(l => l.length > 1).map(l => line(l.map(c => [c[1], c[0]]))) : []);
 export const drawRoute = coords => setData('route', coords ? [line(coords)] : []);
 export const drawPin = p => setData('pin', p ? [pt(p, { l: p.l || '' })] : []);
 export const drawCar = p => setData('car', p && p.lat ? [pt(p, {})] : []);

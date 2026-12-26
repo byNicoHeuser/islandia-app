@@ -103,7 +103,7 @@ act('road', id => {
   open('tramo', { r, mid: c.length ? { lat: c[c.length >> 1][0], lon: c[c.length >> 1][1] } : null });
 });
 view('tramo', {
-  title: a => a.r.name, snap: 'peek',
+  title: a => a.r.name, snap: 'peek', enter: a => M.drawSel(a.r), pause: () => M.drawSel(null), leave: () => M.drawSel(null),
   html({ r, mid }) {
     const cams = mid ? live.cams.map(c => ({ c, d: Math.min(...r.geo.flat().map(g => km(c, { lat: g[0], lon: g[1] }))) })).filter(x => x.d < 3).map(x => x.c) : [];
     const s = mid && nearest(live.stations, mid);
@@ -115,6 +115,8 @@ view('tramo', {
       ${mid ? `<div class="row wrap"><button class="btn" data-act="check:${mid.lat}:${mid.lon}:${encodeURIComponent(r.name)}">¿Cómo está el camino hasta acá?</button></div>` : ''}<p class="note">${r.reg && !blind ? `Vegagerðin registró este estado a las ${hUTC(r.reg)}, ${ago(r.reg)}, y publicó la lista ${ago(live.roadsT)}.` : `Vegagerðin, ${ago(live.roadsT)}.`}</p>`;
   }
 });
+// dos rutas casi en el mismo lugar y con estado distinto: elige la persona, no la app
+view('cual', { title: '¿Cuál de estas?', snap: 'peek', html: a => `<ul class="list">${a.list.map(r => roadRow(r)).join('')}</ul>` });
 act('point', i => { const p = live.points[i]; if (p) { M.flyTo(p, 10); open('aviso', p); } });
 const dm = t => { const d = new Date(t); return `${d.getUTCDate()}/${d.getUTCMonth() + 1}${Math.abs(t - Date.now()) > 300 * 864e5 ? '/' + d.getUTCFullYear() : ''}`; };
 view('aviso', { title: a => a.label, snap: 'mid', html: a => `${a.sum ? `<p class="lead">${esc(a.sum)}.</p><p class="note">Resumen automático, hecho con palabras sueltas del texto en islandés. Puede equivocarse.</p>` : ''}
@@ -464,9 +466,11 @@ act('share', async () => {
 });
 
 /* ================= TOQUES EN EL MAPA ================= */
-on('maptap', ({ hit, lat, lon }) => {
+on('maptap', ({ hit, roads, lat, lon, closer }) => {
   if (current().name === 'clima') { const s = hit && hit.layer === 'stations' && live.stations[hit.id]; if (inIceland({ lat, lon })) pickSpot(s || { lat, lon }); return; }
   if (current().name === 'auroras') return pickAurora({ lat, lon });
+  // con toda la isla a la vista una yema tapa varias rutas: primero se acerca
+  if (closer && (hit ? hit.layer.startsWith('roads') : inIceland({ lat, lon }))) return closer();
   M.reveal({ lat, lon });
   if (hit) {
     const { layer, id } = hit;
@@ -475,7 +479,7 @@ on('maptap', ({ hit, lat, lon }) => {
     if (layer === 'camps') { const c = camp(id); if (c) return open('camping', c); }
     if (layer === 'services') { const s = live.services[id]; return place({ lat: s.lat, lon: s.lon, n: s.n || SERV[s.k], serv: s }); }
     if (layer === 'points') return open('aviso', live.points[id]);
-    if (layer.startsWith('roads')) { const r = live.roads.find(x => x.id === id); if (r) return open('tramo', { r, mid: { lat, lon } }); }
+    if (layer.startsWith('roads')) { const l = roads.map(byId).filter(Boolean), r = l[0]; if (l.some(o => o.label !== r.label || o.extra !== r.extra)) return open('cual', { list: l.slice(0, 4) }); if (r) return open('tramo', { r, mid: { lat, lon } }); }
     if (layer === 'stations') { const s = live.stations[id]; return place({ lat: s.lat, lon: s.lon, n: s.n }); }
     if (layer === 'stops') { const s = dayStops()[id]; if (s) return place({ lat: s.lat, lon: s.lon, n: s.n }); }
     if (layer === 'car') return open('parking');
