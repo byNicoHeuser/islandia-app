@@ -30,13 +30,49 @@ function onRing(p) {
   if (nearRing?.of !== live.roads) { const c = new Set(); for (const r of live.roads) if (RING.has(r.id)) for (const l of r.geo || []) l.forEach((q, i) => { const w = l[i - 1] || q, n = Math.max(1, Math.ceil(km({ lat: w[0], lon: w[1] }, { lat: q[0], lon: q[1] }) / .4)); for (let s = 1; s <= n; s++) c.add(Math.round((w[0] + (q[0] - w[0]) * s / n) * 100) + ',' + Math.round((w[1] + (q[1] - w[1]) * s / n) * 50)); }); nearRing = { of: live.roads, c }; }
   const a = Math.round(p.lat * 100), b = Math.round(p.lon * 50); for (let i = -1; i < 2; i++) for (let j = -1; j < 2; j++) if (nearRing.c.has((a + i) + ',' + (b + j))) return true; return false;
 }
+/* La Ring Road por partes: contesta "¿está abierta de Vík a Höfn?" con lo guardado, también sin señal */
+const byId = id => (live.roads || []).find(r => r.id === id), segsOf = p => p[3].map(byId).filter(Boolean);
+const long = r => (r.geo || []).reduce((s, l) => s + l.reduce((a, c, i) => i ? a + km({ lat: l[i - 1][0], lon: l[i - 1][1] }, { lat: c[0], lon: c[1] }) : 0, 0), 0) || 1;
+// lo peor, en palabras. "Libre" solo si todos los tramos están verdes
+function partSays(l) {
+  const n = f => l.filter(f).length, of = x => `en ${x} de ${plural(l.length, 'tramo', 'tramos')}`, nd = n(r => r.cls === 'nd'), shut = n(r => r.cls === 'shut' || r.cls === 'mont'), hard = n(r => r.cls === 'hard'), ice = l.filter(r => r.cls === 'ice'), odd = l.filter(r => r.cls === 'ok' && r.risk > 1), ok = n(r => r.cls === 'ok');
+  if (!l.length || nd === l.length) return 'Sin datos ahora';
+  const snow = ice.filter(r => /nieve/i.test(r.label)).length, what = snow === ice.length ? 'Nieve' : snow ? 'Hielo o nieve' : 'Hielo';
+  return (shut ? `Cerrada en ${plural(shut, 'tramo', 'tramos')}` : hard ? `Difícil ${of(hard)}` : ice.length ? `${what} ${of(ice.length)}` : odd.length ? `${odd[0].extra[0].toUpperCase() + odd[0].extra.slice(1)} ${of(odd.length)}` : nd ? `Libre ${of(ok)}` : 'Libre') + (nd ? `, ${nd} sin datos` : '');
+}
+const partBar = l => `<i class="pbar">${l.map(r => `<i ${r.cls === 'nd' ? 'class="nd" ' : ''}style="flex:${long(r).toFixed(1)};--c:${r.color}"></i>`).join('')}</i>`;
+// la parte donde está la persona, si hay un tramo de la ruta 1 a menos de 15 km
+function partHere() { const h = here(); if (!h) return -1; const b = ISL.ringParts.map((p, i) => ({ i, d: Math.min(...segsOf(p).map(r => toLine(h, r))) })).sort((a, b) => a.d - b.d)[0]; return b.d < 15 ? b.i : -1; }
+function partList() {
+  const me = partHere(), n = ISL.ringParts.length;
+  return Array.from({ length: n }, (_, k) => (k + Math.max(0, me)) % n).map(i => { const p = ISL.ringParts[i], l = segsOf(p); return `<li><button data-act="part:${i}"><span><b>${p[0]} a ${p[1]}</b>${i === me ? '<u>Estás acá</u>' : ''}${partBar(l)}<small>${partSays(l)}</small></span><em>${p[2]} km</em></button></li>`; });
+}
+act('part', i => { const c = segsOf(ISL.ringParts[i]).flatMap(r => (r.geo || []).flat()); if (c.length) M.fit(c.map(x => [x[1], x[0]])); open('parte', { i: +i }); });
+const townOf = n => M.TOWNS.find(t => t.n.startsWith(n));
+view('parte', {
+  title: a => `${ISL.ringParts[a.i][0]} a ${ISL.ringParts[a.i][1]}`, snap: 'mid',
+  html({ i }) {
+    const p = ISL.ringParts[i], l = segsOf(p), start = townOf(p[0]), mid = r => { const g = (r?.geo || []).flat(), c = g[g.length >> 1]; return c ? { lat: c[0], lon: c[1] } : start; };
+    // en orden de paso: el tramo más cercano, y adentro del tramo, la distancia al anterior
+    const along = (list, max) => list.map(x => { let b = 0, d = 1e9; l.forEach((r, k) => { const y = toLine(x, r); if (y < d) { d = y; b = k; } }); return { x, d, o: b * 1e3 + km(x, b ? mid(l[b - 1]) : start) }; }).filter(o => o.d < max).sort((a, b) => a.o - b.o).map(o => o.x);
+    const pts = along(live.points, .5), cams = along(live.cams, .8), alt = i === 0 && byId(ISL.ringAlt);
+    return `<p class="lead">${partSays(l)}</p>${partBar(l)}<p class="note">${p[2]} km. Vegagerðin, ${ago(live.roadsT)}.</p>
+      <button class="btn main" data-act="partway:${i}">¿Cómo está el camino?</button>
+      ${cams.length ? `<h3>Cámaras en orden de paso</h3><div class="strip cams">${cams.slice(0, 20).map(c => camPic(c)).join('')}</div>` : ''}
+      ${pts.length ? `<h3>Avisos</h3><ul class="list">${pts.map(x => notice(x)).join('')}</ul>` : ''}
+      <h3>Tramos en orden</h3><ul class="list">${l.map(r => roadRow(r)).join('')}</ul>
+      ${alt ? `<h3>Alternativa a Hellisheiði, por la ruta 39</h3><ul class="list">${roadRow(alt)}</ul>` : ''}`;
+  }
+});
+act('partway', i => { const p = ISL.ringParts[i], a = townOf(p[0]), b = townOf(p[1]); openCheck([{ ...a }, { ...b }], p[1]); });
+const roadRow = r => `<li><button data-act="road:${r.id}"><i class="sw" style="--c:${r.color}"></i><span><b>${esc(r.name)}</b><small>${esc(r.code === 'OTHEKKT' ? 'Sin datos ahora' : r.label)}${r.extra ? ', ' + esc(r.extra) : ''}</small></span></button></li>`;
 // un aviso en una lista: lo que está solo en islandés se muestra resumido o se invita a leerlo
 const notice = (p, side) => `<li><button data-act="point:${p.i}"><i class="sw" style="--c:#ffcf1f"></i><span><b>${esc(p.label)}</b><small>${esc(p.sum || (p.is ? 'En islandés: tocá para traducirlo' : p.txt))}</small></span>${side ? `<em>${side}</em>` : ''}</button></li>`;
 view('rutas', {
   title: 'Estado de rutas', snap: 'peek', peek: 250, after() { const e = lastCam && $(`.cams [data-act="cam:${CSS.escape(lastCam)}"]`, $('#body')); if (e) e.parentNode.scrollLeft = e.offsetLeft - 18; }, layers: () => ['roads', 'roads-mont', 'roads-case', 'roads-closed', 'points', 'cams'],
   html() {
     if (!live.roads) return `<p class="lead">${live.roadsTried ? 'No se pudo bajar el estado de rutas.' : 'Bajando el estado de rutas…'}</p><div class="row wrap"><button class="btn" data-act="reload">Probar de nuevo</button><a class="btn alt" href="https://umferdin.is/en" target="_blank" rel="noopener">Abrir Umferðin</a></div>`;
-    const seen = live.roads.filter(ring ? r => RING.has(r.id) : r => r.geo && r.geo.some(l => l.some((c, i) => i % 3 === 0 && M.inView({ lat: c[0], lon: c[1] }))));
+    const seen = live.roads.filter(ring ? r => RING.has(r.id) && r.id !== ISL.ringAlt : r => r.geo && r.geo.some(l => l.some((c, i) => i % 3 === 0 && M.inView({ lat: c[0], lon: c[1] }))));
     const of = k => seen.filter(r => r.cls === k), shut = of('shut'), hard = of('hard'), ice = of('ice'), mont = of('mont'), me = from(), near = l => l.map(x => ({ x, d: km(me, x) })).sort((a, b) => a.x.minor - b.x.minor || a.d - b.d).map(o => o.x), pts = near(live.points.filter(ring ? onRing : M.inView)), cams = live.cams.filter(c => M.inView(c) && (!ring || onRing(c)));
     cams.sort((a, b) => km(me, a) - km(me, b));
     const list = [...shut, ...hard, ...ice], nd = of('nd'), n = (k, l, t) => `<div style="--c:${CLS[k].color}"><b>${l.length}</b> ${t}</div>`;
@@ -44,6 +80,7 @@ view('rutas', {
     const none = nd.length === seen.length, grey = nd.length ? `<button class="grey" data-act="grey"><i class="sw" style="--c:${CLS.nd.color}"></i><b>${none ? `Vegagerðin no informa ninguna ruta ${ring ? 'de la Ring Road' : 'de esta zona'} ahora` : `${nd.length} de ${plural(seen.length, 'tramo', 'tramos')} sin datos ahora`}</b><span>Por qué</span></button>` : '', most = nd.length * 2 >= seen.length;
     return `${seg('ring', [['', 'Todas las rutas'], ['1', 'Solo Ring Road']], ring ? '1' : '')}
       ${most ? grey : ''}${nd.length && none ? '' : `<div class="tally">${n('shut', shut, shut.length === 1 ? 'cerrada' : 'cerradas')}${n('hard', hard, hard.length === 1 ? 'difícil' : 'difíciles')}${n('ice', ice, 'hielo/nieve')}${n('ok', of('ok'), of('ok').length === 1 ? 'libre' : 'libres')}${n('nd', of('nd'), 'sin datos')}${n('mont', mont, 'sin servicio')}</div>`}${most ? '' : grey}
+      ${ring ? `<h3>Por partes</h3><ul class="list parts">${partList().join('')}</ul>` : ''}
       <p class="note ${roadsStale() ? 'old' : ''}">${ring ? 'Tramos de toda la Ring Road, la ruta 1.' : 'Tramos en lo que ves del mapa.'} Vegagerðin, ${ago(live.roadsT)}.</p>
       ${Date.now() - live.roadsT > 36e5 ? `<p class="note">Vegagerðin lo actualiza cada pocos minutos y esta copia puede haber quedado vieja. Antes de salir, mirá el oficial.</p><a class="btn main" href="https://umferdin.is/en" target="_blank" rel="noopener">Ver el estado en vivo en Umferðin</a>` : ''}
       <button class="switch" role="switch" aria-checked="${onlyBad}" data-act="onlybad"><span>Ocultar rutas libres</span><i></i></button>
@@ -448,8 +485,8 @@ on('maptap', ({ hit, lat, lon }) => {
   place({ lat, lon });
 });
 on('wx', () => { recheck(); if (['clima', 'lugar', 'tramo', 'camara', 'viaje', 'camping', 'campings'].includes(current().name)) render(); });
-on('roads', () => { live.roadsTried = true; drawRoads(); M.drawStations(); recheck(); if (['rutas', 'lugar', 'camara'].includes(current().name)) render(); });
-on('svc', () => { if (['rutas', 'tramo', 'camino', 'sos'].includes(current().name)) render(); });
+on('roads', () => { live.roadsTried = true; drawRoads(); M.drawStations(); recheck(); if (['rutas', 'parte', 'lugar', 'camara'].includes(current().name)) render(); });
+on('svc', () => { if (['rutas', 'parte', 'tramo', 'camino', 'sos'].includes(current().name)) render(); });
 on('services', () => { live.servTried = true; drawServ(); recheck(); if (['cerca', 'lugar', 'sos'].includes(current().name)) render(); });
 let mv; on('mapmove', () => { clearTimeout(mv); mv = setTimeout(() => { if (current().name === 'rutas' || (['parking', 'cerca'].includes(current().name) && !here())) render(); lastCam = null; }, 180); });
 export { loadRoads };
