@@ -83,7 +83,12 @@ export function moonAt(t, lat, lon) {
 }
 
 /* ---------- avisos en pantalla ---------- */
-export function toast(msg) { const t = $('#toast'); t.textContent = msg; t.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(() => t.hidden = true, 2800); }
+// con `undo`, el aviso trae un botón para volver atrás y dura más
+export function toast(msg, undo) {
+  const t = $('#toast'); t.textContent = msg; t.hidden = false; clearTimeout(toast.t);
+  if (undo) { const b = document.createElement('button'); b.textContent = 'Deshacer'; b.onclick = () => { t.hidden = true; undo(); }; t.append(b); }
+  toast.t = setTimeout(() => t.hidden = true, undo ? 6000 : 2800);
+}
 export async function copy(txt, okMsg) { try { await navigator.clipboard.writeText(txt); toast(okMsg); return true; } catch { toast('No se pudo copiar'); return false; } }
 
 /* ---------- pedidos ---------- */

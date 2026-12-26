@@ -1,6 +1,6 @@
 // Panel sobre el mapa: una sola pantalla, con herramientas abajo y un panel que se arrastra.
 import { $, $$, esc, emit, store, inIceland, windLvl, meanLvl, spd } from './core.js';
-import { setPad, showLayers } from './map.js';
+import { setPad, showLayers, camera, restore, freeze, refit, touched } from './map.js';
 
 export const state = { pos: store.get('lastpos', null), geoErr: null };
 // ubicación útil: solo si es reciente y está en Islandia
@@ -13,29 +13,52 @@ export const onInput = (name, fn) => { inputs[name] = fn; };
 
 let stack = [{ name: 'rutas', args: {} }], snap = 'peek';
 export const current = () => stack[stack.length - 1];
-const TOOLS = ['rutas', 'clima', 'parking', 'cerca', 'viaje'];
+const TOOLS = ['rutas', 'clima', 'parking', 'cerca', 'viaje'], ONCE = ['campings', 'auroras', 'buscar', 'sos', 'fuentes', 'alertas']; // de estas hay una sola: si ya está abierta más atrás, se vuelve a ella
+
+// Cada pantalla apilada suma un paso en el historial del teléfono: así su gesto o botón de volver hace lo mismo que el de la app
+let skip = 0; // hasta cuándo ignorar el aviso de un paso que dio la propia app
+const go = n => { if (n) { skip = Date.now() + 800; history.go(n); } }, depth = () => stack.length - 1;
+const mark = add => history[add ? 'pushState' : 'replaceState']({ d: depth() }, '', '#' + stack[0].name);
+addEventListener('popstate', e => {
+  if (Date.now() < skip) { skip = 0; return mark(); }
+  const d = e.state?.d ?? 0; if (d > depth()) return go(depth() - d);
+  while (depth() > d) pop(depth() - d === 1);
+});
 
 export function open(name, args = {}, { replace = false, to } = {}) {
-  const prev = current(); prev.scroll = $('#body').scrollTop;
-  if (TOOLS.includes(name)) { const gone = stack; stack = [{ name, args }]; gone.reverse().forEach(g => views[g.name].leave?.()); }
+  const prev = current(), tool = TOOLS.includes(name), was = stack.findIndex((x, i) => i && x.name === name);
+  if (tool) { const gone = stack; stack = [{ name, args }]; go(1 - gone.length); gone.reverse().forEach(g => views[g.name].leave?.()); }
   else if (replace || prev.name === name) stack[stack.length - 1] = { name, args };
-  else stack.push({ name, args });
-  enter(to || views[name].snap || 'mid');
+  else if (ONCE.includes(name) && was > 0) { const gone = stack.splice(was); stack.push({ name, args }); go(1 - gone.length); gone.reverse().forEach(g => views[g.name].leave?.()); }
+  else {
+    // se guarda cómo quedó la pantalla para encontrarla igual al volver
+    const f = document.activeElement; Object.assign(prev, { scroll: $('#body').scrollTop, snap, strips: $$('.strip', $('#body')).map(x => x.scrollLeft), cam: camera(), at: Date.now(), focus: f?.dataset?.act });
+    views[prev.name].pause?.(prev.args); stack.push({ name, args }); mark(true);
+  }
+  enter(to || views[name].snap || 'mid'); if (tool) mark();
+  if (document.activeElement?.id !== 'q') $('#title').focus({ preventScroll: true });
 }
-export function back() { if (stack.length > 1) { const gone = stack.pop(); views[gone.name].leave?.(); enter(snap === 'peek' ? 'peek' : views[current().name].snap || 'mid'); $('#body').scrollTop = current().scroll || 0; } }
+function pop(show) {
+  const gone = stack.pop(); views[gone.name].leave?.(gone.args); if (!show) return;
+  const c = current(); freeze(() => enter(c.snap || views[c.name].snap || 'mid'));
+  if (c.cam && touched < c.at) restore(c.cam); // si la persona movió el mapa, queda donde lo dejó
+  $$('.strip', $('#body')).forEach((x, i) => { if (c.strips?.[i] != null) x.scrollLeft = c.strips[i]; }); $('#body').scrollTop = c.scroll || 0;
+  (c.focus && $(`[data-act="${CSS.escape(c.focus)}"]`) || $('#title')).focus({ preventScroll: true });
+}
+export const back = () => { if (depth()) history.back(); };
 function enter(to) {
-  const c = current(), v = views[c.name], tool = stack[0].name;
-  $$('#dock button').forEach(b => { const on = b.dataset.tool === tool; b.classList.toggle('on', on); b.setAttribute('aria-current', on ? 'page' : 'false'); });
+  const c = current(), v = views[c.name], tool = stack[0].name, own = /^camping|^auroras$/.test(c.name);
+  $$('#dock button').forEach(b => { const on = b.dataset.tool === tool && !own; b.classList.toggle('on', on); if (on) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
   $('#camps').setAttribute('aria-pressed', /^camping/.test(c.name)); $('#aur').setAttribute('aria-pressed', c.name === 'auroras');
+  document.documentElement.toggleAttribute('data-sub', stack.length > 1 && !['campings', 'auroras'].includes(c.name));
   showLayers(v.layers ? v.layers(c.args) : views[tool].layers ? views[tool].layers(stack[0].args) : []);
   $('#back').hidden = stack.length < 2;
   setSnap(to); v.enter?.(c.args); render(true);
-  if (TOOLS.includes(tool)) history.replaceState(null, '', '#' + tool);
 }
 export const relayer = () => { const c = current(), v = views[c.name]; showLayers(v.layers ? v.layers(c.args) : views[stack[0].name].layers(stack[0].args)); };
 
 export function render(force) {
-  const c = current(), v = views[c.name], body = $('#body');
+  const c = current(), v = views[c.name];
   // no pisar lo que la persona está escribiendo
   if (!force && body.contains(document.activeElement) && /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)) return;
   $('#title').textContent = typeof v.title === 'function' ? v.title(c.args) : v.title;
@@ -80,28 +103,50 @@ document.addEventListener('click', e => {
 for (const ev of ['input', 'change', 'submit']) document.addEventListener(ev, e => { const n = e.target.dataset?.[ev]; if (n) { if (ev === 'submit') e.preventDefault(); const [k, ...a] = n.split(':'); inputs[k]?.(e.target, ...a); } });
 
 /* ---------- alturas del panel ---------- */
-const sheet = $('#sheet');
+const sheet = $('#sheet'), body = $('#body'), ORDER = ['peek', 'mid', 'full'];
 const dockH = () => $('#dock').offsetHeight;
-const heights = () => { const H = innerHeight - dockH(); return { peek: Math.min(views[current().name]?.peek || 214, H * .46), mid: Math.round(H * .56), full: H - 64 }; };
+// con el teléfono acostado el panel va al costado, a todo lo alto
+const side = () => innerWidth > innerHeight && innerHeight < 520;
+const heights = () => { const H = innerHeight - dockH(); if (side()) return { peek: H - 12, mid: H - 12, full: H - 12 }; return { peek: Math.min(views[current().name]?.peek || 214, H * .52), mid: Math.round(H * .56), full: H - 64 }; };
 function apply(h) { sheet.style.height = h + 'px'; document.documentElement.style.setProperty('--sheet', h + 'px'); }
-export function setSnap(s) { snap = s; const h = heights()[s]; sheet.dataset.snap = s; apply(h); setPad(Math.min(h, heights().mid) + dockH()); $('#grab').setAttribute('aria-expanded', s !== 'peek'); emit('mapmove'); }
-addEventListener('resize', () => setSnap(snap));
+// `hand`: lo cambió la persona, y el mapa se reacomoda al lugar que queda
+export function setSnap(s, hand) {
+  const h = heights(), was = snap; snap = s; sheet.dataset.snap = document.documentElement.dataset.snap = s; apply(h[s]);
+  if (side()) setPad(dockH(), dockH(), 392); else setPad(Math.min(h[s], h.mid) + dockH(), h.peek + dockH());
+  $('#grab').setAttribute('aria-expanded', s !== 'peek'); $('#grab').setAttribute('aria-label', s === 'full' ? 'Achicar el panel' : 'Agrandar el panel');
+  if (hand && s === 'peek') body.scrollTop = 0;
+  if (hand && s !== was && s !== 'full') refit();
+}
+addEventListener('resize', () => { setSnap(snap); refit(); emit('mapmove'); });
 let drag = null;
-const head = $('#head');
-head.addEventListener('pointerdown', e => { if (e.target.closest('button:not(#grab),select')) return; drag = { y: e.clientY, h: sheet.offsetHeight, t: Date.now(), moved: false }; head.setPointerCapture(e.pointerId); });
-head.addEventListener('pointermove', e => { if (!drag) return; const d = drag.y - e.clientY; if (Math.abs(d) > 5) drag.moved = true; if (drag.moved) { sheet.classList.add('drag'); const h = heights(); apply(Math.max(120, Math.min(h.full, drag.h + d))); } });
-const end = e => {
-  if (!drag) return; sheet.classList.remove('drag');
-  const h = heights(), now = sheet.offsetHeight, v = (drag.y - e.clientY) / Math.max(1, Date.now() - drag.t), order = ['peek', 'mid', 'full'];
-  if (!drag.moved) setSnap(snap === 'peek' ? 'mid' : 'peek');
-  else if (Math.abs(v) > .5) { const i = order.findIndex(k => h[k] > drag.h - 10); setSnap(order[Math.max(0, Math.min(2, i + (v > 0 ? 1 : -1)))]); }
-  else setSnap(order.reduce((a, b) => Math.abs(h[b] - now) < Math.abs(h[a] - now) ? b : a));
+const head = $('#head'), hold = (y, h = sheet.offsetHeight) => ({ y, h, t: Date.now(), moved: false });
+function pull(y) { const h = heights(); sheet.classList.add('drag'); apply(Math.max(120, Math.min(h.full, drag.h + drag.y - y))); }
+function letGo(y) {
+  const h = heights(), now = sheet.offsetHeight, v = (drag.y - y) / Math.max(1, Date.now() - drag.t); sheet.classList.remove('drag');
+  if (Math.abs(v) > .5) { const i = ORDER.findIndex(k => h[k] > drag.h - 10); setSnap(ORDER[Math.max(0, Math.min(2, i + (v > 0 ? 1 : -1)))], true); }
+  else setSnap(ORDER.reduce((a, b) => Math.abs(h[b] - now) < Math.abs(h[a] - now) ? b : a), true);
   drag = null;
-};
-head.addEventListener('pointerup', end); head.addEventListener('pointercancel', () => { if (drag) { drag = null; sheet.classList.remove('drag'); setSnap(snap); } });
-$('#grab').addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setSnap(snap === 'peek' ? 'mid' : snap === 'mid' ? 'full' : 'peek'); } });
+}
+head.addEventListener('pointerdown', e => { if (e.target.closest('button:not(#grab),select')) return; drag = hold(e.clientY); head.setPointerCapture(e.pointerId); });
+head.addEventListener('pointermove', e => { if (!drag) return; if (Math.abs(drag.y - e.clientY) > 5) drag.moved = true; if (drag.moved) pull(e.clientY); });
+head.addEventListener('pointerup', e => { if (!drag) return; if (drag.moved) return letGo(e.clientY); drag = null; setSnap(snap === 'peek' ? 'mid' : 'peek', true); });
+head.addEventListener('pointercancel', () => { if (drag) { drag = null; sheet.classList.remove('drag'); setSnap(snap); } });
+$('#grab').addEventListener('click', e => { if (!e.detail) setSnap(ORDER[(ORDER.indexOf(snap) + 1) % 3], true); }); // teclado y lector de pantalla
+// El contenido también mueve el panel: hacia arriba cuando está en lo más bajo, y hacia abajo cuando la lista ya está en el principio
+let touch = null;
+body.addEventListener('touchstart', e => { const t = e.touches[0]; touch = e.touches.length === 1 && !side() && !e.target.closest('input,textarea,select') ? { x: t.clientX, y: t.clientY } : null; }, { passive: true });
+body.addEventListener('touchmove', e => {
+  if (!touch) return; const t = e.touches[0], dy = touch.y - t.clientY;
+  if (!drag) {
+    if (Math.hypot(dy, touch.x - t.clientX) < 4) return;
+    if (Math.abs(dy) < Math.abs(touch.x - t.clientX) * 1.2 || !(dy > 0 ? snap === 'peek' : snap !== 'peek' && body.scrollTop <= 0)) { touch = null; return; }
+    drag = hold(t.clientY);
+  }
+  if (e.cancelable) e.preventDefault(); pull(t.clientY);
+}, { passive: false });
+for (const n of ['touchend', 'touchcancel']) body.addEventListener(n, e => { if (touch && drag) letGo(e.changedTouches[0].clientY); touch = null; });
 $('#back').onclick = back;
-$$('#dock button').forEach(b => b.onclick = () => stack.length === 1 && stack[0].name === b.dataset.tool ? setSnap(snap === 'peek' ? 'mid' : 'peek') : open(b.dataset.tool));
+$$('#dock button').forEach(b => b.onclick = () => stack.length === 1 && stack[0].name === b.dataset.tool ? setSnap(snap === 'peek' ? 'mid' : 'peek', true) : open(b.dataset.tool));
 
 /* ---------- piezas ---------- */
 export const seg = (action, items, on) => `<div class="seg">${items.map(([k, t]) => `<button data-act="${action}:${k}" aria-pressed="${k === on}">${esc(t)}</button>`).join('')}</div>`;

@@ -129,7 +129,7 @@ function body() {
 }
 view('auroras', {
   title: 'Auroras', snap: 'peek', peek: 300, layers: () => ['field', 'hill', 'coast', 'glacier', 'nums'],
-  legend: () => `<b>Chance de ver auroras</b><div class="scale"><i class="bar" style="background:linear-gradient(90deg,${M.rampCss('aur', 0, 1)})"></i><div><span style="left:4%">0</span><span style="left:35%">35</span><span style="left:60%">60</span><span style="left:96%">100</span></div></div>`,
+  legend: () => `<b>Chance de 0 a 100</b>${M.ramp('aur', [0, .15, .35, .6, 1], v => Math.round(v * 100))}`,
   enter() { if (!night || night < tonight()) night = tonight(); spot = null; M.fitIceland(); load(); },
   leave() { want++; forget(); data = null; M.drawPin(null); M.drawNums([]); M.clearField(); },
   html() {
