@@ -212,6 +212,9 @@ export async function initMap() {
   map.addControl(new ml.AttributionControl({ compact: true }), 'top-right');
   map.once('idle', () => document.querySelector('.maplibregl-ctrl-attrib')?.classList.remove('maplibregl-compact-show'));
   const setup = async () => {
+    // con toda la isla a la vista, el mapa pide también el Atlántico al sur (y con él las Islas Británicas: 400 KB). Mientras lo tape el panel, no se baja
+    const src = map.getSource('omt'), has = src.hasTile.bind(src);
+    src.hasTile = id => { const { z, y } = id.canonical; return has(id) && (z > 4 || map.project([0, Math.atan(Math.sinh(Math.PI * (1 - y / 2 ** (z - 1)))) * 180 / Math.PI]).y < innerHeight - padBottom); };
     await addImages(); ready = true; baseVisible(); if (baseData) map.getSource('base')?.setData(baseData);
     laid = new Map(); for (const k in sent) delete sent[k]; for (const k in data) push(k);
     for (const k in shown) setVis(k, shown[k]);
@@ -362,7 +365,10 @@ export const drawNums = list => setData('wind', list.map(p => pt(p, { l: p.l, n:
 // lo que tapa el panel: `padBottom`, ahora; `padLow`, con el panel en lo más bajo. "Lo que se ve" se cuenta siempre con esta última:
 // así abrir el panel para leer una lista no cambia la lista
 export let padBottom = 0; let padLow = 0, padLeft = 0;
-export const setPad = (now, low, left = 0) => { padBottom = now; padLow = low; padLeft = left; box = null; };
+export const setPad = (now, low, left = 0) => {
+  const less = now < padBottom; padBottom = now; padLow = low; padLeft = left; box = null;
+  if (less && ready) map.setLayoutProperty('bg', 'visibility', 'visible'); // el mapa revisa qué teselas quedaron a la vista (ver `hasTile`)
+};
 // la parte del mapa sin controles encima, medida en la pantalla
 function pads() {
   const at = q => [...document.querySelectorAll(q)].map(e => e.getBoundingClientRect()).filter(b => b.height), H = innerHeight, side = innerWidth > H && H < 520, fabs = at('#fabs')[0], low = at('#legend')[0];
