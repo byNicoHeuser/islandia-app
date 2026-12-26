@@ -17,7 +17,7 @@ function locate(center) {
   watch = navigator.geolocation.watchPosition(p => {
     const first = !here();
     state.pos = { lat: p.coords.latitude, lon: p.coords.longitude, acc: p.coords.accuracy, t: Date.now() };
-    store.set('lastpos', state.pos); M.drawMe(state.pos);
+    store.set('lastpos', state.pos); M.drawMe(state.pos); emit('pos');
     if (wantCenter) { wantCenter = false; goMe(); }
     if (first) { chips(); if (['rutas', 'parking', 'cerca', 'sos'].includes(current().name)) render(); }
   }, err => { navigator.geolocation.clearWatch(watch); watch = null; if (wantCenter) toast(err.code === 1 ? 'Activá la ubicación en los permisos del navegador' : 'No llega la señal de GPS'); }, { enableHighAccuracy: true, maximumAge: 15000, timeout: 30000 });
