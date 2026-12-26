@@ -48,7 +48,7 @@ const FIXED = ['01-01', '05-01', '06-17', '12-24', '12-25', '12-26', '12-31'];
 // una línea para la lista: { c: color, t: texto, shut }
 export function brief(text, now = Date.now()) {
   const s = state(text, now); if (!s) return { c: '', t: text || 'Sin horario cargado', shut: false };
-  if (FIXED.includes(new Date(now).toISOString().slice(5, 10)) && !(s.open && s.until == null)) return parse(text).off ? { c: 'no', shut: true, t: 'Cerrado hoy, es feriado' } : { c: 'soon', shut: false, t: 'Hoy es feriado: confirmá el horario' };
+  if (FIXED.includes(new Date(now).toISOString().slice(5, 10)) && !(s.open && s.until == null)) return parse(text).off ? { c: 'no', shut: true, t: 'Cerrado por feriado' } : { c: 'soon', shut: false, t: 'Feriado: puede cerrar' };
   if (s.open) { const left = s.until && Math.ceil((s.until - now) / M); return s.until == null ? { c: 'on', t: 'Abierto las 24 horas' } : left <= 30 ? { c: 'soon', t: `Cierra en ${left} min` } : { c: 'on', t: `Abierto hasta las ${hm(s.until)}` }; }
   const k = s.next && Math.floor(s.next / D) - Math.floor(now / D); return { c: 'no', shut: true, t: s.next == null ? 'Cerrado en esta época' : `Cerrado, abre ${k === 0 ? 'a las' : k === 1 ? 'mañana' : `el ${LONG[new Date(s.next).getUTCDay()]}`} ${hm(s.next)}` };
 }
