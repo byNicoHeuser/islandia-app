@@ -37,6 +37,36 @@ const stopCamp = (i, k) => { const s = dayStops(i), c = k === s.length - 1 ? cam
 const way = stops => stops.map(s => s.p ? { n: s.n, lat: s.p[0], lon: s.p[1] } : { n: s.n, lat: s.lat, lon: s.lon });
 const save = () => { store.set('trip', T); };
 
+/* ---------- el recorrido del día, medido ---------- */
+const flat = (a, b) => Math.hypot(a.lat - b.lat, (a.lon - b.lon) * .43) * 111.2; // km en línea recta, aproximado y rápido: .43 es el coseno de la latitud de Islandia
+const tracks = new WeakMap();
+// línea del día en pasos de hasta 200 m con sus km acumulados, y en qué km cae cada parada. null si nunca se bajó el recorrido
+function track(i) {
+  const stops = T.days[i].stops, l = lines[i] ||= savedLine(way(stops)); if (!l || stops.length < 2) return null;
+  if (tracks.has(l)) return tracks.get(l);
+  const pts = [{ lat: l[0][1], lon: l[0][0], cum: 0 }];
+  for (const [lon, lat] of l.slice(1)) { const a = pts.at(-1), d = km(a, { lat, lon }), n = Math.max(1, Math.ceil(d / .2)); for (let k = 1; k <= n; k++) pts.push({ lat: a.lat + (lat - a.lat) * k / n, lon: a.lon + (lon - a.lon) * k / n, cum: a.cum + d * k / n }); }
+  const at = []; let from = 0;
+  for (const p of way(stops)) { from = at.length ? at.length === stops.length - 1 ? pts.length - 1 : pass(pts, p, from).i : 0; at.push(pts[from].cum); }
+  const t = { pts, total: pts.at(-1).cum, at: at.filter((_, k) => !stops[k].via) }; tracks.set(l, t); return t;
+}
+// punto de la línea más cercano a un lugar desde el índice `from`. Si la ruta va y vuelve por el mismo camino, vale la primera pasada
+function pass(pts, p, from = 0) {
+  let m = 1e9; for (let k = from; k < pts.length; k++) { const d = flat(pts[k], p); if (d < m) m = d; }
+  let k = from; while (flat(pts[k], p) > m + .15) k++;
+  while (k + 1 < pts.length && flat(pts[k + 1], p) <= flat(pts[k], p)) k++;
+  return { i: k, off: flat(pts[k], p) };
+}
+const tripDay = () => { const i = realDay(); return i != null && i >= 0 && i < T.days.length ? i : null; };
+// en qué km del recorrido de hoy estoy, y a cuánto de la ruta
+function where(i) { const t = track(i), h = here(); if (!t || !h) return null; const w = pass(t.pts, h); return { at: t.pts[w.i].cum, off: w.off, k: w.i }; }
+// lo que falta del recorrido de hoy: `to` da los km por ruta hasta un lugar que queda de paso, a menos de 1,5 km, o null
+export function ahead() {
+  const i = tripDay(), w = i != null && where(i); if (!w || w.off > 5) return null;
+  const t = track(i), rest = t.pts.slice(w.k), hit = p => rest.findIndex(q => Math.abs(q.lat - p.lat) < .014 && flat(q, p) < 1.5);
+  return { left: t.total - w.at, to: p => { let k = hit(p); if (k < 0) return null; while (rest[k + 1] && flat(rest[k + 1], p) < flat(rest[k], p)) k++; return rest[k].cum - w.at + w.off; } };
+}
+
 /* ---------- mapa del viaje ---------- */
 async function drawTrip(fit) {
   const i = dayIndex(), mine = d => d.stops.map(s => [s.lon, s.lat]);

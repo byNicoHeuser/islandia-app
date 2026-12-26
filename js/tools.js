@@ -7,7 +7,7 @@ import { pickAurora } from './aurora.js';
 import { forecast, stationLine, pickSpot } from './wx.js';
 import { route, analyze, routeGusts } from './route.js';
 import { trip, dayStops } from './trip.js';
-import { campOf, campNight, people } from './trip.js';
+import { campOf, campNight, people, ahead } from './trip.js';
 import { tonight } from './feeds.js';
 import { nightHtml, setDay } from './wx.js';
 
@@ -144,22 +144,42 @@ let kind = store.get('kind', 'fuel'), fuel = store.get('fuel', 'd'), order = 'ne
 const kr = v => v == null ? 'sin dato' : v.toFixed(1).replace('.', ',') + ' kr';
 const drawServ = () => M.drawServices(kind, kind === 'fuel' ? fuel : null);
 const mine = () => (live.services || []).map((s, i) => ({ s, i })).filter(x => x.s.k === kind);
+// Vestmannaeyjar queda cerca en línea recta, pero se va en ferry: al final de las listas y nunca recomendada, salvo estando ahí
+const onIsle = p => p.lat > 63.38 && p.lat < 63.47 && p.lon > -20.36 && p.lon < -20.18, sea = p => onIsle(p) && !(here() && onIsle(here()));
+const fitServ = () => fitNear(mine().map(x => x.s).filter(s => !sea(s)));
+const far = (s, d) => sea(s) ? '<small>En la isla,<br>ferry</small>' : fmtKm(d);
+const cheapest = l => l.reduce((a, b) => Math.round(b.v) < Math.round(a.v) ? b : a); // por décimas no: gana la que viene antes en la lista
+// qué estación conviene: la más barata que queda de paso hoy o, sin recorrido, la que ahorra de verdad contando el desvío
+function pickFuel(all) {
+  const l = all.filter(x => x.s.gas?.co !== 'Costco' && !sea(x.s)), road = ahead(); // Costco vende solo a socios: aparece en la lista, pero no se recomienda
+  if (road) {
+    const on = l.map(x => ({ ...x, at: road.to(x.s) })).filter(x => x.at != null).sort((a, b) => a.at - b.at), near = on.filter(x => x.v != null && x.at < 120);
+    if (near.length) {
+      const b = cheapest(near), next = on.find(x => x.at > b.at + 1), gap = (next ? next.at : road.left) - b.at;
+      return { b, t: 'La más barata de paso', say: `A ${fmtKm(b.at)}, en el camino de hoy.${gap > 60 ? next ? ` Después no hay otra por ${fmtKm(gap)}.` : ` Después no hay otra en los ${fmtKm(gap)} que quedan.` : ''}` };
+    }
+  }
+  const zone = l.filter(x => x.v != null && x.d < 40); if (!zone.length) return null;
+  const near = cheapest(zone.filter(x => x.d < zone[0].d + 1)); // las que están una al lado de la otra cuentan como una
+  // en 50 litros, menos la ida y vuelta de más: la van gasta unos 11 litros cada 100 km
+  const net = x => (near.v - x.v) * 50 - 2 * (x.d - near.d) * .11 * x.v, b = zone.reduce((a, x) => net(x) > net(a) ? x : a), k = Math.round(net(b) / 100) * 100;
+  return net(b) > 300 ? { b, t: 'La que conviene', say: `A ${fmtKm(b.d)}. Ahorrás unos ${k.toLocaleString('es')} kr en 50 litros, ya descontado el desvío.` } : { b: near, t: `La que conviene${near === zone[0] ? ': la más cercana' : ''}`, say: `A ${fmtKm(near.d)}${near === zone[0] ? '' : ', la más barata de las más cercanas'}.` };
+}
 view('cerca', {
   title: 'Cerca', snap: 'mid', layers: () => ['services'],
-  enter() { drawServ(); if (!live.services) loadServices(); loadGas(); fitNear(mine().map(x => x.s)); },
+  enter() { drawServ(); if (!live.services) loadServices(); loadGas(); fitServ(); },
   html() {
     const f = from(), all = mine().map(x => ({ ...x, d: km(f, x.s), v: x.s.gas ? x.s.gas[fuel] : null })).sort((a, b) => a.d - b.d), F = kind === 'fuel' && live.gas;
-    // "más barata" compara solo lo que queda a mano: 40 km a la redonda, o las 10 más cercanas si no hay tantas
-    const zone = F ? all.filter((x, i) => x.v != null && (x.d < 40 || i < 10)) : [], open = zone.filter(x => x.s.gas.co !== 'Costco'), best = open.length ? open.reduce((a, b) => b.v < a.v ? b : a) : null, near = open[0]; // Costco vende solo a socios: aparece en la lista, pero no se recomienda
-    const l = (F && order === 'cheap' ? zone.slice().sort((a, b) => a.v - b.v || a.d - b.d) : all).slice(0, 25), ready = kind === 'fuel' ? live.services && all.length : live.osm;
+    const best = F && pickFuel(all), cheap = F && order === 'cheap', zone = cheap ? all.filter(x => x.v != null && x.d < 40 && !sea(x.s)) : all; // "más barata" compara solo lo que queda a 40 km
+    const l = (cheap ? zone.sort((a, b) => a.v - b.v || a.d - b.d) : all.sort((a, b) => sea(a.s) - sea(b.s) || a.d - b.d)).slice(0, 25), ready = kind === 'fuel' ? live.services && all.length : live.osm;
     return `${chips('kind', Object.entries(SERV), kind)}
       ${F ? `${seg('fuel', [['d', 'Diésel'], ['b', 'Nafta 95']], fuel)}${seg('order', [['near', 'Más cerca'], ['cheap', 'Más barata']], order)}
-        ${best ? `<button class="best" data-act="serv:${best.i}"><span><small>La más barata a mano</small><b>${esc(best.s.n)}</b><small>${fmtKm(best.d)}${near && (near.v - best.v) * 50 >= 100 ? `. En 50 litros ahorrás ${Math.round((near.v - best.v) * 50).toLocaleString('es')} kr contra la más cercana` : ''}</small></span><b class="price">${kr(best.v)}</b></button>` : ''}` : kind === 'fuel' && live.gasTried ? '<p class="note old">No se pudieron bajar los precios de Gasvaktin.</p>' : ''}
-      ${ready ? l.length ? `<ul class="list">${l.map(({ s, i, d, v }) => `<li><button data-act="serv:${i}"><svg class="pic" viewBox="0 0 28 28"><rect width="28" height="28" rx="6" fill="${kind === 'health' ? '#c4152b' : '#1457a8'}"/>${M.PICTO[kind]}</svg><span><b>${esc(s.n || SERV[kind])}</b><small>${esc([s.x, s.h].filter(Boolean).join(', '))}</small></span><em>${v != null ? `<b class="price">${kr(v)}</b><small>${fmtKm(d)}</small>` : fmtKm(d)}</em></button></li>`).join('')}</ul>` : '<p class="lead">No hay ninguno cargado.</p>' : live.servTried ? '<p class="lead">No se pudo bajar la lista.</p><button class="btn" data-act="servload">Probar de nuevo</button>' : '<p class="lead">Bajando la lista de toda Islandia. Queda guardada para usarla sin señal.</p>'}
+        ${best ? `<button class="best" data-act="serv:${best.b.i}"><span><small>${best.t}</small><b>${esc(best.b.s.n)}</b><small>${best.say}</small></span><b class="price">${kr(best.b.v)}</b></button>` : ''}` : kind === 'fuel' && live.gasTried ? '<p class="note old">No se pudieron bajar los precios de Gasvaktin.</p>' : ''}
+      ${ready ? l.length ? `<ul class="list">${l.map(({ s, i, d, v }) => `<li><button data-act="serv:${i}"><svg class="pic" viewBox="0 0 28 28"><rect width="28" height="28" rx="6" fill="${kind === 'health' ? '#c4152b' : '#1457a8'}"/>${M.PICTO[kind]}</svg><span><b>${esc(s.n || SERV[kind])}</b><small>${esc([s.x, s.h].filter(Boolean).join(', '))}</small></span><em>${v != null ? `<b class="price">${kr(v)}</b><small>${far(s, d)}</small>` : far(s, d)}</em></button></li>`).join('')}</ul>${cheap && l.length < 2 ? '<p class="note">No hay otra a menos de 40 km.</p>' : ''}` : cheap ? '<p class="lead">No hay ninguna con precio a menos de 40 km.</p>' : '<p class="lead">No hay ninguno cargado.</p>' : live.servTried ? '<p class="lead">No se pudo bajar la lista.</p><button class="btn" data-act="servload">Probar de nuevo</button>' : '<p class="lead">Bajando la lista de toda Islandia. Queda guardada para usarla sin señal.</p>'}
       <p class="note">${here() ? 'Distancia en línea recta desde donde estás.' : 'Distancia desde el centro del mapa.'} ${F ? `Precios por litro de <a href="https://gasvaktin.is/" target="_blank" rel="noopener">Gasvaktin</a>, sin descuentos, bajados ${ago(live.gasT)}.` : 'Datos de OpenStreetMap; en invierno confirmá los horarios.'}</p>`;
   }
 });
-act('kind', k => { if (k === 'camp') return open('campings'); kind = k; store.set('kind', k); drawServ(); render(true); fitNear(mine().map(x => x.s)); });
+act('kind', k => { if (k === 'camp') return open('campings'); kind = k; store.set('kind', k); drawServ(); render(true); fitServ(); });
 act('fuel', k => { fuel = k; store.set('fuel', k); drawServ(); render(); });
 act('order', o => { order = o; render(); });
 act('servload', () => { live.servTried = false; render(); loadServices(true); });
