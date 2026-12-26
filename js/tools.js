@@ -1,14 +1,14 @@
 // Herramientas del mapa: Rutas, Clima, Parking, Cerca, un lugar, el camino y SOS.
 import { $, esc, store, on, km, fmtKm, fmtDur, plural, hUTC, hm, dayLabel, isoDay, ago, toast, copy, navUrl, appleUrl, U, inIceland, emit, pad2 } from './core.js';
-import { live, CLS, roadsStale, nearest, pointForecast, SERV, loadServices, loadGas, campShut, loadRoads, searchPlaces } from './feeds.js';
+import { live, CLS, roadsStale, nearest, SERV, loadServices, loadGas, campShut, loadRoads, searchPlaces, tonight } from './feeds.js';
 import * as M from './map.js';
 import { state, here, view, act, onInput, open, back, render, current, root, seg, chips, lv, lvm, SIGN, wxIcon, photo } from './ui.js';
 import { pickAurora } from './aurora.js';
-import { forecast, stationLine, pickSpot, goSpot } from './wx.js';
+import { forecast, stationLine, pickSpot, goSpot, nightHtml, setDay } from './wx.js';
 import { route, analyze, routeGusts, openRoute } from './route.js';
-import { hoursText, openLabel } from './osm.js';
-import { trip, dayStops } from './trip.js';
+import { trip, dayStops, campOf, campNight, people, ahead } from './trip.js';
 import { tapAlert } from './alerts.js';
+import { brief, lines } from './hours.js';
 
 const from = () => here() || M.center();
 const dist = p => { const h = here(); return h ? fmtKm(km(h, p)) : ''; };
@@ -83,101 +83,188 @@ view('camara', {
 document.addEventListener('error', e => { if (e.target.dataset?.cam !== undefined) e.target.closest('.cam, figure')?.classList.add('off'); }, true);
 
 /* ================= PARKING ================= */
-const DUR = [30, 60, 120, 180, 240, 480];
-let dur = store.get('pdur', 60), tmrs = [];
+const DUR = [30, 60, 120, 180, 240, 480], durs = act => chips(act, DUR.map(m => [m, m < 60 ? m + ' min' : m / 60 + ' h']), act === 'pdur' ? dur : 0).replace('class=', 'data-aim class=');
+let dur = store.get('pdur', 60), tmrs = [], more = false; // more: se abrió la app de pago para sumar tiempo y falta saber cuánto
 const plate = () => store.get('plate', '');
 const parkIdx = p => ISL.parkings.indexOf(p);
+const parkEnd = k => k.start + k.mins * 6e4, at = t => (isoDay(t) === isoDay() ? '' : dayLabel(t) + ' ') + hUTC(t);
 function timer() {
   const k = store.get('park', null); if (!k || !k.start) return '';
-  const left = k.start + k.mins * 6e4 - Date.now(), a = Math.abs(left);
-  return `<div class="timer ${left < 0 ? 'over' : left < 6e5 ? 'soon' : ''}"><div><small>${left < 0 ? 'Se venció en' : 'Te queda en'} ${esc(k.name || 'el parking')}</small><b id="clock">${Math.floor(a / 36e5)}:${pad2(Math.floor(a / 6e4) % 60)}:${pad2(Math.floor(a / 1e3) % 60)}</b></div>
-    <div class="row wrap"><button class="btn alt" data-act="pext:15">+15 min</button><button class="btn alt" data-act="pext:60">+1 h</button>${k.lat ? `<a class="btn" href="${navUrl(k, 'walking')}" target="_blank" rel="noopener">Ir al auto</a>` : ''}<button class="btn alt" data-act="pstop">Terminar</button></div></div>`;
+  const end = parkEnd(k), left = end - Date.now(), a = Math.abs(left), p = ISL.parkings[k.i], pay = p && p.n === k.name ? p.apps.map(x => ISL.payApps[x]).filter(x => x.url) : [];
+  const car = k.lat ? `<a class="btn main" href="${navUrl(k, 'walking')}" target="_blank" rel="noopener">Ir al auto</a>` : '', stop = '<button class="btn alt" data-act="pstop">Terminar</button>';
+  if (k.day) return `<div class="timer"><div><small>El auto quedó en</small><b class="where">${esc(k.name || 'el parking')}</b><small>Pagaste el día: no hay aviso.</small></div>${car}<div class="row wrap">${stop}</div></div>`;
+  return `<div class="timer ${left < 0 ? 'over' : left < 6e5 ? 'soon' : ''}"><div><small>${left < 0 ? 'Se venció en' : 'Te queda en'} ${esc(k.name || 'el parking')}</small><b id="clock">${Math.floor(a / 36e5)}:${pad2(Math.floor(a / 6e4) % 60)}:${pad2(Math.floor(a / 1e3) % 60)}</b><span class="end">${left < 0 ? 'Venció' : 'Vence'} a las ${at(end)}</span></div>
+    ${more ? `<h3>¿Cuánto pagaste?</h3><p>Cuenta desde ahora.</p>${durs('ppaid')}<button class="btn alt" data-act="pnot">No pagué</button>` : `${car}<div class="row wrap">${pay.map(x => `<a class="btn alt" href="${x.url}" target="_blank" rel="noopener" data-act="pmore">Pagar más tiempo${pay.length > 1 ? ` con ${esc(x.name)}` : ''}</a>`).join('')}${stop}</div>
+    ${left > 6e5 ? `<p class="hint">Poné también una alarma del teléfono a las ${at(end - 6e5)}: con la app cerrada, el aviso puede no sonar.</p>` : ''}
+    <details><summary>Corregir el reloj</summary><p class="hint">Esto no paga, solo mueve el aviso.</p><div class="row wrap"><button class="btn alt" data-act="pext:15">+15 min</button><button class="btn alt" data-act="pext:60">+1 h</button></div></details>`}</div>`;
 }
+// la patente se carga una vez; en la lista y al pagar queda en una línea
+const plateBox = () => { const f = `<form class="inline" data-submit="plate"><label>Patente de la van<input name="p" value="${esc(plate())}" placeholder="AB123" autocapitalize="characters" autocomplete="off" data-change="plate"></label></form>`; return plate() ? `<details><summary><span>Patente <b data-plate>${esc(plate())}</b>, tocá para cambiar</span></summary>${f}</details>` : f; };
 view('parking', {
   title: 'Parkings pagos', snap: 'mid', layers: () => ['parks'],
   enter: () => fitNear(ISL.parkings),
   html() {
     const f = from(), l = ISL.parkings.map(p => ({ p, d: km(f, p) })).sort((a, b) => a.d - b.d);
-    return `${timer()}<form class="inline" data-submit="plate"><label>Patente de la van<input name="p" value="${esc(plate())}" placeholder="AB123" autocapitalize="characters" autocomplete="off" data-change="plate"></label></form>
-      <p class="note">Al pagar, la app copia la patente para que solo tengas que pegarla.</p>
-      <h3>${here() ? 'Más cerca tuyo' : 'Más cerca del centro del mapa'}</h3>
-      <ul class="list">${l.map(({ p, d }) => `<li><button data-act="park:${parkIdx(p)}"><span class="pp">P</span><span><b>${esc(p.n)}</b><small>${esc(p.price)}</small></span><em>${fmtKm(d)}</em></button></li>`).join('')}</ul>
+    const rows = l => `<ul class="list">${l.map(({ p, d }) => `<li><button data-act="park:${parkIdx(p)}"><span class="pp">P</span><span><b>${esc(p.n)}</b><small>${esc(p.price)}</small></span><em>${fmtKm(d)}</em></button></li>`).join('')}</ul>`;
+    return `${timer()}${askPos()}<h3>${here() ? 'Más cerca tuyo' : 'Más cerca del centro del mapa'}</h3>${rows(l.slice(0, 5))}
+      ${plateBox()}<p class="note">Al pagar, la app copia la patente para que solo tengas que pegarla.</p>
+      <h3>Los demás</h3>${rows(l.slice(5))}
       <p class="note">Precios de fines de 2026, para una van de hasta 5 asientos: con 6 a 9 suele ser más caro. Si el cartel dice otra cosa, vale el cartel. Casi todos leen la patente con cámaras y no hay barrera: si no pagás, la rentadora cobra el parking más un recargo.</p>`;
   }
 });
-onInput('plate', el => { const v = (el.value ?? el.elements?.p.value ?? '').toUpperCase().replace(/[^A-Z0-9]/g, ''); store.set('plate', v); if (el.elements) el.elements.p.blur(); toast(v ? 'Patente guardada' : 'Patente borrada'); });
+// al salir del campo no se rehace la pantalla: el toque que lo cerró puede ser el del botón de pagar
+onInput('plate', el => { const v = (el.value ?? el.elements?.p.value ?? '').toUpperCase().replace(/[^A-Z0-9]/g, ''); store.set('plate', v); for (const e of document.querySelectorAll('[data-plate]')) e.textContent = v; if (el.elements) { el.elements.p.blur(); render(); } toast(v ? 'Patente guardada' : 'Patente borrada'); });
 act('park', i => { const p = ISL.parkings[i]; M.flyTo(p, 11); open('pago', { i: +i }); });
 view('pago', {
   title: a => ISL.parkings[a.i].n, snap: 'mid',
+  enter({ i }) { const t = ISL.parkings[i].t; dur = t < 1440 ? t : store.get('pdur', 60); },
   html({ i }) {
-    const p = ISL.parkings[i], k = store.get('park', null);
+    const p = ISL.parkings[i], k = store.get('park', null), day = p.t >= 1440, pay = p.apps.length;
     return `<p class="lead">${esc(p.price)}</p>${p.note ? `<p>${esc(p.note)}</p>` : ''}
-      ${p.apps.length ? `<h3>1. Pagá</h3><div class="row wrap">${p.apps.map(a => { const x = ISL.payApps[a]; return x.url ? `<a class="btn" href="${x.url}" target="_blank" rel="noopener" data-act="pay">Pagar con ${esc(x.name)}</a>` : `<span class="tagx">${a === 'maquina' ? 'También en la máquina del lugar' : 'Se paga en el lugar'}</span>`; }).join('')}</div><p class="note">${plate() ? `Se copia la patente ${esc(plate())}.` : 'Cargá la patente en Parking y se copia sola.'}</p>` : ''}
-      <h3>${p.apps.length ? '2. Poné el recordatorio' : 'Recordatorio'}</h3>${chips('pdur', DUR.map(m => [m, m < 60 ? m + ' min' : m / 60 + ' h']), dur)}
-      <button class="btn" data-act="pstart:${i}">${k ? 'Reemplazar el recordatorio' : 'Avisarme 10 min antes'}</button>
-      <p class="note">Guarda dónde dejaste el auto. El aviso suena con la app abierta: para algo largo, poné también una alarma.</p>
+      ${pay ? `<h3>1. Pagá</h3><div class="row wrap">${p.apps.map(a => { const x = ISL.payApps[a]; return x.url ? `<a class="btn" href="${x.url}" target="_blank" rel="noopener" data-act="pay">Pagar con ${esc(x.name)}</a>` : `<span class="tagx">${a === 'maquina' ? 'También en la máquina del lugar' : 'Se paga en el lugar'}</span>`; }).join('')}</div>${plateBox()}<p class="note">La patente se copia sola al tocar Pagar, para pegarla en la app.</p>` : ''}
+      <h3>${pay ? '2. ' : ''}${day ? 'Pagás el día: no hace falta aviso' : `${pay ? 'Poné el' : 'El'} recordatorio`}</h3>${day ? '' : durs('pdur')}
+      <button class="btn" data-act="pstart:${i}">${day ? 'Guardar dónde quedó el auto' : k ? 'Reemplazar el recordatorio' : 'Avisarme 10 min antes'}</button>
+      ${day ? '' : '<p class="note">Guarda también dónde dejaste el auto. El aviso suena con la app abierta: para algo largo, poné además una alarma.</p>'}
       <div class="row wrap">${go(p)}<button class="btn alt" data-act="check:${p.lat}:${p.lon}:${encodeURIComponent(p.n)}">¿Cómo está el camino?</button></div>`;
   }
 });
 act('pay', () => { if (plate()) copy(plate(), 'Patente copiada'); });
 act('pdur', m => { dur = +m; store.set('pdur', dur); render(); });
+// `i`: con qué app se pagó, para poder pagar más. `day`: pagado el día entero, sin aviso; se borra solo a la medianoche
 act('pstart', i => {
-  const p = ISL.parkings[i], h = here(), at = h && km(h, p) < 2 ? h : p;
-  store.set('park', { start: Date.now(), mins: dur, lat: at.lat, lon: at.lon, name: p.n });
-  if ('Notification' in window && Notification.permission === 'default') Notification.requestPermission();
-  parkChanged(); open('parking', {}, { to: 'mid' }); toast('Recordatorio activado');
+  const p = ISL.parkings[i], h = here(), at = h && km(h, p) < 2 ? h : p, now = Date.now(), day = p.t >= 1440;
+  more = false; store.set('park', { start: now, mins: day ? Math.ceil((Date.parse(isoDay(now)) + 864e5 - now) / 6e4) : dur, lat: at.lat, lon: at.lon, name: p.n, i: +i, ...(day ? { day: 1 } : {}) });
+  if (!day && 'Notification' in window && Notification.permission === 'default') Notification.requestPermission();
+  parkChanged(); open('parking', {}, { to: 'mid' }); toast(day ? 'Lugar del auto guardado' : `Recordatorio activado: vence a las ${hUTC(now + dur * 6e4)}`);
 });
-act('pext', m => { const k = store.get('park'); if (!k) return; k.mins += +m; store.set('park', k); parkChanged(); render(); });
-act('pstop', () => { store.del('park'); parkChanged(); render(); });
+const moveEnd = f => { const k = store.get('park'); if (!k) return; k.mins = f(k); more = false; store.set('park', k); parkChanged(); render(); toast(`Vence a las ${at(parkEnd(k))}`); };
+act('pext', m => moveEnd(k => k.mins + +m));
+act('pmore', () => { if (plate()) copy(plate(), 'Patente copiada'); more = true; setTimeout(render, 500); }); // después del toque, para no cortar el enlace
+act('ppaid', m => moveEnd(k => Math.round((Math.max(parkEnd(k), Date.now() + m * 6e4) - k.start) / 6e4)));
+act('pnot', () => { more = false; render(); });
+act('pstop', () => { const k = store.get('park'); more = false; store.del('park'); parkChanged(); render(); toast('Recordatorio borrado', () => { store.set('park', k); parkChanged(); render(); }); });
 function notify(t) {
   try { if ('Notification' in window && Notification.permission === 'granted') navigator.serviceWorker?.ready.then(r => r.showNotification('Ísland', { body: t, icon: 'icon-192.png', tag: 'park' })); } catch {}
   navigator.vibrate?.([300, 150, 300]); toast(t);
 }
 export function parkChanged() {
-  tmrs.forEach(clearTimeout); tmrs = []; const k = store.get('park', null); M.drawCar(k); emit('chips'); if (!k) return;
-  const end = k.start + k.mins * 6e4, a = end - 6e5 - Date.now(), b = end - Date.now();
+  let k = store.get('park', null); if (k?.day && parkEnd(k) <= Date.now()) { store.del('park'); k = null; if (current().name === 'parking') render(); }
+  tmrs.forEach(clearTimeout); tmrs = []; M.drawCar(k); emit('chips'); if (!k) return;
+  const b = parkEnd(k) - Date.now(), a = b - 6e5; if (k.day) return tmrs.push(setTimeout(parkChanged, b + 1000));
   if (a > 0) tmrs.push(setTimeout(() => notify('Te quedan 10 minutos de parking'), a)); if (b > 0) tmrs.push(setTimeout(() => notify('Se terminó el tiempo de parking'), b));
 }
-export function tick() { if (current().name === 'parking' && store.get('park', null)) { const c = $('#clock'); if (c) { const d = document.createElement('div'); d.innerHTML = timer(); c.textContent = $('#clock', d).textContent; } } }
+// el reloj corre solo; si cambia de estado (por vencer, vencido) se rehace la tarjeta
+export function tick() { const c = current().name === 'parking' && $('#clock'); if (!c) return; const d = document.createElement('div'); d.innerHTML = timer(); if ($('.timer', d)?.className !== c.closest('.timer').className) return render(); c.textContent = $('#clock', d).textContent; }
 
 /* ================= CERCA ================= */
+// sin ubicación se dice arriba de todo, con el botón para arreglarlo; se va solo al llegar la primera posición
+let denied = false, had = !!here();
+const again = () => { if (['campings', 'auroras', 'parking', 'cerca', 'viaje'].includes(current().name)) render(); };
+navigator.permissions?.query({ name: 'geolocation' }).then(p => { denied = p.state === 'denied'; p.onchange = () => { denied = p.state === 'denied'; again(); }; }).catch(() => {});
+on('pos', () => { if (!had && here()) { had = true; again(); } });
+export function askPos(but = 'las distancias son desde el centro del mapa') {
+  if (here()) return ''; const away = state.pos && Date.now() - state.pos.t < 2 * 3600e3;
+  return `<div class="say ask"><span><b>${away ? 'Todavía no estás en Islandia' : 'No tengo tu ubicación'}:</b> ${but}.${!away && denied ? ` Activala en ${/iPhone|iPad/.test(navigator.userAgent) ? 'Ajustes del iPhone, Privacidad, Localización' : 'los permisos del navegador'}.` : ''}</span>${away || denied ? '' : '<button class="btn" data-act="locate">Usar mi ubicación</button>'}</div>`;
+}
 let kind = store.get('kind', 'fuel'), fuel = store.get('fuel', 'd'), order = 'near'; if (kind === 'camp') kind = 'fuel';
 const kr = v => v == null ? 'sin dato' : v.toFixed(1).replace('.', ',') + ' kr';
 const drawServ = () => M.drawServices(kind, kind === 'fuel' ? fuel : null);
 const mine = () => (live.services || []).map((s, i) => ({ s, i })).filter(x => x.s.k === kind);
+// Vestmannaeyjar queda cerca en línea recta, pero se va en ferry: al final de las listas y nunca recomendada, salvo estando ahí
+const onIsle = p => p.lat > 63.38 && p.lat < 63.47 && p.lon > -20.36 && p.lon < -20.18, sea = p => onIsle(p) && !(here() && onIsle(here()));
+// baños y piletas: lo que está a menos de 80 m es lo mismo, y una pileta sin nombre a menos de 200 m de una con nombre es parte de ella
+let uniq = { of: null };
+function tidyServ() {
+  if (uniq.of !== live.services || uniq.kind !== kind) {
+    const l = []; for (const x of mine().sort((a, b) => !a.s.n - !b.s.n)) {
+      const near = l.find(y => Math.abs(y.s.lat - x.s.lat) < .002 && km(y.s, x.s) < (kind === 'pool' && y.s.n && !x.s.n ? .2 : .08));
+      if (near) near.s = { ...near.s, h: near.s.h || x.s.h, fee: near.s.fee || x.s.fee }; else l.push({ ...x });
+    } uniq = { of: live.services, kind, l };
+  }
+  return uniq.l;
+}
+// la mayoría no tiene nombre: se la reconoce por lo que tiene al lado
+const ONE = { toilets: 'Baños', pool: 'Pileta' };
+function servName(s) {
+  if (s.n || !ONE[s.k]) return s.n || !s.dud && s.x || SERV[s.k];
+  const r = nearest([...live.services.filter(x => x.n && !ONE[x.k] && Math.abs(x.lat - s.lat) < .003), ...ISL.parkings, ...trip().days.flatMap(d => d.stops)], s); return ONE[s.k] + (r && r.d < .3 ? `, junto a ${r.x.n}` : '');
+}
+const feeTxt = f => !f ? '' : f === 'no' ? 'Gratis' : f === 'yes' ? 'Pago' : `Pago: ${f}`;
+const GO = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11.500 20 4l-7.500 16-2-6.500z"/></svg>';
+const fitServ = () => fitNear(mine().map(x => x.s).filter(s => !sea(s)));
+const far = (s, d) => sea(s) ? '<small>En la isla,<br>ferry</small>' : fmtKm(d);
+const cheapest = l => l.reduce((a, b) => Math.round(b.v) < Math.round(a.v) ? b : a); // por décimas no: gana la que viene antes en la lista
+// qué estación conviene: la más barata que queda de paso hoy o, sin recorrido, la que ahorra de verdad contando el desvío
+function pickFuel(all) {
+  const l = all.filter(x => x.s.gas?.co !== 'Costco' && !x.s.dud && !sea(x.s)), road = ahead(); // Costco vende solo a socios: aparece en la lista, pero no se recomienda
+  if (road) {
+    const on = l.map(x => ({ ...x, at: road.to(x.s) })).filter(x => x.at != null).sort((a, b) => a.at - b.at), near = on.filter(x => x.v != null && x.at < 120);
+    if (near.length) {
+      const b = cheapest(near), next = on.find(x => x.at > b.at + 1), gap = (next ? next.at : road.left) - b.at;
+      return { b, t: 'La más barata de paso', say: `A ${fmtKm(b.at)}, en el camino de hoy.${gap > 60 ? next ? ` Después no hay otra por ${fmtKm(gap)}.` : ` Después no hay otra en los ${fmtKm(gap)} que quedan.` : ''}` };
+    }
+  }
+  const zone = l.filter(x => x.v != null && x.d < 40); if (!zone.length) return null;
+  const near = cheapest(zone.filter(x => x.d < zone[0].d + 1)); // las que están una al lado de la otra cuentan como una
+  // en 50 litros, menos la ida y vuelta de más: la van gasta unos 11 litros cada 100 km
+  const net = x => (near.v - x.v) * 50 - 2 * (x.d - near.d) * .11 * x.v, b = zone.reduce((a, x) => net(x) > net(a) ? x : a), k = Math.round(net(b) / 100) * 100;
+  return net(b) > 300 ? { b, t: 'La que conviene', say: `A ${fmtKm(b.d)}. Ahorrás unos ${k.toLocaleString('es')} kr en 50 litros, ya descontado el desvío.` } : { b: near, t: `La que conviene${near === zone[0] ? ': la más cercana' : ''}`, say: `A ${fmtKm(near.d)}${near === zone[0] ? '' : ', la más barata de las más cercanas'}.` };
+}
 view('cerca', {
   title: 'Cerca', snap: 'mid', layers: () => ['services'],
-  enter() { drawServ(); if (!live.services) loadServices(); loadGas(); fitNear(mine().map(x => x.s)); },
+  enter() { drawServ(); if (!live.services) loadServices(); loadGas(); fitServ(); },
   html() {
-    const f = from(), all = mine().map(x => ({ ...x, d: km(f, x.s), v: x.s.gas ? x.s.gas[fuel] : null })).sort((a, b) => a.d - b.d), F = kind === 'fuel' && live.gas;
-    // "más barata" compara solo lo que queda a mano: 40 km a la redonda, o las 10 más cercanas si no hay tantas
-    const zone = F ? all.filter((x, i) => x.v != null && (x.d < 40 || i < 10)) : [], open = zone.filter(x => x.s.gas.co !== 'Costco'), best = open.length ? open.reduce((a, b) => b.v < a.v ? b : a) : null, near = open[0]; // Costco vende solo a socios: aparece en la lista, pero no se recomienda
-    const l = (F && order === 'cheap' ? zone.slice().sort((a, b) => a.v - b.v || a.d - b.d) : all).slice(0, 25), ready = kind === 'fuel' ? live.services && all.length : live.osm;
-    return `${chips('kind', Object.entries(SERV), kind)}
+    const f = from(), all = (ONE[kind] ? tidyServ() : mine()).map(x => ({ ...x, d: km(f, x.s), v: x.s.gas ? x.s.gas[fuel] : null })).sort((a, b) => a.d - b.d), F = kind === 'fuel' && live.gas;
+    const best = F && pickFuel(all), cheap = F && order === 'cheap', zone = cheap ? all.filter(x => x.v != null && x.d < 40 && !sea(x.s)) : all; // "más barata" compara solo lo que queda a 40 km
+    const l = (cheap ? zone.sort((a, b) => a.v - b.v || a.d - b.d) : all.sort((a, b) => sea(a.s) - sea(b.s) || a.d - b.d)).slice(0, kind === 'fuel' ? 25 : 40).map(x => ({ ...x, h: kind === 'fuel' ? null : brief(x.s.h) }));
+    const ready = kind === 'fuel' ? live.services && all.length : live.osm, on = l.filter(x => !x.h?.shut).slice(0, 25), off = l.filter(x => x.h?.shut).slice(0, 12);
+    const row = ({ s, i, d, v, h }) => {
+      const name = servName(s), bare = name === ONE[kind], hr = h && (s.h || !ONE[kind]) ? `<small class="hr ${h.c}">${esc(h.t)}</small>` : '', sub = [s.n || s.dud ? s.x : '', feeTxt(s.fee), bare ? 'sin nombre en el mapa' : ''].filter(Boolean).join(', ');
+      return `<li class="two"><button data-act="serv:${i}"><svg class="pic" viewBox="0 0 28 28"><rect width="28" height="28" rx="6" fill="${kind === 'health' ? '#c4152b' : '#1457a8'}"/>${M.PICTO[kind]}</svg><span><b>${esc(name)}</b>${sub ? `<small>${esc(sub)}</small>` : ''}${hr}</span><em>${v != null ? `<b class="price">${kr(v)}</b><small>${far(s, d)}</small>` : far(s, d)}</em></button><a class="ic go" href="${navUrl(s, here() && d < 1.5 ? 'walking' : 'driving')}" target="_blank" rel="noopener" aria-label="Navegar a ${esc(name)}">${GO}</a></li>`;
+    };
+    return `${chips('kind', Object.entries(SERV), kind).replace('class=', 'data-aim class=')}${askPos()}
       ${F ? `${seg('fuel', [['d', 'Diésel'], ['b', 'Nafta 95']], fuel)}${seg('order', [['near', 'Más cerca'], ['cheap', 'Más barata']], order)}
-        ${best ? `<button class="best" data-act="serv:${best.i}"><span><small>La más barata a mano</small><b>${esc(best.s.n)}</b><small>${fmtKm(best.d)}${near && (near.v - best.v) * 50 >= 100 ? `. En 50 litros ahorrás ${Math.round((near.v - best.v) * 50).toLocaleString('es')} kr contra la más cercana` : ''}</small></span><b class="price">${kr(best.v)}</b></button>` : ''}` : kind === 'fuel' && live.gasTried ? '<p class="note old">No se pudieron bajar los precios de Gasvaktin.</p>' : ''}
-      ${ready ? l.length ? `<ul class="list">${l.map(({ s, i, d, v }) => `<li><button data-act="serv:${i}"><svg class="pic" viewBox="0 0 28 28"><rect width="28" height="28" rx="6" fill="${kind === 'health' ? '#c4152b' : '#1457a8'}"/>${M.PICTO[kind]}</svg><span><b>${esc(s.n || SERV[kind])}</b><small>${esc([s.x, openLabel(s.h), hoursText(s.h)].filter(Boolean).join(', '))}</small></span><em>${v != null ? `<b class="price">${kr(v)}</b><small>${fmtKm(d)}</small>` : fmtKm(d)}</em></button></li>`).join('')}</ul>` : '<p class="lead">No hay ninguno cargado.</p>' : live.servTried ? '<p class="lead">No se pudo bajar la lista.</p><button class="btn" data-act="servload">Probar de nuevo</button>' : '<p class="lead">Bajando la lista de toda Islandia. Queda guardada para usarla sin señal.</p>'}
-      <p class="note">${here() ? 'Distancia en línea recta desde donde estás.' : 'Distancia desde el centro del mapa.'} ${F ? `Precios por litro de <a href="https://gasvaktin.is/" target="_blank" rel="noopener">Gasvaktin</a>, sin descuentos, bajados ${ago(live.gasT)}.` : 'Datos de OpenStreetMap; en invierno confirmá los horarios.'}</p>`;
+        ${best ? `<button class="best" data-act="serv:${best.b.i}"><span><small>${best.t}</small><b>${esc(best.b.s.n)}</b><small>${best.say}</small></span><b class="price">${kr(best.b.v)}</b></button>` : ''}` : kind === 'fuel' && live.gasTried ? '<p class="note old">No se pudieron bajar los precios de Gasvaktin.</p>' : ''}
+      ${ready ? l.length ? `${on.length ? `<ul class="list">${on.map(row).join('')}</ul>` : ''}${off.length ? `<h3>Cerrados ahora</h3><ul class="list">${off.map(row).join('')}</ul>` : ''}${cheap && l.length < 2 ? '<p class="note">No hay otra a menos de 40 km.</p>' : ''}` : cheap ? '<p class="lead">No hay ninguna con precio a menos de 40 km.</p>' : '<p class="lead">No hay ninguno cargado.</p>' : live.servTried ? '<p class="lead">No se pudo bajar la lista.</p><button class="btn" data-act="servload">Probar de nuevo</button>' : '<p class="lead">Bajando la lista de toda Islandia. Queda guardada para usarla sin señal.</p>'}
+      <p class="note">${here() ? 'Distancia en línea recta desde donde estás.' : ''} ${F ? `Precios por litro de <a href="https://gasvaktin.is/" target="_blank" rel="noopener">Gasvaktin</a>, sin descuentos, bajados ${ago(live.gasT)}.` : 'Horarios de OpenStreetMap: en invierno y en feriados pueden cambiar.'}</p>`;
   }
 });
-act('kind', k => { if (k === 'camp') return open('campings'); kind = k; store.set('kind', k); drawServ(); render(true); fitNear(mine().map(x => x.s)); });
+act('kind', k => { if (k === 'camp') return open('campings'); kind = k; store.set('kind', k); drawServ(); render(true); fitServ(); });
 act('fuel', k => { fuel = k; store.set('fuel', k); drawServ(); render(); });
 act('order', o => { order = o; render(); });
 act('servload', () => { live.servTried = false; render(); loadServices(true); });
-act('serv', i => { const s = live.services[i]; if (!s) return; M.flyTo(s, 12); place({ lat: s.lat, lon: s.lon, n: s.n || SERV[s.k], serv: s }); });
+act('serv', i => { const s = live.services[i]; if (!s) return; M.flyTo(s, 12); place({ lat: s.lat, lon: s.lon, n: servName(s), serv: s }); });
 
 /* ================= CAMPINGS DE INVIERNO ================= */
 const camp = id => ISL.winterCamps.find(c => c.id === id), CHECKED = ISL.CAMPS_CHECKED.split('-').reverse().map(Number).join('/');
 const campPic = ok => ok ? `<svg class="pic" viewBox="0 0 28 28"><rect width="28" height="28" rx="6" fill="#1457a8"/>${M.PICTO.camp}</svg>` : `<svg class="pic" viewBox="0 0 28 28"><rect x="1" y="1" width="26" height="26" rx="6" fill="#fff" stroke="#1457a8" stroke-width="2" stroke-dasharray="3 2.200"/>${M.PICTO.camp.replaceAll('#fff', '#1457a8')}</svg>`;
 const campLink = w => /parka\.is/.test(w) ? 'Ver y reservar en Parka' : /campeasy/.test(w) ? 'Ver ficha en CampEasy' : /ferdalag|\/\/www\.(east|west|northiceland)\./.test(w) ? 'Ficha oficial de turismo' : 'Página oficial';
-const campSays = c => c.ok ? 'Abre en invierno' : 'Sin confirmar: llamá antes';
-// clima de esta noche en el camping: mínima y viento más fuerte de las próximas 18 horas
-const night = c => { const f = pointForecast(c); if (!f) return ''; const l = f.steps.filter(x => x.t < Date.now() + 18 * 3600e3), t = l.map(x => x.c).filter(x => x != null); return l.length && t.length ? `${Math.round(Math.min(...t))}° ${lvm(Math.max(...l.map(x => x.f)))}` : ''; };
+const campOk = id => !!store.get('campOk', {})[id];
+const campSays = c => campOk(c.id) ? 'Confirmado por ustedes' : c.sms ? 'Solo con reserva: SMS el día antes' : c.ok ? 'Abre en invierno' : 'Sin confirmar: llamá antes';
+// la misma noche que cuenta la ficha: mínima y viento más fuerte, de 18 a 9
+const night = c => { const n = tonight(c, undefined, false); return n ? `${Math.round(n.min)}° ${lvm(n.wind.v)}` : ''; };
+// mensaje para reservar, con la noche que figura en el viaje; sin fecha en el viaje, para mañana
+const smsUrl = c => {
+  const next = isoDay(Date.now() + 864e5), d = campNight(c.id) || next, day = new Date(d).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', timeZone: 'UTC' });
+  return `sms:${c.ph.replace(/ /g, '')}?&body=${encodeURIComponent(`Hello! Can we stay ${d === next ? 'tomorrow night, ' : d === isoDay() ? 'tonight, ' : 'on the night of '}${day}, with one campervan and ${people().length} people? Thank you`)}`;
+};
+const callBtn = (c, k, txt = `Llamar al ${c.ph}`) => c.ph ? `<a class="btn ${k}" href="tel:${c.ph.replace(/ /g, '')}">${txt}</a>` : '';
 const campRow = (c, sub, f) => `<li><button data-act="camp:${c.id}">${campPic(c.ok)}<span><b>${esc(c.n)}</b><small>${esc(sub)}</small></span><em>${f ? fmtKm(km(f, c)) : ''}${f && night(c) ? `<small>${night(c)}</small>` : ''}</em></button></li>`;
 const openCamps = () => ISL.winterCamps.filter(c => !campShut(c));
+// tarjeta de dónde duermen: estado, noche y cómo avisar, sin entrar a la ficha
+export function campCard(c, label, day) {
+  const n = tonight(c, day), sure = campOk(c.id);
+  return `<div class="nite"><button data-act="nite:${c.id}:${day || ''}">${campPic(c.ok || sure)}<span><small>${label}</small><b>${esc(c.n)}</b><small>${esc(campShut(c, day ? Date.parse(day) : undefined) || campSays(c))}</small>${n ? `<span>Mínima ${Math.round(n.min)}°, viento hasta ${lvm(n.wind.v)} ${U()}</span>` : ''}</span></button>
+    <div class="row wrap">${c.sms && !sure ? `<a class="btn" href="${smsUrl(c)}">Mandar SMS</a>` : callBtn(c, sure || c.ok ? 'alt' : '', 'Llamar')}<a class="btn alt" href="${navUrl(c)}" target="_blank" rel="noopener">Navegar</a></div></div>`;
+}
+// el día antes de un camping que se reserva por mensaje
+export function smsWarn(i) {
+  const c = campOf(i); if (!c?.sms || campOk(c.id)) return '';
+  return `<div class="campbad"><b>Hoy: mandar el SMS a ${esc(c.n.split(',')[0])} para mañana</b><p>Sin reserva no reciben. El mensaje ya sale escrito, en inglés.</p><div class="row wrap"><a class="btn" href="${smsUrl(c)}">Mandar SMS</a><button class="btn alt" data-act="campok:${c.id}:1">Ya está</button></div></div>`;
+}
 // aviso para las noches del viaje que caen en un camping cerrado o dudoso
 export function nightWarn(i) {
-  const d = trip().days[i], c = d && ISL.campings.find(x => x.bad && (d.sleep || '').includes(x.key)); if (!c) return '';
+  const d = trip().days[i], w = campOf(i), c = d && ISL.campings.find(x => x.bad && (w ? x.id === w.id : (d.sleep || '').includes(x.key))); if (!c || campOk(c.id)) return '';
   return `<div class="campbad"><b>${esc(c.n)} puede estar cerrado</b><p>${esc(c.bad)} <a href="${esc(c.src)}" target="_blank" rel="noopener">Ver la fuente</a></p><ul class="list">${c.alt.map(camp).filter(x => x && !campShut(x, Date.parse(trip().start) + i * 864e5)).map(x => campRow(x, campSays(x))).join('')}</ul></div>`;
 }
 view('campings', {
@@ -185,7 +272,7 @@ view('campings', {
   enter() { const l = openCamps(); M.drawPin(null); M.drawCamps(l); if (here()) fitNear(l); else M.fitIceland(); },
   html() {
     const f = from(), by = l => l.sort((a, b) => km(f, a) - km(f, b)), shut = by(ISL.winterCamps.filter(c => campShut(c)));
-    return `<p class="note">${here() ? 'Del más cercano al más lejano.' : 'Desde el centro del mapa.'} A la derecha, la mínima y el viento más fuerte (${U()}) de las próximas 18 horas.</p><ul class="list">${by(openCamps()).map(c => campRow(c, campSays(c), f)).join('')}</ul>
+    return `${askPos()}<p class="note">Del más cercano al más lejano. A la derecha, la mínima y el viento más fuerte (${U()}) de esta noche, hasta las 9.</p><ul class="list">${by(openCamps()).map(c => campRow(c, campSays(c), f)).join('')}</ul>
       ${shut.length ? `<h3>Cerrados hoy, no están en el mapa</h3><ul class="list">${shut.map(c => campRow(c, campShut(c), f)).join('')}</ul>` : ''}
       <p class="note">Apertura revisada a mano el ${CHECKED}. ${live.camps ? `Los que usan Parka se comparan además con su estado allí, copiado ${ago(live.camps.t)}.` : 'No se pudo bajar el estado del día de Parka.'} No hay una fuente en vivo para todos: llamá antes de contar con uno.</p>`;
   }
@@ -194,18 +281,24 @@ act('campings', () => current().name === 'campings' ? back() : open('campings'))
 view('camping', {
   title: a => a.n, snap: 'mid', layers: () => ['camps'], enter(a) { M.drawPin(a); }, leave: () => M.drawPin(null),
   html(c) {
-    const shut = campShut(c), st = live.camps && c.p && live.camps.s[c.p];
-    return `<p class="lead">${shut ? esc(shut) : campSays(c)}</p>
-      <p>${c.ok ? `Lo informa ${esc(c.src)}` : `Lo listan ${esc(c.src)}, pero no encontré confirmación del camping`}. Revisado el ${CHECKED}.${st === 'open' ? ` En Parka figura abierto (${ago(live.camps.t)}).` : ''}</p>
+    const shut = campShut(c, c.on ? Date.parse(c.on) : undefined), sure = campOk(c.id), st = live.camps && c.p && live.camps.s[c.p], own = campLink(c.w), ask = c.ph && !c.ok;
+    const web = k => `<a class="btn ${k}" href="${esc(c.w)}" target="_blank" rel="noopener">${own}</a>`;
+    return `<p class="lead">${esc(shut && !sure ? shut : campSays(c))}</p>${shut && sure ? `<p>${esc(shut)}.</p>` : ''}
+      ${nightHtml(c, c.on)}
+      ${c.sms && !sure ? `<a class="btn main" href="${smsUrl(c)}">Mandar SMS para reservar</a>` : ask && !sure ? callBtn(c, 'main') : web('main')}
+      <div class="row wrap">${ask && !sure && !c.sms ? '' : callBtn(c, 'alt')}${go(c)}${ask && !sure ? web('alt') : ''}<button class="btn alt" data-act="check:${c.lat}:${c.lon}:${encodeURIComponent(c.n)}">¿Cómo está el camino?</button></div>
+      <button class="switch" role="switch" aria-checked="${sure}" data-act="campok:${c.id}"><span>Confirmado: ya hablamos y abre</span><i></i></button>
       ${c.note ? `<p>${esc(c.note)}</p>` : ''}
-      <a class="btn main" href="${esc(c.w)}" target="_blank" rel="noopener">${campLink(c.w)}</a>
-      ${campLink(c.w) === 'Página oficial' ? '' : '<p class="note">No encontré una página propia de este camping.</p>'}
-      <div class="row wrap">${c.ph ? `<a class="btn alt" href="tel:${c.ph.replace(/ /g, '')}">Llamar</a>` : ''}${go(c)}<button class="btn alt" data-act="check:${c.lat}:${c.lon}:${encodeURIComponent(c.n)}">¿Cómo está el camino?</button></div>
-      ${c.ph ? `<p class="note">${esc(c.ph)}</p>` : ''}${forecast(c)}`;
+      <p class="note">${c.ok ? `Que abre en invierno lo informa ${esc(c.src)}` : `Lo listan ${esc(c.src)}, pero no encontré confirmación del camping`}. Revisado el ${CHECKED}.${st === 'open' ? ` En Parka figura abierto (${ago(live.camps.t)}).` : ''}${own === 'Página oficial' ? '' : ' No encontré una página propia de este camping.'}</p>
+      ${forecast(c, { night: false })}`;
   }
 });
-act('camp', id => { const c = camp(id); if (!c) return; M.drawCamps(openCamps()); M.flyTo(c, 10); open('camping', c); });
-on('camps', () => { if (['campings', 'camping'].includes(current().name)) { M.drawCamps(openCamps()); render(); } });
+// `on`: la noche del viaje (AAAA-MM-DD) desde la que se abrió; sin fecha, la de hoy
+export function openCamp(c, on) { M.drawCamps(openCamps()); M.flyTo(c, 10); if (on) setDay(on); open('camping', { ...c, on }); }
+act('camp', id => { const c = camp(id); if (c) openCamp(c); });
+act('nite', (id, on) => openCamp(camp(id), on));
+act('campok', (id, yes) => { const o = store.get('campOk', {}); o[id] = yes === '1' || !o[id]; store.set('campOk', o); render(); });
+on('camps', () => { const n = current().name; if (['campings', 'camping'].includes(n)) M.drawCamps(openCamps()); if (['campings', 'camping', 'viaje'].includes(n)) render(); });
 
 /* ================= UN LUGAR ================= */
 view('lugar', {
@@ -223,7 +316,7 @@ view('lugar', {
     return `${g ? `<div class="facts"><div><b>${kr(g.d)}</b><small>diésel, por litro</small></div><div><b>${kr(g.b)}</b><small>nafta 95, por litro</small></div></div>${g.dd ? `<p class="note">Con llavero o app de ${esc(g.co)}: diésel ${kr(g.dd)}, nafta ${kr(g.bd)}.</p>` : ''}<p class="note">Gasvaktin, precios bajados ${ago(live.gasT)}. En el surtidor puede haber cambiado.</p>` : ''}${dist(a) ? `<p class="note">A ${dist(a)} de donde estás, en línea recta.</p>` : ''}
       <button class="btn main" data-act="check:${a.lat}:${a.lon}:${encodeURIComponent(a.n || 'este punto')}">¿Cómo está el camino?</button>
       <div class="row wrap">${go(a)}<a class="btn alt" href="${appleUrl(a)}" target="_blank" rel="noopener">Apple Maps</a><button class="btn alt" data-act="addstop">Sumar al viaje</button></div>
-      ${s && (s.h || s.ph || /^https?:/.test(s.w)) ? `<p>${s.h ? `Horario: ${esc([openLabel(s.h), hoursText(s.h)].filter(Boolean).join(', '))}. En invierno y feriados puede cambiar.<br>` : ''}${s.ph ? `<a href="tel:${esc(s.ph.replace(/[^+\d]/g, ''))}">${esc(s.ph)}</a><br>` : ''}${/^https?:/.test(s.w) ? `<a href="${esc(s.w)}" target="_blank" rel="noopener">Sitio web</a>` : ''}</p>` : ''}
+      ${s && (s.h || s.ph || /^https?:/.test(s.w)) ? `<p>${s.h ? `<b class="hr ${brief(s.h).c}">${esc(brief(s.h).t)}</b><br>${(lines(s.h) || []).map(esc).join('<br>')}<br>` : ''}${s.ph ? `<a href="tel:${esc(s.ph.replace(/[^+\d]/g, ''))}">${esc(s.ph)}</a><br>` : ''}${/^https?:/.test(s.w) ? `<a href="${esc(s.w)}" target="_blank" rel="noopener">Sitio web</a>` : ''}</p>` : ''}
       ${forecast(a)}
       ${rows ? `<h3>Alrededor</h3><ul class="list">${rows}</ul>` : ''}
       ${cam && cam.d < 25 ? `<h3>Cámara a ${fmtKm(cam.d)}</h3><div class="strip cams">${cam.x.shots.slice(0, 3).map(x => camPic(cam.x, x)).join('')}</div>` : ''}`;
@@ -314,7 +407,7 @@ view('sos', {
       <h3>Dónde estás</h3>${p ? `<p class="coords">${p.lat.toFixed(5)}<br>${p.lon.toFixed(5)}</p><p class="note">Precisión ${Math.round(p.acc || 0)} m, ${ago(p.t)}.</p><button class="btn" data-act="share">Mandar mi ubicación</button>` : '<p>Todavía no hay ubicación.</p><button class="btn" data-act="locate">Activar ubicación</button>'}
       <h3>Si no es de vida o muerte</h3><a class="btn" href="tel:1700">Enfermería por teléfono: 1700</a><p class="note">Atiende las 24 horas. Te dicen si hace falta ir y a dónde: en los pueblos el centro de salud abre pocas horas.</p>
       <h3>Hospitales con guardia las 24 horas</h3><ul class="list">${er.map(({ e, d }) => `<li><button data-act="er:${ISL.er.indexOf(e)}">${pic}<span><b>${esc(e.n)}</b><small>${esc(e.at)}</small></span><em>${fmtKm(Math.round(d))}</em></button></li>`).join('')}</ul>
-      ${h ? `<h3>Centro de salud más cercano</h3><ul class="list"><li><button data-act="serv:${live.services.indexOf(h.x)}">${pic}<span><b>${esc(h.x.n)}</b><small>${esc([openLabel(h.x.h), hoursText(h.x.h)].filter(Boolean).join(', ') || 'Sin horario cargado: llamá antes al 1700')}</small></span><em>${fmtKm(h.d < 10 ? h.d : Math.round(h.d))}</em></button></li></ul>` : ''}
+      ${h ? `<h3>Centro de salud más cercano</h3><ul class="list"><li><button data-act="serv:${live.services.indexOf(h.x)}">${pic}<span><b>${esc(h.x.n)}</b><small>${esc(h.x.h ? brief(h.x.h).t : 'Sin horario cargado: llamá antes al 1700')}</small></span><em>${fmtKm(h.d < 10 ? h.d : Math.round(h.d))}</em></button></li></ul>` : ''}
       <p class="note">Kilómetros por ruta, aproximados: funcionan sin señal.</p>
       <h3>También sirve</h3><div class="row wrap"><a class="btn alt" href="tel:1777">Rutas: 1777</a><a class="btn alt" href="https://safetravel.is/" target="_blank" rel="noopener">SafeTravel</a></div><p class="note">El 1777 atiende de 6:30 a 22.</p>`;
   }

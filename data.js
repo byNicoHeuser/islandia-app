@@ -176,7 +176,7 @@ ISL.campings = [
 
 // Campings que abren en invierno. ok: lo dice su página, el parque nacional, la oficina de turismo o su ficha en Parka.
 // Sin ok: lo dicen guías de alquiler de campers, pero no una fuente propia. p: ficha en Parka, para el estado del día.
-// shut: cierre dentro del invierno, [desde, hasta] en mes-día. Revisado a mano en la fecha CAMPS_CHECKED.
+// sms: se reserva por mensaje de texto, el día antes. shut: cierre dentro del invierno, [desde, hasta] en mes-día. Revisado a mano en la fecha CAMPS_CHECKED.
 ISL.CAMPS_CHECKED = '2026-12-21';
 ISL.winterCamps = [
   { id: 'reykjavik', n: 'Reykjavík Eco Campsite', lat: 64.14615, lon: -21.87602, ok: 1, ph: '+354 568 6944', w: 'https://www.reykjavikcampsite.is/', src: 'su página', note: 'En invierno abre solo el área A, para campers y motorhomes.' },
@@ -201,7 +201,7 @@ ISL.winterCamps = [
   { id: 'cja', n: 'CJA, Laugar', lat: 65.70172, lon: -17.34981, ok: 1, ph: '+354 864 3757', w: 'https://cja.is', p: 'cja', src: 'su ficha en Parka', note: 'Conviene reservar.' },
   { id: 'vaglaskogur', n: 'Vaglaskógur', lat: 65.70683, lon: -17.89101, ok: 1, ph: '+354 860 4714', w: 'https://parka.is/vaglaskogur', p: 'vaglaskogur', src: 'su ficha en Parka', note: 'En invierno, solo motorhomes en el sector F y sin electricidad.' },
   { id: 'hamrar', n: 'Hamrar, Akureyri', lat: 65.64809, lon: -18.08022, ok: 1, ph: '+354 461 2260', w: 'https://www.hamrar.is/', src: 'su página' },
-  { id: 'skeid', n: 'Skeið, Svarfaðardalur', lat: 65.85751, lon: -18.75865, ph: '+354 866 7036', w: 'https://www.skeid.net/', src: 'Rexby y CampEasy', note: 'Solo con reserva: SMS el día antes. Revisado el 24/12/2026.' },
+  { id: 'skeid', n: 'Skeið, Svarfaðardalur', lat: 65.85751, lon: -18.75865, ph: '+354 866 7036', sms: 1, w: 'https://www.skeid.net/', src: 'Rexby y CampEasy', note: 'Solo con reserva: SMS el día antes. Revisado el 24/12/2026.' },
   { id: 'illugastadir', n: 'Illugastaðir, Vatnsnes', lat: 65.608, lon: -20.87748, ok: 1, ph: '+354 869 8099', w: 'https://parka.is/illugastadir-vatnsnesi', p: 'illugastadir-vatnsnesi', src: 'su ficha en Parka', shut: ['05-01', '06-20'], note: 'Queda sobre la ruta 711, apartado de la ruta 1. Mirá el estado del camino antes de ir.' },
   { id: 'steinsstadir', n: 'Steinsstaðalaug, Varmahlíð', lat: 65.46779, lon: -19.35509, ph: '+354 899 8762', w: 'https://campeasy.com/campsites/steinsstadalaug-camping/', src: 'CampEasy y Foxie Campers' },
   { id: 'hverinn', n: 'Hverinn, Kleppjárnsreykir', lat: 64.65484, lon: -21.40675, ph: '+354 625 8888', w: 'https://www.hverinn.is', note: 'Su página da otro teléfono: +354 820 1310.', src: 'CampEasy, Foxie Campers y tjalda.is' },
@@ -214,7 +214,7 @@ ISL.winterCamps = [
 ISL.checklist = [
   'Microcrampones (5)', 'Linterna frontal', 'Tarjeta con PIN para cargar combustible', 'Seguro de viaje',
   'Reservar cueva de hielo (Icelandia, 17/2 13:30)', 'Reservar Camping Skeið (SMS el 19/2 al +354 866 7036)', 'Confirmar campings abiertos (una semana antes)',
-  'Instalar la app 112 Iceland', 'Descargar mapa offline de Islandia en Google Maps', 'Cargar plan de viaje en safetravel.is'
+  'Instalar la app 112 Iceland', 'Guardar el mapa de la app (Viaje, Ajustes)', 'Descargar mapa offline de Islandia en Google Maps', 'Cargar plan de viaje en safetravel.is'
 ];
 
 ISL.flights = [
@@ -232,25 +232,25 @@ ISL.milestones = [
   { n: 'Vuelo HV6888 a Ámsterdam', t: '2027-02-24T14:45:00Z' }
 ];
 
-// app: 'parka' | 'easypark' | 'checkit' | 'maquina' | 'otro'
+// app: 'parka' | 'easypark' | 'checkit' | 'maquina' | 'otro'. t: minutos que cubre el precio, si se sabe; 1440, el día entero
 ISL.parkings = [
   { n: 'Reykjavík centro (zonas P1–P4)', lat: 64.1470, lon: -21.9400, price: 'P1 660 kr/h · P2 240 kr/h · P3 240 kr/h (2 h) · P4 240 kr/h', apps: ['easypark', 'parka'], note: 'P1 máx 3 h. Pago 9–20 h días hábiles, 10–20 h fines de semana (P3 y P4 tienen otros horarios).' },
-  { n: 'Þingvellir', lat: 64.2560, lon: -21.1240, price: '1000 kr (6 a 9 asientos: 1200)', apps: ['checkit', 'maquina'], note: 'Vale todo el día en los parkings del parque.' },
+  { n: 'Þingvellir', lat: 64.2560, lon: -21.1240, price: '1000 kr (6 a 9 asientos: 1200)', t: 1440, apps: ['checkit', 'maquina'], note: 'Vale todo el día en los parkings del parque.' },
   { n: 'Reykjadalur', lat: 64.0230, lon: -21.2120, price: '300 kr 1 h · 1000 kr 5 h', apps: ['parka'] },
   { n: 'Geysir', lat: 64.3110, lon: -20.3000, price: 'desde 1080 kr', apps: ['parka'] },
   { n: 'Kerið', lat: 64.0410, lon: -20.8850, price: 'Parking gratis · entrada 700 kr por persona', apps: [] },
-  { n: 'Urriðafoss', lat: 63.9160, lon: -20.6740, price: '750 kr (2 h)', apps: ['parka'], note: '10 minutos gratis.' },
+  { n: 'Urriðafoss', lat: 63.9160, lon: -20.6740, price: '750 kr (2 h)', t: 120, apps: ['parka'], note: '10 minutos gratis.' },
   { n: 'Seljalandsfoss', lat: 63.6160, lon: -19.9930, price: '900 a 1000 kr', apps: ['checkit', 'maquina'] },
-  { n: 'Skógafoss', lat: 63.5300, lon: -19.5120, price: 'desde 1000 kr (8 h)', apps: ['parka'] },
+  { n: 'Skógafoss', lat: 63.5300, lon: -19.5120, price: 'desde 1000 kr (8 h)', t: 480, apps: ['parka'] },
   { n: 'Kvernufoss', lat: 63.5280, lon: -19.4840, price: '750 kr', apps: ['parka'] },
   { n: 'Sólheimajökull', lat: 63.5310, lon: -19.3690, price: '750 kr', apps: ['parka'] },
   { n: 'Avión de Sólheimasandur', lat: 63.4590, lon: -19.3650, price: '750 kr', apps: ['parka'] },
   { n: 'Dyrhólaey', lat: 63.4020, lon: -19.1280, price: '750 kr', apps: ['parka'] },
-  { n: 'Reynisfjara', lat: 63.4050, lon: -19.0450, price: 'Abajo 1000 kr · arriba 750 kr (3 h)', apps: ['parka'] },
+  { n: 'Reynisfjara', lat: 63.4050, lon: -19.0450, price: 'Abajo 1000 kr · arriba 750 kr (3 h)', t: 180, apps: ['parka'] },
   { n: 'Fjaðrárgljúfur', lat: 63.7710, lon: -18.1720, price: '1000 kr', apps: ['parka'] },
   { n: 'Skaftafell', lat: 64.0160, lon: -16.9660, price: '1110 kr (6 a 9 asientos: 1440)', apps: ['parka'], note: '50% de descuento en Jökulsárlón el mismo día.' },
   { n: 'Fjallsárlón', lat: 64.0150, lon: -16.3720, price: '1000 kr', apps: ['parka'] },
-  { n: 'Jökulsárlón / Diamond Beach', lat: 64.0480, lon: -16.1790, price: '1110 kr por día (6 a 9 asientos: 1440)', apps: ['parka'] },
+  { n: 'Jökulsárlón / Diamond Beach', lat: 64.0480, lon: -16.1790, price: '1110 kr por día (6 a 9 asientos: 1440)', t: 1440, apps: ['parka'] },
   { n: 'Stokksnes', lat: 64.2480, lon: -14.9690, price: '1100 a 1200 kr por persona', apps: ['otro'], note: 'Se paga en el café Viking. Es por persona, no por auto: entre cinco, hasta 6000 kr.' },
   { n: 'Hengifoss', lat: 65.0720, lon: -14.8800, price: '1000 kr', apps: ['checkit'] },
   { n: 'Stuðlagil', lat: 65.1570, lon: -15.3090, price: '1000 kr (cada lado)', apps: ['parka'] },

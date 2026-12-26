@@ -269,12 +269,13 @@ export function pointForecast(p) {
 }
 
 // una noche en un lugar, de 18 a 9: la que viene, la que está corriendo, o la que empieza el día `day` (AAAA-MM-DD). null si no hay pronóstico
-export function tonight(p, day) {
+// `gusts` en false para una lista: las ráfagas son un pedido por lugar
+export function tonight(p, day, gusts = true) {
   const f = pointForecast(p); if (!f) return null;
   const now = Date.now(), d0 = Date.parse(isoDay(now) + 'T00:00:00Z'), a = day ? Date.parse(day + 'T18:00:00Z') : d0 + (now - d0 < 9 * HOUR ? -6 : 18) * HOUR, z = a + 15 * HOUR, from = Math.max(a, Math.floor(now / HOUR) * HOUR);
   const l = f.steps.filter(x => x.t >= from && x.t <= z), c = l.map(x => x.c).filter(x => x != null); if (l.length < 2 || !c.length || f.steps.at(-1).t < z - 3 * HOUR) return null;
   // la lluvia de cada paso es la caída desde el anterior; el aguanieve cuenta mitad y mitad
-  const wet = l.filter(x => x.t > from && x.r), part = x => x.k === 'snow' ? 1 : x.k === 'sleet' ? .5 : 0, snowy = wet.filter(part), G = placeGusts(p), g = G ? [...G].filter(([t, v]) => v != null && t >= from && t <= z) : [];
+  const wet = l.filter(x => x.t > from && x.r), part = x => x.k === 'snow' ? 1 : x.k === 'sleet' ? .5 : 0, snowy = wet.filter(part), G = gusts ? placeGusts(p) : null, g = G ? [...G].filter(([t, v]) => v != null && t >= from && t <= z) : [];
   const top = l.reduce((x, y) => y.f > x.f ? y : x), gt = g.length ? g.reduce((x, y) => y[1] > x[1] ? y : x) : null, before = x => f.steps[f.steps.indexOf(x) - 1]?.t ?? x.t;
   return { from, to: z, on: now >= a, min: Math.min(...c), wind: { v: top.f, t: top.t }, gust: gt && { v: gt[1], t: gt[0] }, wait: G === undefined, snow: wet.reduce((s, x) => s + x.r * part(x), 0), rain: wet.reduce((s, x) => s + x.r * (1 - part(x)), 0),
     snows: snowy.length ? [before(snowy[0]), snowy.at(-1).t] : null, wets: wet.length ? [before(wet[0]), wet.at(-1).t] : null, n: f.n, km: f.km, e: f.e };
