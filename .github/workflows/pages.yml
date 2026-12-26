@@ -39,8 +39,8 @@ jobs:
       - name: Armar sitio
         run: |
           mkdir -p _site
-          sed -i "s/^const V = 'isl-dev'/const V = 'isl-${GITHUB_SHA::10}'/" sw.js && grep -q "isl-${GITHUB_SHA::10}" sw.js
           cp -r index.html js assets vendor data.js style.css sw.js manifest.webmanifest icon.svg icon-*.png .nojekyll _site/
+          node scripts/stamp.mjs _site
           if [ -d data ]; then cp -r data _site/; fi
       - uses: actions/upload-pages-artifact@v3
         with:

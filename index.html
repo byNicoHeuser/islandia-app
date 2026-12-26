@@ -14,14 +14,15 @@
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="preload" href="assets/overpass-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="modulepreload" href="vendor/maplibre-gl.mjs">
 <link rel="modulepreload" href="js/app.js">
+<link rel="modulepreload" href="js/alerts.js">
 <link rel="modulepreload" href="js/aurora.js">
 <link rel="modulepreload" href="js/core.js">
 <link rel="modulepreload" href="js/feeds.js">
 <link rel="modulepreload" href="js/flow.js">
 <link rel="modulepreload" href="js/forec.js">
 <link rel="modulepreload" href="js/grid.js">
+<link rel="modulepreload" href="js/hours.js">
 <link rel="modulepreload" href="js/osm.js">
 <link rel="modulepreload" href="js/map.js">
 <link rel="modulepreload" href="js/route.js">
@@ -29,10 +30,10 @@
 <link rel="modulepreload" href="js/trip.js">
 <link rel="modulepreload" href="js/ui.js">
 <link rel="modulepreload" href="js/wx.js">
+<link rel="preconnect" href="https://islandia-app.nicoheuser16.workers.dev" crossorigin>
 <link rel="preconnect" href="https://tiles.openfreemap.org" crossorigin>
 <link rel="preconnect" href="https://api.vedur.is" crossorigin>
 <link rel="preconnect" href="https://openmeteo.s3.amazonaws.com" crossorigin>
-<link rel="stylesheet" href="vendor/maplibre-gl.css">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -47,14 +48,15 @@
     </form>
     <button id="sos" data-act="sos" aria-label="Emergencia, 112">112</button>
     <div id="chips" aria-live="polite"></div>
-    <div id="legend" role="note" aria-label="Qué significan los colores" hidden></div>
   </div>
 
-  <div id="fabs"><button id="camps" data-act="campings" aria-label="Campings abiertos en invierno"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 19.500 12 4.500l9 15zM12 12l-4 7.500M12 12l4 7.500"/></svg>Campings</button><button id="aur" data-act="auroras" aria-label="Auroras: dónde hay más chance"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19C4 11 7 14 7 5M10 20c0-8 3.500-6 3.500-15M16.500 19c0-6 3.500-6 3.500-12"/></svg>Auroras</button></div>
-  <button id="loc" data-act="locate" aria-label="Ir a mi ubicación"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="6.500"/><circle cx="12" cy="12" r="2" fill="currentColor"/><path d="M12 2.500v3M12 18.500v3M2.500 12h3M18.500 12h3"/></svg></button>
+  <div id="low"><div id="lowrow"><div id="fabs"><button id="camps" data-act="campings" aria-label="Campings abiertos en invierno"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 19.500 12 4.500l9 15zM12 12l-4 7.500M12 12l4 7.500"/></svg>Campings</button><button id="aur" data-act="auroras" aria-label="Auroras: dónde hay más chance"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19C4 11 7 14 7 5M10 20c0-8 3.500-6 3.500-15M16.500 19c0-6 3.500-6 3.500-12"/></svg>Auroras</button></div>
+    <button id="loc" data-act="locate" aria-label="Ir a mi ubicación"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="6.500"/><circle cx="12" cy="12" r="2" fill="currentColor"/><path d="M12 2.500v3M12 18.500v3M2.500 12h3M18.500 12h3"/></svg></button></div>
+    <div id="legend" role="note" aria-label="Qué significan los colores" hidden></div>
+    <button id="alert" hidden></button></div>
 
   <section id="sheet" aria-labelledby="title">
-    <div id="head"><button id="grab" aria-label="Agrandar o achicar el panel"></button><button id="back" aria-label="Volver" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button><h2 id="title"></h2><div id="extra"></div></div>
+    <div id="head"><button id="grab" aria-label="Agrandar o achicar el panel"></button><button id="back" aria-label="Volver" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button><h2 id="title" tabindex="-1"></h2><div id="extra"></div></div>
     <div id="body"></div>
   </section>
 </main>
