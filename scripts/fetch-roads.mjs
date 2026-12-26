@@ -61,12 +61,15 @@ for (const id in svc) svc[id] = service(svc[id]);
 
 // solo los campos que usa la app, para que pese poco en el teléfono
 const only = (list, keys) => (list || []).map(o => Object.fromEntries(keys.map(k => [k, o[k]]).filter(([, v]) => v != null)));
+// la hora es la que declara Vegagerðin, igual que en la app: si su servicio se congela, no parece recién bajado
+const stated = Math.max(0, ...(segs || []).map(s => Date.parse(s.DagsKeyrtUt) || 0));
 const out = {
-  t: new Date().toISOString(),
-  segs: only(segs, ['IdButur', 'FulltNafnButs', 'StuttNafnButs', 'AstandYfirbord', 'AstandVidbotaruppl', 'AstandLysingEn']),
+  t: new Date(stated || Date.now()).toISOString(),
+  // AstandLysing dice si un tramo intransitable tiene servicio en invierno: solo hace falta en esos
+  segs: only((segs || []).map(s => s.AstandYfirbord === 'OFAERT_ANNAD' ? s : { ...s, AstandLysing: null }), ['IdButur', 'FulltNafnButs', 'StuttNafnButs', 'AstandYfirbord', 'AstandVidbotaruppl', 'AstandLysingEn', 'AstandLysing', 'DagsSkrad']),
   pts: only(pts, ['Breidd', 'Lengd', 'Astand', 'LysingEn', 'AthsEn', 'Aths', 'DagsSkrad', 'GildirTil']),
   cams: only(cams, ['Maelist_nr', 'Myndavel', 'Skyring', 'Slod', 'Breidd', 'Lengd']),
-  stations: only(stations, ['Nafn', 'Breidd', 'Lengd', 'Vindhradi', 'Vindhvida', 'Vindatt', 'Hiti', 'Veghiti', 'Dags'])
+  stations: only(stations, ['Nafn', 'Breidd', 'Lengd', 'Vindhradi', 'Vindhvida', 'Vindatt', 'Hiti', 'Veghiti', 'Dags', 'Nr_Vedurstofa'])
 };
 mkdirSync('data', { recursive: true });
 // el trazado casi no cambia: va en un archivo aparte para que actualizar el estado pese poco
