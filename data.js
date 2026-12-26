@@ -232,25 +232,25 @@ ISL.milestones = [
   { n: 'Vuelo HV6888 a Ámsterdam', t: '2027-02-24T14:45:00Z' }
 ];
 
-// app: 'parka' | 'easypark' | 'checkit' | 'maquina' | 'otro'
+// app: 'parka' | 'easypark' | 'checkit' | 'maquina' | 'otro'. t: minutos que cubre el precio, si se sabe; 1440, el día entero
 ISL.parkings = [
   { n: 'Reykjavík centro (zonas P1–P4)', lat: 64.1470, lon: -21.9400, price: 'P1 660 kr/h · P2 240 kr/h · P3 240 kr/h (2 h) · P4 240 kr/h', apps: ['easypark', 'parka'], note: 'P1 máx 3 h. Pago 9–20 h días hábiles, 10–20 h fines de semana (P3 y P4 tienen otros horarios).' },
   { n: 'Þingvellir', lat: 64.2560, lon: -21.1240, price: '1000 kr', apps: ['checkit', 'maquina'], note: 'Gratis de 18:00 a 08:00.' },
   { n: 'Reykjadalur', lat: 64.0230, lon: -21.2120, price: '300 kr 1 h · 1000 kr 5 h', apps: ['parka'] },
   { n: 'Geysir', lat: 64.3110, lon: -20.3000, price: 'desde 1080 kr', apps: ['parka'] },
   { n: 'Kerið', lat: 64.0410, lon: -20.8850, price: 'Parking gratis · entrada 700 kr', apps: [] },
-  { n: 'Urriðafoss', lat: 63.9160, lon: -20.6740, price: '750 kr (2 h)', apps: ['parka'], note: '10 minutos gratis.' },
+  { n: 'Urriðafoss', lat: 63.9160, lon: -20.6740, price: '750 kr (2 h)', t: 120, apps: ['parka'], note: '10 minutos gratis.' },
   { n: 'Seljalandsfoss', lat: 63.6160, lon: -19.9930, price: 'desde 900 kr', apps: ['checkit', 'maquina'] },
-  { n: 'Skógafoss', lat: 63.5300, lon: -19.5120, price: 'desde 1000 kr (8 h)', apps: ['parka'] },
+  { n: 'Skógafoss', lat: 63.5300, lon: -19.5120, price: 'desde 1000 kr (8 h)', t: 480, apps: ['parka'] },
   { n: 'Kvernufoss', lat: 63.5280, lon: -19.4840, price: '750 kr', apps: ['parka'] },
   { n: 'Sólheimajökull', lat: 63.5310, lon: -19.3690, price: '750 kr', apps: ['parka'] },
   { n: 'Avión de Sólheimasandur', lat: 63.4590, lon: -19.3650, price: '750 kr', apps: ['parka'] },
   { n: 'Dyrhólaey', lat: 63.4020, lon: -19.1280, price: '750 kr', apps: ['parka'] },
-  { n: 'Reynisfjara', lat: 63.4050, lon: -19.0450, price: 'Abajo 1000 kr · arriba 750 kr (3 h)', apps: ['otro'] },
+  { n: 'Reynisfjara', lat: 63.4050, lon: -19.0450, price: 'Abajo 1000 kr · arriba 750 kr (3 h)', t: 180, apps: ['otro'] },
   { n: 'Fjaðrárgljúfur', lat: 63.7710, lon: -18.1720, price: '1000 kr', apps: ['parka'] },
   { n: 'Skaftafell', lat: 64.0160, lon: -16.9660, price: '1100 kr', apps: ['parka'], note: '50% de descuento en Jökulsárlón el mismo día.' },
   { n: 'Fjallsárlón', lat: 64.0150, lon: -16.3720, price: '1000 kr', apps: ['parka'] },
-  { n: 'Jökulsárlón / Diamond Beach', lat: 64.0480, lon: -16.1790, price: '1100 kr por día', apps: ['parka'] },
+  { n: 'Jökulsárlón / Diamond Beach', lat: 64.0480, lon: -16.1790, price: '1100 kr por día', t: 1440, apps: ['parka'] },
   { n: 'Stokksnes', lat: 64.2480, lon: -14.9690, price: '1000 kr', apps: ['otro'], note: 'Se paga en el café Viking.' },
   { n: 'Hengifoss', lat: 65.0720, lon: -14.8800, price: '1000 kr', apps: ['checkit'] },
   { n: 'Stuðlagil', lat: 65.1570, lon: -15.3090, price: '1000 kr (cada lado)', apps: ['parka'] },

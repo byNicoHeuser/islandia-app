@@ -82,62 +82,78 @@ view('camara', {
 document.addEventListener('error', e => { if (e.target.dataset?.cam !== undefined) e.target.closest('.cam, figure')?.classList.add('off'); }, true);
 
 /* ================= PARKING ================= */
-const DUR = [30, 60, 120, 180, 240, 480];
-let dur = store.get('pdur', 60), tmrs = [];
+const DUR = [30, 60, 120, 180, 240, 480], durs = act => chips(act, DUR.map(m => [m, m < 60 ? m + ' min' : m / 60 + ' h']), act === 'pdur' ? dur : 0).replace('class=', 'data-aim class=');
+let dur = store.get('pdur', 60), tmrs = [], more = false; // more: se abrió la app de pago para sumar tiempo y falta saber cuánto
 const plate = () => store.get('plate', '');
 const parkIdx = p => ISL.parkings.indexOf(p);
+const parkEnd = k => k.start + k.mins * 6e4, at = t => (isoDay(t) === isoDay() ? '' : dayLabel(t) + ' ') + hUTC(t);
 function timer() {
   const k = store.get('park', null); if (!k || !k.start) return '';
-  const left = k.start + k.mins * 6e4 - Date.now(), a = Math.abs(left);
-  return `<div class="timer ${left < 0 ? 'over' : left < 6e5 ? 'soon' : ''}"><div><small>${left < 0 ? 'Se venció en' : 'Te queda en'} ${esc(k.name || 'el parking')}</small><b id="clock">${Math.floor(a / 36e5)}:${pad2(Math.floor(a / 6e4) % 60)}:${pad2(Math.floor(a / 1e3) % 60)}</b></div>
-    <div class="row wrap"><button class="btn alt" data-act="pext:15">+15 min</button><button class="btn alt" data-act="pext:60">+1 h</button>${k.lat ? `<a class="btn" href="${navUrl(k, 'walking')}" target="_blank" rel="noopener">Ir al auto</a>` : ''}<button class="btn alt" data-act="pstop">Terminar</button></div></div>`;
+  const end = parkEnd(k), left = end - Date.now(), a = Math.abs(left), p = ISL.parkings[k.i], pay = p && p.n === k.name ? p.apps.map(x => ISL.payApps[x]).filter(x => x.url) : [];
+  const car = k.lat ? `<a class="btn main" href="${navUrl(k, 'walking')}" target="_blank" rel="noopener">Ir al auto</a>` : '', stop = '<button class="btn alt" data-act="pstop">Terminar</button>';
+  if (k.day) return `<div class="timer"><div><small>El auto quedó en</small><b class="where">${esc(k.name || 'el parking')}</b><small>Pagaste el día: no hay aviso.</small></div>${car}<div class="row wrap">${stop}</div></div>`;
+  return `<div class="timer ${left < 0 ? 'over' : left < 6e5 ? 'soon' : ''}"><div><small>${left < 0 ? 'Se venció en' : 'Te queda en'} ${esc(k.name || 'el parking')}</small><b id="clock">${Math.floor(a / 36e5)}:${pad2(Math.floor(a / 6e4) % 60)}:${pad2(Math.floor(a / 1e3) % 60)}</b><span class="end">${left < 0 ? 'Venció' : 'Vence'} a las ${at(end)}</span></div>
+    ${more ? `<h3>¿Cuánto pagaste?</h3><p>Cuenta desde ahora.</p>${durs('ppaid')}<button class="btn alt" data-act="pnot">No pagué</button>` : `${car}<div class="row wrap">${pay.map(x => `<a class="btn alt" href="${x.url}" target="_blank" rel="noopener" data-act="pmore">Pagar más tiempo${pay.length > 1 ? ` con ${esc(x.name)}` : ''}</a>`).join('')}${stop}</div>
+    ${left > 6e5 ? `<p class="hint">Poné también una alarma del teléfono a las ${at(end - 6e5)}: con la app cerrada, el aviso puede no sonar.</p>` : ''}
+    <details><summary>Corregir el reloj</summary><p class="hint">Esto no paga, solo mueve el aviso.</p><div class="row wrap"><button class="btn alt" data-act="pext:15">+15 min</button><button class="btn alt" data-act="pext:60">+1 h</button></div></details>`}</div>`;
 }
+// la patente se carga una vez; en la lista y al pagar queda en una línea
+const plateBox = () => { const f = `<form class="inline" data-submit="plate"><label>Patente de la van<input name="p" value="${esc(plate())}" placeholder="AB123" autocapitalize="characters" autocomplete="off" data-change="plate"></label></form>`; return plate() ? `<details><summary><span>Patente <b data-plate>${esc(plate())}</b>, tocá para cambiar</span></summary>${f}</details>` : f; };
 view('parking', {
   title: 'Parkings pagos', snap: 'mid', layers: () => ['parks'],
   enter: () => fitNear(ISL.parkings),
   html() {
     const f = from(), l = ISL.parkings.map(p => ({ p, d: km(f, p) })).sort((a, b) => a.d - b.d);
-    return `${timer()}<form class="inline" data-submit="plate"><label>Patente de la van<input name="p" value="${esc(plate())}" placeholder="AB123" autocapitalize="characters" autocomplete="off" data-change="plate"></label></form>
-      <p class="note">Al pagar, la app copia la patente para que solo tengas que pegarla.</p>
-      <h3>${here() ? 'Más cerca tuyo' : 'Más cerca del centro del mapa'}</h3>
-      <ul class="list">${l.map(({ p, d }) => `<li><button data-act="park:${parkIdx(p)}"><span class="pp">P</span><span><b>${esc(p.n)}</b><small>${esc(p.price)}</small></span><em>${fmtKm(d)}</em></button></li>`).join('')}</ul>
+    const rows = l => `<ul class="list">${l.map(({ p, d }) => `<li><button data-act="park:${parkIdx(p)}"><span class="pp">P</span><span><b>${esc(p.n)}</b><small>${esc(p.price)}</small></span><em>${fmtKm(d)}</em></button></li>`).join('')}</ul>`;
+    return `${timer()}<h3>${here() ? 'Más cerca tuyo' : 'Más cerca del centro del mapa'}</h3>${rows(l.slice(0, 5))}
+      ${plateBox()}<p class="note">Al pagar, la app copia la patente para que solo tengas que pegarla.</p>
+      <h3>Los demás</h3>${rows(l.slice(5))}
       <p class="note">Precios de fines de 2026. Si el cartel dice otra cosa, vale el cartel.</p>`;
   }
 });
-onInput('plate', el => { const v = (el.value ?? el.elements?.p.value ?? '').toUpperCase().replace(/[^A-Z0-9]/g, ''); store.set('plate', v); if (el.elements) el.elements.p.blur(); toast(v ? 'Patente guardada' : 'Patente borrada'); });
+// al salir del campo no se rehace la pantalla: el toque que lo cerró puede ser el del botón de pagar
+onInput('plate', el => { const v = (el.value ?? el.elements?.p.value ?? '').toUpperCase().replace(/[^A-Z0-9]/g, ''); store.set('plate', v); for (const e of document.querySelectorAll('[data-plate]')) e.textContent = v; if (el.elements) { el.elements.p.blur(); render(); } toast(v ? 'Patente guardada' : 'Patente borrada'); });
 act('park', i => { const p = ISL.parkings[i]; M.flyTo(p, 11); open('pago', { i: +i }); });
 view('pago', {
   title: a => ISL.parkings[a.i].n, snap: 'mid',
+  enter({ i }) { const t = ISL.parkings[i].t; dur = t < 1440 ? t : store.get('pdur', 60); },
   html({ i }) {
-    const p = ISL.parkings[i], k = store.get('park', null);
+    const p = ISL.parkings[i], k = store.get('park', null), day = p.t >= 1440, pay = p.apps.length;
     return `<p class="lead">${esc(p.price)}</p>${p.note ? `<p>${esc(p.note)}</p>` : ''}
-      ${p.apps.length ? `<h3>1. Pagá</h3><div class="row wrap">${p.apps.map(a => { const x = ISL.payApps[a]; return x.url ? `<a class="btn" href="${x.url}" target="_blank" rel="noopener" data-act="pay">Pagar con ${esc(x.name)}</a>` : `<span class="tagx">${a === 'maquina' ? 'También en la máquina del lugar' : 'Se paga en el lugar'}</span>`; }).join('')}</div><p class="note">${plate() ? `Se copia la patente ${esc(plate())}.` : 'Cargá la patente en Parking y se copia sola.'}</p>` : ''}
-      <h3>${p.apps.length ? '2. Poné el recordatorio' : 'Recordatorio'}</h3>${chips('pdur', DUR.map(m => [m, m < 60 ? m + ' min' : m / 60 + ' h']), dur)}
-      <button class="btn" data-act="pstart:${i}">${k ? 'Reemplazar el recordatorio' : 'Avisarme 10 min antes'}</button>
-      <p class="note">Guarda dónde dejaste el auto. El aviso suena con la app abierta: para algo largo, poné también una alarma.</p>
+      ${pay ? `<h3>1. Pagá</h3><div class="row wrap">${p.apps.map(a => { const x = ISL.payApps[a]; return x.url ? `<a class="btn" href="${x.url}" target="_blank" rel="noopener" data-act="pay">Pagar con ${esc(x.name)}</a>` : `<span class="tagx">${a === 'maquina' ? 'También en la máquina del lugar' : 'Se paga en el lugar'}</span>`; }).join('')}</div>${plateBox()}<p class="note">La patente se copia sola al tocar Pagar, para pegarla en la app.</p>` : ''}
+      <h3>${pay ? '2. ' : ''}${day ? 'Pagás el día: no hace falta aviso' : `${pay ? 'Poné el' : 'El'} recordatorio`}</h3>${day ? '' : durs('pdur')}
+      <button class="btn" data-act="pstart:${i}">${day ? 'Guardar dónde quedó el auto' : k ? 'Reemplazar el recordatorio' : 'Avisarme 10 min antes'}</button>
+      ${day ? '' : '<p class="note">Guarda también dónde dejaste el auto. El aviso suena con la app abierta: para algo largo, poné además una alarma.</p>'}
       <div class="row wrap">${go(p)}<button class="btn alt" data-act="check:${p.lat}:${p.lon}:${encodeURIComponent(p.n)}">¿Cómo está el camino?</button></div>`;
   }
 });
 act('pay', () => { if (plate()) copy(plate(), 'Patente copiada'); });
 act('pdur', m => { dur = +m; store.set('pdur', dur); render(); });
+// `i`: con qué app se pagó, para poder pagar más. `day`: pagado el día entero, sin aviso; se borra solo a la medianoche
 act('pstart', i => {
-  const p = ISL.parkings[i], h = here(), at = h && km(h, p) < 2 ? h : p;
-  store.set('park', { start: Date.now(), mins: dur, lat: at.lat, lon: at.lon, name: p.n });
-  if ('Notification' in window && Notification.permission === 'default') Notification.requestPermission();
-  parkChanged(); open('parking', {}, { to: 'mid' }); toast('Recordatorio activado');
+  const p = ISL.parkings[i], h = here(), at = h && km(h, p) < 2 ? h : p, now = Date.now(), day = p.t >= 1440;
+  more = false; store.set('park', { start: now, mins: day ? Math.ceil((Date.parse(isoDay(now)) + 864e5 - now) / 6e4) : dur, lat: at.lat, lon: at.lon, name: p.n, i: +i, ...(day ? { day: 1 } : {}) });
+  if (!day && 'Notification' in window && Notification.permission === 'default') Notification.requestPermission();
+  parkChanged(); open('parking', {}, { to: 'mid' }); toast(day ? 'Lugar del auto guardado' : `Recordatorio activado: vence a las ${hUTC(now + dur * 6e4)}`);
 });
-act('pext', m => { const k = store.get('park'); if (!k) return; k.mins += +m; store.set('park', k); parkChanged(); render(); });
-act('pstop', () => { store.del('park'); parkChanged(); render(); });
+const moveEnd = f => { const k = store.get('park'); if (!k) return; k.mins = f(k); more = false; store.set('park', k); parkChanged(); render(); toast(`Vence a las ${at(parkEnd(k))}`); };
+act('pext', m => moveEnd(k => k.mins + +m));
+act('pmore', () => { if (plate()) copy(plate(), 'Patente copiada'); more = true; setTimeout(render, 500); }); // después del toque, para no cortar el enlace
+act('ppaid', m => moveEnd(k => Math.round((Math.max(parkEnd(k), Date.now() + m * 6e4) - k.start) / 6e4)));
+act('pnot', () => { more = false; render(); });
+act('pstop', () => { const k = store.get('park'); more = false; store.del('park'); parkChanged(); render(); toast('Recordatorio borrado', () => { store.set('park', k); parkChanged(); render(); }); });
 function notify(t) {
   try { if ('Notification' in window && Notification.permission === 'granted') navigator.serviceWorker?.ready.then(r => r.showNotification('Ísland', { body: t, icon: 'icon-192.png', tag: 'park' })); } catch {}
   navigator.vibrate?.([300, 150, 300]); toast(t);
 }
 export function parkChanged() {
-  tmrs.forEach(clearTimeout); tmrs = []; const k = store.get('park', null); M.drawCar(k); emit('chips'); if (!k) return;
-  const end = k.start + k.mins * 6e4, a = end - 6e5 - Date.now(), b = end - Date.now();
+  let k = store.get('park', null); if (k?.day && parkEnd(k) <= Date.now()) { store.del('park'); k = null; if (current().name === 'parking') render(); }
+  tmrs.forEach(clearTimeout); tmrs = []; M.drawCar(k); emit('chips'); if (!k) return;
+  const b = parkEnd(k) - Date.now(), a = b - 6e5; if (k.day) return tmrs.push(setTimeout(parkChanged, b + 1000));
   if (a > 0) tmrs.push(setTimeout(() => notify('Te quedan 10 minutos de parking'), a)); if (b > 0) tmrs.push(setTimeout(() => notify('Se terminó el tiempo de parking'), b));
 }
-export function tick() { if (current().name === 'parking' && store.get('park', null)) { const c = $('#clock'); if (c) { const d = document.createElement('div'); d.innerHTML = timer(); c.textContent = $('#clock', d).textContent; } } }
+// el reloj corre solo; si cambia de estado (por vencer, vencido) se rehace la tarjeta
+export function tick() { const c = current().name === 'parking' && $('#clock'); if (!c) return; const d = document.createElement('div'); d.innerHTML = timer(); if ($('.timer', d)?.className !== c.closest('.timer').className) return render(); c.textContent = $('#clock', d).textContent; }
 
 /* ================= CERCA ================= */
 // sin ubicación se dice arriba de todo, con el botón para arreglarlo; se va solo al llegar la primera posición

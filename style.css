@@ -169,6 +169,7 @@ input[type=range]{flex:1;height:44px;accent-color:var(--lupin)}
 /* parking */
 .timer{padding:14px 16px;border-radius:16px;background:light-dark(#dbe8f7,#1c3a5a);display:grid;gap:10px}
 .timer b{font-size:46px;font-weight:850;line-height:1.05;font-variant-numeric:tabular-nums}.timer.soon{background:light-dark(#fff0b0,#4a4014)}.timer.over{background:light-dark(#ffd9dc,#5a1d27)}.timer .alt{background:var(--paper)}
+.timer .end{display:block;font-size:18px;font-weight:750}.timer .where{display:block;font-size:22px;line-height:1.2}.timer small,.timer .hint{color:inherit}.timer .hint{font-size:14px;line-height:1.35}.timer .chips{margin:0 -16px;padding:2px 16px}.timer .chip{background:var(--paper)}.timer h3{margin-top:0!important}
 
 /* formularios */
 input:not([type=range]):not([type=checkbox]):not(#q),select,textarea{min-height:46px;width:100%;border:1.5px solid light-dark(#a9b8b4,#526a70);border-radius:11px;background:var(--paper);padding:4px 12px 0;font-size:16px}
