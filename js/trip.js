@@ -95,8 +95,8 @@ async function drawTrip(fit) {
   // los otros días se dibujan solo con su recorrido real: una recta cruzando el mar confunde
   const paint = () => M.drawTrip(T.days.map((d, k) => ({ c: (lines[k] ||= savedLine(way(d.stops))) || (k === i ? mine(d) : []), on: k === i })).filter(l => l.c.length > 1).sort((a, b) => a.on - b.on), dayStops(i));
   paint(); if (fit) M.fit(mine(T.days[i]));
-  if (T.days[i].stops.length > 1) { const r = await route(way(T.days[i].stops)); keep(i, r); if (i === dayIndex()) { if (r) paint(); if (current().name === 'viaje' && tab === 'dia') render(); } }
-  for (let k = 0; k < T.days.length && navigator.onLine !== false; k++) { if (current().name !== 'viaje' || i !== dayIndex()) return; if (!lines[k] && T.days[k].stops.length > 1) { const r = await route(way(T.days[k].stops)); if (!r) return; keep(k, r); paint(); } }
+  if (T.days[i].stops.length > 1) { const r = await route(way(T.days[i].stops), true); keep(i, r); if (i === dayIndex()) { if (r) paint(); if (current().name === 'viaje' && tab === 'dia') render(); } }
+  for (let k = 0; k < T.days.length && navigator.onLine !== false; k++) { if (current().name !== 'viaje' || i !== dayIndex()) return; if (!lines[k] && T.days[k].stops.length > 1) { const r = await route(way(T.days[k].stops), true); if (!r) return; keep(k, r); paint(); } }
 }
 const wxAt = (x, t) => { const f = pointForecast(x), n = f && f.steps.reduce((a, b) => Math.abs(b.t - t) < Math.abs(a.t - t) ? b : a); return n && Math.abs(n.t - t) < 3 * 36e5 ? `${Math.round(n.c)}° ${lvm(n.f)}` : ''; };
 const stopWx = x => { const f = midnight(dayIndex()) != null && pointForecast(x), d = f && f.days.find(y => y.day === isoOf(dayIndex())); return d ? `${Math.round(d.max)}° ${lvm(d.f)}` : ''; };
@@ -203,14 +203,15 @@ function plan(i) {
   return P;
 }
 // el camino del día: si es hoy y ya arrancaron, desde donde estás y solo con lo que falta
-function dayRoad(i) {
-  const s = dayStops(i), k = tripDay() === i ? nextStop(i) : null, h = k != null && here(), last = s.at(-1);
+function dayRoad(i, whole) {
+  const s = dayStops(i), k = tripDay() === i && !whole ? nextStop(i) : null, h = k != null && here(), last = s.at(-1);
   let rest = s.slice(k ?? 0); if (h && rest.length > 1 && byStop(rest[0], h) < .7) rest = rest.slice(1);
   const from = k == null ? [] : h ? [{ n: 'Donde estás', lat: h.lat, lon: h.lon }] : way([s[k - 1]]);
   const sk = skips(i), go = rest.filter(x => !x.opt && !sk.includes(x.n) || x === last), use = go.length + from.length > 1 ? go : rest, all = T.days[i].stops.slice(rest[0]?.raw ?? 1e9).filter((x, j) => x.via || use.some(y => y.raw === j + rest[0].raw));
-  return { pts: [...from, ...way(all)], title: k > 1 ? `Lo que queda del día ${i + 1}` : `Camino del día ${i + 1}`, skip: rest.filter(x => !use.includes(x)).map(x => x.n) };
+  return { pts: [...from, ...way(all)], title: k > 1 ? `Lo que queda del día ${i + 1}` : `Camino del día ${i + 1}`, skip: rest.filter(x => !use.includes(x)).map(x => x.n), stay: use.slice(0, -1).reduce((a, x) => a + (x.min || 0), 0) / 60, part: k > 1 ? 'rest' : whole ? 'all' : null };
 }
-act('checkday', () => { const i = dayIndex(), r = dayRoad(i); openCheck(r.pts, r.title, i, r.skip, isoOf(i)); });
+const checkDay = whole => { const i = dayIndex(), r = dayRoad(i, whole); openCheck(r.pts, r.title, { day: i, skip: r.skip, date: isoOf(i), stay: r.stay, part: r.part }); };
+act('checkday', () => checkDay()); onInput('daypart', el => { el.blur(); checkDay(el.value === 'all'); });
 let drawn = 0; // la posición llega a cada rato: la pantalla se rehace al llegar a una parada, o cada medio minuto
 on('geo', () => { if ((markDone() || Date.now() - drawn > 3e4) && current().name === 'viaje' && tab === 'dia') { drawn = Date.now(); render(); } });
 

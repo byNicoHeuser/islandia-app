@@ -13,7 +13,7 @@ import { brief, lines } from './hours.js';
 const from = () => here() || M.center();
 const dist = p => { const h = here(); return h ? fmtKm(km(h, p)) : ''; };
 // via: puntos [lon, lat] por donde tiene que pasar, para que Google no vuelva a elegir el camino cerrado
-const go = (p, via = []) => `<a class="btn" href="${navUrl(p)}${via.length ? '&waypoints=' + via.map(v => v[1] + ',' + v[0]).join('%7C') : ''}" target="_blank" rel="noopener">Navegar</a>`;
+const go = (p, via = [], main = '') => `<a class="btn ${main}" href="${navUrl(p)}${via.length ? '&waypoints=' + via.map(v => v[1] + ',' + v[0]).join('%7C') : ''}" target="_blank" rel="noopener">Navegar</a>`;
 // encuadra donde estás y lo más cercano, para ver opciones sin mover el mapa
 const fitNear = list => { const h = here(); if (h) M.fit([h, ...list.slice().sort((a, b) => km(h, a) - km(h, b)).slice(0, 4)].map(p => [p.lon, p.lat])); };
 const place = p => { open('lugar', p); };
@@ -385,21 +385,22 @@ act('campok', (id, yes) => { const o = store.get('campOk', {}); o[id] = yes === 
 on('camps', () => { const n = current().name; if (['campings', 'camping'].includes(n)) M.drawCamps(openCamps()); if (['campings', 'camping', 'viaje'].includes(n)) render(); });
 
 /* ================= UN LUGAR ================= */
+const wayBtn = (a, look) => `<button class="btn ${look}" data-act="check:${a.lat}:${a.lon}:${encodeURIComponent(a.n || 'este punto')}">¿Cómo está el camino?</button>`;
 view('lugar', {
   title: a => a.n || 'Este punto', snap: 'mid',
   enter: a => M.drawPin(a),
   leave: () => M.drawPin(null),
   html(a) {
     const near = (live.roads || []).filter(r => r.geo).map(r => ({ r, d: Math.min(...r.geo.map(l => Math.min(...l.map(c => Math.abs(c[0] - a.lat) < .3 ? km(a, { lat: c[0], lon: c[1] }) : 99)))) })).filter(x => x.d < 8).sort((x, y) => x.d - y.d).slice(0, 2);
-    const cam = nearest(live.cams, a), pk = nearest(ISL.parkings, a), fu = nearest((live.services || []).filter(s => s.k === 'fuel' && !s.dud), a), s = a.serv, g = s && s.gas;
+    const cam = nearest(live.cams, a), pk = nearest(ISL.parkings, a), fu = nearest((live.services || []).filter(s => s.k === 'fuel' && !s.dud && !sea(s)), a), s = a.serv, g = s && s.gas, close = s && here() && km(here(), a) < 10; // a mano, lo que se quiere es ir
     const rows = [
-      ...near.map(({ r }) => `<li><button data-act="road:${r.id}"><i class="sw" style="--c:${r.color}"></i><span><b>${esc(r.name)}</b><small>${esc(r.label)}${r.extra ? ', ' + esc(r.extra) : ''}</small></span></button></li>`),
+      ...near.map(({ r }) => roadRow(r)),
       pk && pk.d < 3 ? `<li><button data-act="park:${parkIdx(pk.x)}"><span class="pp">P</span><span><b>${esc(pk.x.n)}</b><small>${esc(pk.x.price)}</small></span><em>${fmtKm(pk.d)}</em></button></li>` : '',
       fu && !(s && s.k === 'fuel') ? `<li><button data-act="serv:${live.services.indexOf(fu.x)}"><svg class="pic" viewBox="0 0 28 28"><rect width="28" height="28" rx="6" fill="#1457a8"/>${M.PICTO.fuel}</svg><span><b>${esc(fu.x.n || 'Nafta')}</b><small>Nafta más cercana${fu.x.gas ? `. Diésel ${kr(fu.x.gas.d)}, 95 ${kr(fu.x.gas.b)}` : ''}</small></span><em>${fmtKm(fu.d)}</em></button></li>` : ''
     ].join('');
     return `${g ? `<div class="facts"><div><b>${kr(g.d)}</b><small>diésel, por litro</small></div><div><b>${kr(g.b)}</b><small>nafta 95, por litro</small></div></div>${g.dd ? `<p class="note">Con llavero o app de ${esc(g.co)}: diésel ${kr(g.dd)}, nafta ${kr(g.bd)}.</p>` : ''}<p class="note">Gasvaktin, precios bajados ${ago(live.gasT)}. En el surtidor puede haber cambiado.</p>` : ''}${dist(a) ? `<p class="note">A ${dist(a)} de donde estás, en línea recta.</p>` : ''}
-      <button class="btn main" data-act="check:${a.lat}:${a.lon}:${encodeURIComponent(a.n || 'este punto')}">¿Cómo está el camino?</button>
-      <div class="row wrap">${go(a)}<a class="btn alt" href="${appleUrl(a)}" target="_blank" rel="noopener">Apple Maps</a><button class="btn alt" data-act="addstop">Sumar al viaje</button></div>
+      ${close ? go(a, [], 'main') : wayBtn(a, 'main')}
+      <div class="row wrap">${close ? wayBtn(a, 'alt') : go(a)}<a class="btn alt" href="${appleUrl(a)}" target="_blank" rel="noopener">Apple Maps</a><button class="btn alt" data-act="addstop">Sumar al viaje</button></div>
       ${s && (s.h || s.ph || /^https?:/.test(s.w)) ? `<p>${s.h ? `<b class="hr ${brief(s.h).c}">${esc(brief(s.h).t)}</b><br>${(lines(s.h) || []).map(esc).join('<br>')}<br>` : ''}${s.ph ? `<a href="tel:${esc(s.ph.replace(/[^+\d]/g, ''))}">${esc(s.ph)}</a><br>` : ''}${/^https?:/.test(s.w) ? `<a href="${esc(s.w)}" target="_blank" rel="noopener">Sitio web</a>` : ''}</p>` : ''}
       ${forecast(a)}
       ${rows ? `<h3>Alrededor</h3><ul class="list">${rows}</ul>` : ''}
@@ -429,9 +430,9 @@ act('check', (lat, lon, n) => {
   if (!here() && km(f, to) < 1) f = o.find(x => km(x, to) > 1);
   openCheck([f, to], to.n);
 });
-// `title` es el título completo cuando la consulta es de un día del viaje (`day`), y `date`, la fecha de ese día
-export function openCheck(pts, title, day, skip = [], date) {
-  const later = date > today(), c = { pts, title, day, skip, date: later ? date : null, on: later ? date : today(), h: later ? 9 : null, res: null, rt: null, busy: true };
+// `title` es el título completo cuando la consulta es de un día del viaje (`day`); `date`, la fecha de ese día; `stay`, las horas de visita; `part`, si es lo que queda ('rest') o el día entero ('all')
+export function openCheck(pts, title, { day, skip = [], date, stay = 0, part } = {}) {
+  const later = date > today(), c = { pts, title, day, skip, stay, part, date: later ? date : null, on: later ? date : today(), h: later ? 9 : null, res: null, rt: null, busy: true };
   M.drawPin(null); open('camino', c, { to: innerHeight < 700 ? 'full' : 'mid' }); runCheck(c); // en un teléfono bajo, a media altura no entra la respuesta
 }
 const calc = c => { settle(c); if (c.rt) c.res = analyze(c.rt, depart(c)); }, onTop = c => current().args === c;
@@ -443,7 +444,7 @@ async function runCheck(c) {
 }
 view('camino', {
   title: c => c.day != null ? c.title : `Hasta ${c.title}`,
-  extra: c => c.day != null ? '' : `<select class="from" data-change="origin" aria-label="Desde dónde salís">${origins().map((x, i) => `<option value="${i}" ${km(x, c.pts[0]) < .05 ? 'selected' : ''}>Desde ${esc(x.n === 'Donde estás' ? 'donde estás' : x.n)}</option>`).join('')}</select>`,
+  extra: c => c.day != null ? c.part ? `<select class="from" data-change="daypart" aria-label="Qué parte del día"><option value="rest">Lo que queda</option><option value="all" ${c.part === 'all' ? 'selected' : ''}>El día completo</option></select>` : '' : `<select class="from" data-change="origin" aria-label="Desde dónde salís">${origins().map((x, i) => `<option value="${i}" ${km(x, c.pts[0]) < .05 ? 'selected' : ''}>Desde ${esc(x.n === 'Donde estás' ? 'donde estás' : x.n)}</option>`).join('')}</select>`,
   layers: () => ['route', 'roads', 'roads-mont', 'roads-case', 'roads-closed', 'points', 'cams'], enter(c) { calc(c); M.drawRoute(c.rt?.line); }, leave: () => M.drawRoute(null),
   html(c) {
     const r = c.res;
@@ -459,6 +460,7 @@ view('camino', {
       ${c.rt.avoids ? `<p>El camino más corto está cerrado (${esc([...new Set(c.rt.avoids)].slice(0, 2).join('; '))}). Este da la vuelta por otro lado: ${fmtKm(Math.max(0, c.rt.more))} más.</p>` : ''}
       ${c.skip.length ? `<p class="note">Sin contar ${esc(c.skip.join(', '))}. Para revisar ese desvío, tocá el lugar en el día.</p>` : ''}
       <div class="facts"><div><b>${fmtKm(c.rt.km)}</b><small>de ruta</small></div><div><b>${fmtDur(c.rt.h)}</b><small>sin paradas ni nieve</small></div>${far ? '' : `<div><b>${hUTC(r.arrive)}</b><small>${r.sun ? (r.dark ? 'llegás de noche' : `anochece ${hm(r.sun.set)}`) : 'llegada'}</small></div>`}</div>
+      ${far || !c.stay ? '' : `<p class="note">Con las visitas de las paradas (${fmtDur(c.stay)}), cerca de las ${hUTC(Math.round((r.arrive + c.stay * 36e5) / 3e5) * 3e5)}.</p>`}
       ${far ? '' : `${r.wind ? `<p>Lo más ventoso: viento medio de ${lvm(r.wind.f)} ${U()} previsto por Veður para las ${hUTC(r.wind.t)} cerca del km ${Math.round(r.wind.at)}, según ${esc(r.wind.n)}.</p>` : ''}
       ${r.om ? `<p>Ráfaga más fuerte prevista por Open-Meteo: ${lv(r.om.g)} ${U()} para las ${hUTC(r.om.t)} cerca del km ${Math.round(r.om.at)}.</p>` : ''}
       ${r.gust ? `<p>Ráfaga más fuerte medida en el camino: ${lv(r.gust.g)} ${U()} en ${esc(r.gust.n)} a las ${hUTC(r.gust.t)}.</p>` : ''}`}
@@ -466,7 +468,7 @@ view('camino', {
       ${r.points.length ? `<h3>Avisos en el camino</h3><ul class="list">${r.points.map(p => notice(p, 'km ' + Math.round(p.at))).join('')}</ul>` : ''}
       ${r.cams.length ? `<h3>Cámaras en orden de paso</h3><div class="strip cams">${r.cams.slice(0, 20).map(x => camPic(x)).join('')}</div>` : ''}
       ${r.tolls.length ? `<h3>Peajes</h3><ul class="list">${r.tolls.map(p => `<li><a href="${p.w}" target="_blank" rel="noopener"><span class="pp">kr</span><span><b>${esc(p.n)}, ${esc(p.price)}</b><small>${esc(p.how)}</small></span><em>km ${Math.round(p.at)}</em></a></li>`).join('')}</ul>` : ''}
-      ${r.fuel.length ? `<p>Nafta en el camino: ${r.fuel.filter((x, i, a) => !i || x.at - a[i - 1].at > 3).slice(0, 8).map(x => `${esc(x.n || 'estación')} (km ${Math.round(x.at)}${x.gas ? `, diésel ${kr(x.gas.d)}` : ''})`).join(', ')}.</p>` : ''}
+      ${wayFuel(r.fuel)}
       <div class="row wrap">${c.rt.avoids ? go(to, [1 / 3, 2 / 3].map(k => c.rt.line[Math.floor(c.rt.line.length * k)])) : go(to)}<a class="btn alt" href="https://umferdin.is/en" target="_blank" rel="noopener">Confirmar en Umferðin</a></div>
       <p class="note">Es una ayuda con datos públicos, no una garantía. El viento medio es de Veður; las ráfagas previstas, de Open-Meteo, porque Veður no las publica. El estado de rutas es el de ahora${live.roadsT ? ` (${ago(live.roadsT)})` : ''}, aunque salgas más tarde.${r.coverage < .95 && live.roads ? ` Vegagerðin informa el ${Math.round(r.coverage * 100)}% de este recorrido.` : ''} Con cierres manda siempre la barrera.</p>`;
   }
@@ -499,6 +501,13 @@ function worst(r, far) {
 // el recorrido dibujado como una tira: color del estado en cada tramo, rayado donde no hay datos y recuadrado donde está lo peor
 const bar = r => { const x = (s, min) => `left:${100 * s.from / r.total}%;width:${Math.max(min, 100 * (s.to - s.from) / r.total)}%`;
   return `<div class="barbox"><div class="roadbar" role="img" aria-label="Estado a lo largo del recorrido">${r.segs.filter(s => s.known).sort((a, b) => a.risk - b.risk).map(s => `<i style="${x(s, .8)};background:${s.color}"></i>`).join('')}</div>${r.worst ? `<i class="mark" style="${x(r.worst.s, 2)}"></i>` : ''}<div class="ends"><small>km 0</small><small>km ${Math.round(r.total)}</small></div></div>`; };
+// las que están a menos de 3 km una de otra cuentan como una: se muestra la más barata. Costco vende solo a socios
+function wayFuel(all) {
+  const l = []; for (const x of all) { if (x.gas?.co === 'Costco') continue; const v = x.gas?.[fuel] ?? null, a = l.at(-1); if (a && x.at - a.x.at < 3) { if (v != null && (a.v == null || v < a.v)) l[l.length - 1] = { x, v }; } else l.push({ x, v }); }
+  if (!l.length) return ''; const best = Math.min(...l.map(o => o.v ?? 1e9)), many = l.filter(o => o.v != null).length > 1;
+  const row = ({ x, v }) => `<li><button data-act="serv:${live.services.findIndex(s => s.k === 'fuel' && s.lat === x.lat && s.lon === x.lon)}"><svg class="pic" viewBox="0 0 28 28"><rect width="28" height="28" rx="6" fill="#1457a8"/>${M.PICTO.fuel}</svg><span><b>${esc(x.n || SERV.fuel)}</b>${many && v === best ? '<small class="hr on">La más barata del camino</small>' : ''}</span><em>${v == null ? '' : `<b class="price">${kr(v)}</b>`}<small>km ${Math.round(x.at)}</small></em></button></li>`;
+  return `<h3>Nafta en el camino</h3><ul class="list">${l.slice(0, 8).map(row).join('')}</ul><p class="note">${fuel === 'd' ? 'Diésel' : 'Nafta 95'}, por litro.${l.length > 8 ? ` Hay ${l.length - 8} más adelante.` : ''}</p>`;
+}
 const check = () => current().name === 'camino' ? current().args : null;
 act('dep', k => { const c = check(); if (!c) return; c.h = k === 'now' ? null : +k; calc(c); render(); });
 act('dday', d => { const c = check(); if (!c) return; if (d === today()) c.h = null; else if (c.h == null || c.h < 6 || c.h > 18) c.h = 9; c.on = d; calc(c); render(); aim('.dep'); });
@@ -636,7 +645,7 @@ on('maptap', ({ hit, roads, lat, lon, closer }) => {
     if (layer === 'cams') { const c = live.cams.find(x => x.id === String(id)); if (c) return openCam(c.id, check() && $(`[data-act="cam:${CSS.escape(c.id)}"]`, $('#body'))?.closest('.strip')); }
     if (layer === 'parks') return open('pago', { i: id });
     if (layer === 'camps') { const c = camp(id); if (c) return open('camping', c); }
-    if (layer === 'services') { const s = live.services[id]; return place({ lat: s.lat, lon: s.lon, n: s.n || SERV[s.k], serv: s }); }
+    if (layer === 'services') { const s = live.services[id]; return place({ lat: s.lat, lon: s.lon, n: servName(s), serv: s }); }
     if (layer === 'points') return open('aviso', live.points[id]);
     if (layer.startsWith('roads')) { const l = roads.map(byId).filter(Boolean), r = l[0]; if (l.some(o => o.label !== r.label || o.extra !== r.extra)) return open('cual', { list: l.slice(0, 4) }); if (r) return open('tramo', { r, mid: { lat, lon } }); }
     if (layer === 'stations') { const s = live.stations[id]; return place({ lat: s.lat, lon: s.lon, n: s.n }); }

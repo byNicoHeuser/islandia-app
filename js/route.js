@@ -6,11 +6,13 @@ const routeKey = pts => pts.map(p => p.lat.toFixed(4) + ',' + p.lon.toFixed(4)).
 const read = x => ({ km: x.distance / 1000, h: x.duration / 3600, line: x.geometry.coordinates.map(c => [+c[0].toFixed(4), +c[1].toFixed(4)]) });
 const ask = (pts, more = '') => getData('Recorridos (OSRM)', `https://router.project-osrm.org/route/v1/driving/${pts.map(p => p.lon + ',' + p.lat).join(';')}?overview=full&geometries=geojson&continue_straight=false${more}`, { timeout: 20000, valid: d => d.routes && d.routes[0] });
 export const savedLine = pts => store.get('routes2', []).find(r => r.k === routeKey(pts))?.r.line;
-export async function route(pts) {
+// `mine`: es del viaje. Se guardan 20 recorridos y, al llenarse, salen primero los otros: los del viaje tienen que estar aunque no haya señal
+export async function route(pts, mine) {
   const k = routeKey(pts), saved = store.get('routes2', []), hit = saved.find(r => r.k === k);
-  if (hit) return hit.r;
+  if (hit) { if (mine && !hit.mine) { hit.mine = 1; store.set('routes2', saved); } return hit.r; }
   const r = await ask(pts); if (!r) return null; const out = read(r.d.routes[0]);
-  store.set('routes2', [{ k, r: out }, ...saved].slice(0, 20));
+  const all = [{ k, r: out, ...(mine && { mine: 1 }) }, ...saved]; while (all.length > 20) { const i = all.findLastIndex(x => !x.mine); all.splice(i > 0 ? i : -1, 1); }
+  store.set('routes2', all);
   return out;
 }
 
