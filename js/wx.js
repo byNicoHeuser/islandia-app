@@ -161,11 +161,11 @@ export async function drawField() {
   if (m === 'obs') { state = 'ok'; wipe(); return; }
   if (vedurNums().length) { paintNums(); if (spot && vedurHere(spot) != null) drawPin(); } // al instante; el resto espera un momento, por si el mapa ya está listo
   // otra capa no puede quedar pintada con la escala nueva; el color de otra hora sí queda, apagado, hasta que llegue el suyo
-  const slow = setTimeout(() => { if (k !== want) return; state = 'load'; if (shown && shown.mode !== m) wipe(); else if (shown && !matches()) { M.dim(true); flow(null); } paintNums(); drawPin(); showStatus(); }, 120);
+  const slow = setTimeout(() => { if (k !== want) return; state = 'load'; if (shown && shown.mode !== m) wipe(); else if (shown && !matches()) { M.dim(true); flow(null); } paintNums(); drawPin(); showStatus(); }, playing ? 700 : 120); // al reproducir se espera más: si no, el color parpadea en cada hora
   try {
     const f = await frame(m, t); if (k !== want || current().name !== 'clima') return;
     late = !asked && !fresh(f); paint(f, t); foot();
-    // las horas que siguen, para que mover la barra sea inmediato; recién después, el relieve
+    // las horas que siguen, para que deslizar la tabla sea inmediato; recién después, el relieve
     if (!playing) soon = setTimeout(() => { if (k === want) next(m, t).then(M.relief); }, 300);
   } catch { if (k === want) { state = 'fail'; wipe(); foot(); } }
   finally { clearTimeout(slow); if (k === want) showStatus(); }
