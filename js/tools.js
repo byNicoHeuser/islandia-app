@@ -69,13 +69,13 @@ act('partway', i => { const p = ISL.ringParts[i], a = townOf(p[0]), b = townOf(p
 const nrOf = r => r.nr || (RING.has(r.id) && r.id !== ISL.ringAlt ? '1' : ''), sign = r => nrOf(r) ? `<i class="nr">${esc(nrOf(r))}</i>` : '', short = r => String(nrOf(r)) === '1' ? r.name.replace(/^Hringvegur\.?:\s*/, '') : r.name;
 const roadRow = (r, side = '') => `<li><button data-act="road:${r.id}"><i class="sw" style="--c:${r.color}"></i><span><b>${sign(r)}${esc(short(r))}</b><small>${esc(r.code === 'OTHEKKT' ? 'Sin datos ahora' : r.label)}${r.extra ? ', ' + esc(r.extra) : ''}</small></span>${side ? `<em>${side}</em>` : ''}</button></li>`;
 /* Para tener en cuenta: primero la ruta del viaje. Adentro de cada grupo, por gravedad y después por distancia */
-const RANK = { shut: 1, hard: 2 }, rank = r => /prohibido/i.test(r.label) ? 0 : RANK[r.cls] || (r.risk > 4 ? 2 : 3), more = new Set();
+const RANK = { shut: 1, hard: 2 }, rank = r => /prohibido/i.test(r.label) ? 0 : RANK[r.cls] || (r.risk > 4 ? 2 : 3), unfold = new Set();
 function heed(l) {
   const h = here(), me = h || M.center(), own = r => String(nrOf(r)) === '1', o = l.map(r => ({ r, k: rank(r), d: toLine(me, r) })).sort((a, b) => a.k - b.k || a.d - b.d);
-  const group = (key, title, g) => { const all = more.has(key) || g.length <= 12; return g.length ? `<h3>${title}</h3><ul class="list">${(all ? g : g.slice(0, 10)).map(x => roadRow(x.r, h && x.d < 900 ? x.d < .5 ? 'acá' : 'a ' + fmtKm(x.d) : '')).join('')}</ul>${all ? '' : `<button class="btn alt" data-act="more:${key}">Ver las ${g.length}</button>`}` : ''; };
+  const group = (key, title, g) => { const all = unfold.has(key) || g.length <= 12; return g.length ? `<h3>${title}</h3><ul class="list">${(all ? g : g.slice(0, 10)).map(x => roadRow(x.r, h && x.d < 900 ? x.d < .5 ? 'acá' : 'a ' + fmtKm(x.d) : '')).join('')}</ul>${all ? '' : `<button class="btn alt" data-act="unfold:${key}">Ver las ${g.length}</button>`}` : ''; };
   return group('ring', 'Para tener en cuenta en la Ring Road', o.filter(x => own(x.r))) + group('rest', `Para tener en cuenta en otras rutas${ring ? '' : ' de la zona'}`, o.filter(x => !own(x.r)));
 }
-act('more', k => { more.add(k); render(); });
+act('unfold', k => { unfold.add(k); render(); });
 // un aviso en una lista: lo que está solo en islandés se muestra resumido o se invita a leerlo
 const notice = (p, side) => `<li><button data-act="point:${p.i}"><i class="sw" style="--c:#ffcf1f"></i><span><b>${esc(p.label)}</b><small>${esc(p.sum || (p.is ? 'En islandés: tocá para traducirlo' : p.txt))}</small></span>${side ? `<em>${side}</em>` : ''}</button></li>`;
 view('rutas', {
