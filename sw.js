@@ -8,16 +8,18 @@ const SHELL = ['./', 'index.html', 'style.css', 'data.js', 'manifest.webmanifest
 const DATA = ['roads.json', 'roads-geo.json', 'roads-svc.json', 'forecast.json', 'campings.json', 'services.json'].map(f => 'data/' + f);
 const tileKey = u => u.replace(/(\/planet\/)[^/]+(\/\d+\/\d+\/\d+)/, '$1v$2'); // igual que en js/map.js
 const KEEP = [T, D, G], sha = async b => [...new Uint8Array(await crypto.subtle.digest('SHA-256', b), 0, 8)].map(x => x.toString(16).padStart(2, '0')).join('');
+// los scripts y el estilo se piden con la huella en la dirección, como los escribe scripts/stamp.mjs en index.html
+const tag = u => HASH[u] && /^(js\/|data\.js$|style\.css$)/.test(u) ? '?' + HASH[u] : '';
 // Una versión nueva copia de la anterior (o de una instalación que quedó a medias) todo lo que no cambió y baja solo el resto.
 // La huella asegura que cada archivo sea el de esta versión: si no coincide o falta uno, no se instala y sigue andando la anterior.
 async function shell() {
   const c = await caches.open(V), q = SHELL.slice();
   if (!HASH['index.html']) return c.addAll(q.map(u => new Request(u, { cache: 'no-cache' }))); // en desarrollo no hay huellas
-  const old = await Promise.all((await caches.keys()).filter(k => k.startsWith('isl-') && k !== V && !KEEP.includes(k)).map(k => caches.open(k)));
+  const old = await Promise.all((await past()).map(k => caches.open(k)));
   const bring = async u => {
     const h = HASH[u === './' ? 'index.html' : u], good = async r => r?.ok && (!h || await sha(await r.clone().arrayBuffer()) === h);
     if (h) for (const o of [c, ...old]) { const r = await o.match(u); if (await good(r)) return o === c || c.put(u, r); }
-    for (const cache of h ? ['force-cache', 'reload'] : ['no-cache']) { const r = await fetch(u, { cache, priority: 'low' }); if (await good(r)) return c.put(u, r); } // primero lo que el navegador acaba de bajar
+    for (const cache of h ? ['force-cache', 'reload'] : ['no-cache']) { const r = await fetch(u + tag(u), { cache, priority: 'low' }); if (await good(r)) return c.put(u, r); } // primero lo que el navegador acaba de bajar
     throw new Error('no llegó bien ' + u);
   };
   await Promise.all(Array.from({ length: 6 }, async () => { while (q.length) await bring(q.shift()); }));
@@ -26,7 +28,15 @@ self.addEventListener('install', e => e.waitUntil(Promise.all([
   shell(),
   caches.open(D).then(c => Promise.all(DATA.map(async f => { if (!await c.match(f)) await c.add(f).catch(() => {}); })))
 ]).then(() => self.skipWaiting())));
-self.addEventListener('activate', e => e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k.startsWith('isl-') && k !== V && !KEEP.includes(k)).map(k => caches.delete(k)))).then(() => self.clients.claim())));
+// la versión anterior queda guardada una vuelta más, para la página que se estaba abriendo con ella
+const past = async () => (await caches.keys()).filter(k => k.startsWith('isl-') && k !== V && !KEEP.includes(k));
+self.addEventListener('activate', e => e.waitUntil(past().then(ks => Promise.all(ks.slice(0, -1).map(k => caches.delete(k)))).then(() => self.clients.claim())));
+// cada página recibe los archivos de su propia versión: la huella que pide dice cuál es
+async function file(req, key, want) {
+  const mine = HASH[key.slice(self.registration.scope.length)];
+  if (want && mine && want !== mine) for (const k of await past()) { const r = await (await caches.open(k)).match(key); if (r && await sha(await r.clone().arrayBuffer()) === want) return r; }
+  return await (await caches.open(V)).match(key) || fetch(req);
+}
 self.addEventListener('fetch', e => {
   if (e.request.method !== 'GET') return;
   const u = new URL(e.request.url);
@@ -57,6 +67,6 @@ self.addEventListener('fetch', e => {
     return;
   }
   // la app: siempre la versión guardada completa. Una versión nueva se instala entera y recién ahí reemplaza a la anterior
-  e.respondWith(caches.open(V).then(async c => await c.match(key) || fetch(e.request)));
+  e.respondWith(file(e.request, key, u.search.slice(1)));
 });
 self.addEventListener('notificationclick', e => { e.notification.close(); e.waitUntil(self.clients.matchAll({ type: 'window' }).then(cs => cs.length ? cs[0].focus() : self.clients.openWindow('./#parking'))); });
