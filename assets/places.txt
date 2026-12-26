@@ -1,4 +1,4 @@
-{"t":"2026-12-26","n":211940,"levels":[1556,18119,13856,89830],"towns":[["Akranes",64.3171,-22.0834],["Akureyri",65.6826,-18.0913],["Bifröst",64.7666,-21.5526],["Blönduós",65.6601,-20.281],["Bolungarvík",66.1576,-23.2507],["Borg í Grímsnesi",64.0752,-20.7657],["Borgarnes",64.5383,-21.9202],["Breiðdalsvík",64.7929,-14.0064],["Bíldudalur",65.6859,-23.5989],["Búðardalur",65.1098,-21.7668],["Dalvík",65.9711,-18.5304],["Djúpivogur",64.6558,-14.2821],["Egilsstaðir",65.262,-14.4035],["Eskifjörður",65.0713,-14.0124],["Eyrarbakki",63.863,-21.1481],["Fellabær",65.2823,-14.4245],["Flateyri",66.0488,-23.513],["Flúðir",64.1306,-20.3209],["Fáskrúðsfjörður",64.93,-14.0084],["Garðabær",64.088,-21.9194],["Garður",64.0704,-22.6512],["Grenivík",65.9475,-18.1801],["Grindavík",63.8442,-22.4317],["Grundarfjörður",64.925,-23.2593],["Grundarhverfi",64.2402,-21.8322],["Hafnarfjörður",64.0695,-21.9576],["Hella",63.8355,-20.3987],["Hellissandur",64.9172,-23.8825],["Hnífsdalur",66.1097,-23.1202],["Hofsós",65.8975,-19.411],["Hrafnagil",65.5735,-18.0945],["Hrísey",65.9797,-18.3772],["Hvammstangi",65.397,-20.944],["Hvanneyri",64.5633,-21.7665],["Hveragerði",63.9976,-21.1868],["Hvolsvöllur",63.7508,-20.2238],["Hólmavík",65.7065,-21.6692],["Höfn",64.2533,-15.208],["Húsavík",66.0433,-17.341],["Innri-Njarðvík",63.9833,-22.5561],["Keflavík",63.9998,-22.5565],["Kirkjubæjarklaustur",63.7931,-18.0419],["Kópasker",66.3009,-16.4466],["Kópavogur",64.1114,-21.9048],["Laugarvatn",64.2172,-20.7334],["Mosfellsbær",64.1675,-21.6971],["Neskaupstaður",65.1487,-13.6889],["Njarðvík",63.9733,-22.5427],["Patreksfjörður",65.5973,-24.0009],["Raufarhöfn",66.453,-15.9509],["Reykholt",64.1783,-20.4461],["Reykhólar",65.4486,-22.2015],["Reykjahlíð",65.6416,-16.91],["Reykjavík",64.146,-21.9422],["Reyðarfjörður",65.0341,-14.2085],["Rif",64.9219,-23.8223],["Sandgerði",64.0388,-22.7059],["Sauðárkrókur",65.7443,-19.6386],["Selfoss",63.9368,-21.0035],["Seltjarnarnes",64.1527,-21.988],["Seyðisfjörður",65.2598,-14.0049],["Siglufjörður",66.1505,-18.9096],["Skagaströnd",65.8233,-20.3006],["Stokkseyri",63.837,-21.0612],["Stykkishólmur",65.0743,-22.7303],["Stöðvarfjörður",64.8338,-13.8737],["Suðureyri",66.1296,-23.5268],["Svalbarðseyri",65.7459,-18.083],["Tálknafjörður",65.6274,-23.8249],["Varmahlíð",65.5532,-19.4475],["Vestmannaeyjabær",63.4401,-20.2786],["Vogar",63.9832,-22.3874],["Vopnafjörður",65.7541,-14.8295],["Vík",63.4188,-19.0055],["Álftanes",64.1056,-22.0202],["Ísafjörður",66.0727,-23.1194],["Ólafsfjörður",66.072,-18.648],["Ólafsvík",64.8959,-23.7084],["Þingeyri",65.8791,-23.4924],["Þorlákshöfn",63.8562,-21.3866],["Þórshöfn",66.1981,-15.3359]],"kinds":{"A":"Ciudad","B":"Pueblo","C":"Caserío","D":"Barrio","E":"Municipio o región","F":"Granja o casa","G":"Calle","H":"Edificio","I":"Monte","J":"Volcán","K":"Valle o cañón","L":"Isla","M":"Glaciar","N":"Acantilado","O":"Cueva","P":"Península o cabo","Q":"Playa","R":"Paso de montaña","S":"Bosque","T":"Paraje","U":"Cráter","V":"Cascada","W":"Lago","X":"Bahía o fiordo","Y":"Termas","0":"Mirador","1":"Camping","2":"Aeropuerto o pista","3":"Ferry","4":"Puente","5":"Parking","6":"Parque o reserva","7":"Golf","8":"Esquí","!":"Alojamiento","\"":"Comida","#":"Museo o cultura","$":"Atracción","%":"Iglesia","&":"Pileta o spa","(":"Central de energía","*":"Géiser","a":"Pueblo","b":"Municipio o región","c":"Monte","d":"Valle o cañón","e":"Glaciar","f":"Cueva","g":"Playa o arenal","h":"Campo de lava","i":"Paraje","j":"Cascada","k":"Lago","l":"Termas","m":"Río o arroyo","n":"Río o lago","o":"Bahía o fiordo","p":"Costa","q":"Túnel","r":"Aeropuerto o pista"}}
+{"t":"2026-12-26","n":211940,"levels":[1557,18033,13938,89830],"towns":[["Akranes",64.3171,-22.0834],["Akureyri",65.6826,-18.0913],["Bifröst",64.7666,-21.5526],["Blönduós",65.6601,-20.281],["Bolungarvík",66.1576,-23.2507],["Borg í Grímsnesi",64.0752,-20.7657],["Borgarnes",64.5383,-21.9202],["Breiðdalsvík",64.7929,-14.0064],["Bíldudalur",65.6859,-23.5989],["Búðardalur",65.1098,-21.7668],["Dalvík",65.9711,-18.5304],["Djúpivogur",64.6558,-14.2821],["Egilsstaðir",65.262,-14.4035],["Eskifjörður",65.0713,-14.0124],["Eyrarbakki",63.863,-21.1481],["Fellabær",65.2823,-14.4245],["Flateyri",66.0488,-23.513],["Flúðir",64.1306,-20.3209],["Fáskrúðsfjörður",64.93,-14.0084],["Garðabær",64.088,-21.9194],["Garður",64.0704,-22.6512],["Grenivík",65.9475,-18.1801],["Grindavík",63.8442,-22.4317],["Grundarfjörður",64.925,-23.2593],["Grundarhverfi",64.2402,-21.8322],["Hafnarfjörður",64.0695,-21.9576],["Hella",63.8355,-20.3987],["Hellissandur",64.9172,-23.8825],["Hnífsdalur",66.1097,-23.1202],["Hofsós",65.8975,-19.411],["Hrafnagil",65.5735,-18.0945],["Hrísey",65.9797,-18.3772],["Hvammstangi",65.397,-20.944],["Hvanneyri",64.5633,-21.7665],["Hveragerði",63.9976,-21.1868],["Hvolsvöllur",63.7508,-20.2238],["Hólmavík",65.7065,-21.6692],["Höfn",64.2533,-15.208],["Húsavík",66.0433,-17.341],["Innri-Njarðvík",63.9833,-22.5561],["Keflavík",63.9998,-22.5565],["Kirkjubæjarklaustur",63.7931,-18.0419],["Kópasker",66.3009,-16.4466],["Kópavogur",64.1114,-21.9048],["Laugarvatn",64.2172,-20.7334],["Mosfellsbær",64.1675,-21.6971],["Neskaupstaður",65.1487,-13.6889],["Njarðvík",63.9733,-22.5427],["Patreksfjörður",65.5973,-24.0009],["Raufarhöfn",66.453,-15.9509],["Reykholt",64.1783,-20.4461],["Reykhólar",65.4486,-22.2015],["Reykjahlíð",65.6416,-16.91],["Reykjavík",64.146,-21.9422],["Reyðarfjörður",65.0341,-14.2085],["Rif",64.9219,-23.8223],["Sandgerði",64.0388,-22.7059],["Sauðárkrókur",65.7443,-19.6386],["Selfoss",63.9368,-21.0035],["Seltjarnarnes",64.1527,-21.988],["Seyðisfjörður",65.2598,-14.0049],["Siglufjörður",66.1505,-18.9096],["Skagaströnd",65.8233,-20.3006],["Stokkseyri",63.837,-21.0612],["Stykkishólmur",65.0743,-22.7303],["Stöðvarfjörður",64.8338,-13.8737],["Suðureyri",66.1296,-23.5268],["Svalbarðseyri",65.7459,-18.083],["Tálknafjörður",65.6274,-23.8249],["Varmahlíð",65.5532,-19.4475],["Vestmannaeyjabær",63.4401,-20.2786],["Vogar",63.9832,-22.3874],["Vopnafjörður",65.7541,-14.8295],["Vík",63.4188,-19.0055],["Álftanes",64.1056,-22.0202],["Ísafjörður",66.0727,-23.1194],["Ólafsfjörður",66.072,-18.648],["Ólafsvík",64.8959,-23.7084],["Þingeyri",65.8791,-23.4924],["Þorlákshöfn",63.8562,-21.3866],["Þórshöfn",66.1981,-15.3359]],"kinds":{"A":"Ciudad","B":"Pueblo","C":"Caserío","D":"Barrio","E":"Municipio o región","F":"Granja o casa","G":"Calle","H":"Edificio","I":"Monte","J":"Volcán","K":"Valle o cañón","L":"Isla","M":"Glaciar","N":"Acantilado","O":"Cueva","P":"Península o cabo","Q":"Playa","R":"Paso de montaña","S":"Bosque","T":"Paraje","U":"Cráter","V":"Cascada","W":"Lago","X":"Bahía o fiordo","Y":"Termas","0":"Mirador","1":"Camping","2":"Aeropuerto o pista","3":"Ferry","4":"Puente","5":"Parking","6":"Parque o reserva","7":"Golf","8":"Esquí","!":"Alojamiento","\"":"Comida","#":"Museo o cultura","$":"Atracción","%":"Iglesia","&":"Pileta o spa","(":"Central de energía","*":"Géiser","a":"Pueblo","b":"Municipio o región","c":"Monte","d":"Valle o cañón","e":"Glaciar","f":"Cueva","g":"Playa o arenal","h":"Campo de lava","i":"Paraje","j":"Cascada","k":"Lago","l":"Termas","m":"Río o arroyo","n":"Río o lago","o":"Bahía o fiordo","p":"Costa","q":"Túnel","r":"Aeropuerto o pista"}}
 Aðalmannsvatn	WP14?p
 Aðalvík	Xia*bL
 Æðey	LcB76/
@@ -10,7 +10,7 @@ Afréttarfjall	IO>jWA
 Akranes	B;wm/b
 Akurey	L8c^e|
 Akureyjar	LS68|l
-Akureyrarflugvöllur	2YV04r
+Akureyrarflugvöllur	rZ1W7
 Akureyri	AZ-GFB
 Akureyri Airport	2YV04r
 Akurfell	IPK@C,
@@ -73,7 +73,7 @@ Bakkafjall	I4,Qi:
 Bakkafjörður	Ca{?P(
 Bakkafjörður Airport	2aU/)Q
 Bakkaflói	Xe`_xF
-Bakkaflugvöllur	2+-e1*
+Bakkaflugvöllur	r+9G"
 Bakkagerði	CVag]4
 Bakkahöfði	PbqR{x
 Bakkaselsfjall	IX3}$J
@@ -128,7 +128,7 @@ Bleikitindur	I<7u@J
 Blöndulón	WO!M4-
 Blönduós	BY\Zs3
 Blönduós Airport	2Y:7~9
-Blönduóssflugvöllur	2Y:7~9
+Blönduóssflugvöllur	FYDz@/
 Blönduvatn	WNHztK
 Blönduvirkjun	(T67Wy
 Blue Lagoon	&29)5U
@@ -160,7 +160,7 @@ Brattháls	I1Pb*q
 Brautarholt	C5FP?EC\J:L}
 Brautarholt á Skeiðum	C5FP?E
 Breiðafjörður	XOytQq
-Breiðdalsflugvöllur	2FD<hH
+Breiðdalsflugvöllur	FFEHb&
 Breiðdalsvík	BFK@qh
 Breiðdalsvík Airport	2FD<hH
 Breiðamerkurjökull	M8rCtO
@@ -242,7 +242,7 @@ Dýnufjall	I[{Dde
 Earth Lagoon	&X|z}*
 Efstadalsfjall	I:Y=P-
 Efstadalsvatn	W_qL&+
-Egilsstaðaflugvöllur	2Q<4]?
+Egilsstaðaflugvöllur	rQcsz
 Egilsstaðir	BPnn?L
 Egilsstaðir Airport	2Q<4]?
 Eggin í Gleðivík	$CTuu%
@@ -427,7 +427,7 @@ Grettir	I5gN~m
 Grímsey	Cm)N}aLZ02Vy
 Grímsey á Steingrímsfirði	LZ02Vy
 Grímsey Airport	2m8HU\
-Grímseyjarflugvöllur	2m8HU\
+Grímseyjarflugvöllur	rn0W_
 Grímsfjall	IIbiQ1
 Grímsnes	J5e':t
 Grímsvötn	W=e%3a
@@ -547,7 +547,7 @@ Hengill	J6hn9*
 Héraðsflói	XZE{c[
 Herbjarnarfell	I6_:+^
 Herðubreið	INu]tE
-Herðubreiðarlindir	2O4_g8
+Herðubreiðarlindir	1O=a1(
 Herðubreiðarlindir Airport	2O4_g8
 Herfell	IS-@Xk
 Hergilsey	LTZnk1
@@ -598,7 +598,7 @@ Hólasunndalur	K[z6q(
 Hólmavatn	WF/P,[WFefZjWPE?a~WYw'7>
 Hólmavík	BZ^zDv
 Hólmavík Airport	2Z]9Kx
-Hólmavíkurflugvöllur	2Z]9Kx
+Hólmavíkurflugvöllur	r[6:s
 Hólmsvatn	WNXW*o
 Hólmur	I5Z{P(
 Hólskerling	IZ9G<}
@@ -607,7 +607,7 @@ Home Island	L(6=ba
 Home Rock	I(fuzN
 Hóp	WW!8xx
 Horn	IIKz:c
-Hornafjarðarflugvöllur	2;Prt(
+Hornafjarðarflugvöllur	r;vmT
 Hornafjörður Airport	2;Prt(
 Hornstrandir	6i/_eZ
 Hornvík	Xj~PfE
@@ -662,7 +662,7 @@ Húsafellsskógur	SDLMCW
 Húsavík	Bb+Do#XT"eoU
 Húsavík Airport	2`.cGe
 Húsavíkurfjall	Ib0KU\
-Húsavíkurflugvöllur	2`.cGe
+Húsavíkurflugvöllur	H`17hX
 Húsfell	I5OC+]
 Húshóll	IRhD^o
 Húshólsfell	IRo;MP
@@ -697,7 +697,7 @@ Icelandic Lava Show	$(%-^;
 Illagilsfjall	I[y!R?
 Illaver	TB\P+N
 Illviti	IRaG=t
-Ingjaldssandur	2b7p<F
+Ingjaldssandur	gbu+8
 Ingjaldssandur Airport	2b7p<F
 Ingjaldshnjúkur	I[CZZR
 Ingjaldur	I[UC'd
@@ -709,7 +709,7 @@ Innri-Sandhóll	I2et)#
 Innstidalur	Kj~CVD
 Írárfoss	V+TgB^
 Ísafjarðardjúp	XdA[pf
-Ísafjarðarflugvöllur	2bGNaq
+Ísafjarðarflugvöllur	rc//U
 Ísafjörður	BbhK11X^!4pL
 Ísafjörður Airport	2bGNaq
 Íshólsvatn	WR4R8W
@@ -749,7 +749,7 @@ Katla	J,e&.K
 Katlafjall	I^<!-S
 Keflavík	B4u~KP
 Keflavík International Airport	24W;il
-Keflavíkurflugvöllur	24W;il
+Keflavíkurflugvöllur	H4l-Nr
 Keilir	J3Z<G+
 Keilisnes	P5Mz3(
 Kelduárvatn	WD!d-2
@@ -988,7 +988,7 @@ Mývatn Airport	2YX![U
 Mývatn and Laxá	6[Ww,%
 Mývatn Nature Baths	&X|z}*
 Mývatn og Laxá	6[Ww,%
-Mývatnsflugvöllur	2YX![U
+Mývatnsflugvöllur	rZ0`<
 Nálhúshnjúkar	IG`|;T
 Námafjall	IY3*Q5
 Narfastaðafell	IY8K+,
@@ -1048,7 +1048,7 @@ Orustuhóll	I1lL6;
 Öxl	IIQL:8
 Öxney	TL~SHd
 Papey	LB!8S}
-Patreksfjarðarflugvöllur	2W>^T"
+Patreksfjarðarflugvöllur	FW8>b1
 Patreksfjörður	BX7pqR
 Patreksfjörður Airport	2W>^T"
 Pétursey	I)-n9U
@@ -1086,7 +1086,7 @@ Reyðarfell	IABKc(IMvx`*
 Reyðarfjörður	BKjmZ\
 Reyðarvatn	W?ME^1
 Reykárhverfi	BWdZwq
-Reykhólaflugvöllur	2U#/>+
+Reykhólaflugvöllur	FU$b|%
 Reykhólar	BTz`5b
 Reykhólar Airport	2U#/>+
 Reykholt	B8q@m-CCZf=u
@@ -1107,7 +1107,7 @@ Reykjarfjörður	XY%(;&X`DB+*Xg1#MR
 Reykjavatn	WH<zF]
 Reykjavík	A8-}nP
 Reykjavik Airport	27iMcn
-Reykjavíkurflugvöllur	27iMcn
+Reykjavíkurflugvöllur	H7nTEg
 Reykjavíkurhöfn	X8<'{+
 Reykjavíkurtjörn	D8%mn}
 Reynisdrangar	L'Z}r-
@@ -1143,7 +1143,7 @@ Sáta	I5~"lR
 Sátubarn	I5Z*51
 Sátur	IE:3GT
 Sauðafell	I6N5L;
-Sauðárkróksflugvöllur	2[4mNo
+Sauðárkróksflugvöllur	F[FH]-
 Sauðárkrókur	B[OdP,
 Sauðárkrókur Airport	2[4mNo
 Sauðárvatn	WDzffb
@@ -1154,7 +1154,7 @@ Selfell	I1}5jOIbFS0s
 Selfjall	I4)RgxIPqX|u
 Selfoss	B3Q!iFV\oG>h
 Selfoss Airport	23@E9P
-Selfossflugvöllur	23@E9P
+Selfossflugvöllur	r3U@$
 Seljafell	IHo'Sv
 Seljafjall	Iez5#@
 Seljalandsfoss	V,FuMJ
@@ -1165,7 +1165,7 @@ Selvallavatn	WImh42
 Selvatn	W7%r7t
 Seyðisfjörður	BPj?%#Xa?P8o
 Síðujökull	M8/#"y
-Siglufjarðarflugvöllur	2d1%r@
+Siglufjarðarflugvöllur	rdwP_
 Siglufjörður	BdNB&,
 Siglufjörður Airport	2d1%r@
 Siglunes	PeIlB,
@@ -1301,7 +1301,7 @@ Stórhæð	IUy&YV
 Stórhöfði	I5M8A\
 Stóri Geysir	*;q'T$
 Stóri-Hrútur	I2?q"z
-Stóri-Kroppur	2Bu{dT
+Stóri-Kroppur	FC+ni~
 Stóri-Kroppur Airport	2Bu{dT
 Stóri-Krummi	IX'/Rk
 Stóri-Leppir	I@USF&
@@ -1317,7 +1317,7 @@ Strokkur	*;n`J@
 Strútsfoss	VHbA20
 Strútur	IEN,Dv
 Stykkishólmsbær	BL`8<L
-Stykkishólmsflugvöllur	2L=f-`
+Stykkishólmsflugvöllur	rLr2W
 Stykkishólmur	BL`8<L
 Stykkishólmur Airport	2L=f-`
 Súðavík	CaeF'?
@@ -1400,10 +1400,11 @@ Theistareykir Geothermal Power Plant	(^d?fA
 Þórisvatn	W;-%WG
 Þorlákshöfn	B1eD5K
 Þorláksstaðafell	I0'M8G
-Þórshafnarflugvöllur	2e{~+\
+Þórshafnarflugvöllur	rfmld
 Þórshöfn	BeSH[I
 Thorshofn Airport	2e{~+\
 Þorskafjörður	XWA\Xc
+Þórsmörk	K.2Eyg
 Þórsnes	PL,,~{
 Þórufoss	V:`u`W
 Þórunnarfjöll	I]lSvG
@@ -1504,7 +1505,7 @@ Veigastaðir	CZ*X\&
 Vellir	C4U2h;
 Vestfirðir	P_,Jj*
 Vestmannaeyjabær	B(R3LX
-Vestmannaeyjaflugvöllur	2(3iAV
+Vestmannaeyjaflugvöllur	r(;F&
 Vestmannaeyjar	B(R3LX
 Vestmannaeyjar Airport	2(3iAV
 Vestmannaeyjavöllur	7(Lp:k
@@ -1543,7 +1544,7 @@ Vogar	B4SNR7CXneR~
 Vogar á Vatnsleysuströnd	B4SNR7
 Vogar við Mývatn	CXneR~
 Vök Baths	&Qf2OP
-Vopnafjarðarflugvöllur	2Zzw`u
+Vopnafjarðarflugvöllur	HZxm&$
 Vopnafjörður	B[cw>=X]3yHJ
 Vopnafjörður Airport	2Zzw`u
 Vörðufell	I/mx_BI6]HVT
@@ -1555,8 +1556,6 @@ Ylströndin í Nauthólsvík	Q7XViO
 Ytra-Deildarvatn	Wi|y(-
 Ytri-Hágangur	I^^!uo
 Ytri-Selbunga	IX@7WE
-07/25	2d3J|0
-08/26	2bJ0;.
 1. Stopp	09R<:+
 10	8LIza/
 10 km braut Selárdal	8\Xz!(
@@ -1806,8 +1805,7 @@ Alfred's Studios	!8-}pD
 Álftavatnsgata	i6/A#
 Álftavatnshæðir	iPTpR
 Álftavatnslækur	mb/mh
-Álftaver	2*e.xtb*>Tp
-Álftaver Airport	2*e.xt
+Álftaver	b*>Tp
 Álftaversgígar	0*lMNx6*9@o9
 Álftavíkurfjall	cT'y_
 Álftavötn	W2\'4s
@@ -2030,7 +2028,6 @@ Arnarvatn	W2h.6FWTL."}WV&yV[WVDeDyWWU:`|WX.6cjWXpo[]
 Arnarvatnsá	mX`^g
 Arnarvatnshæðir	iIsEU
 Arnarvatnsheiði	iIiB`
-Arnarvöllur	23g+&w
 Árnaskriðugil	dEzC"
 Árnastaðafjall	cRnw@
 Árnastaðalækur	mTLpj
@@ -2056,8 +2053,6 @@ Arneyjarsund	pNP3(
 Arnfinnsfjall	Ic_JZ&
 Arngarðshólar	iX!_a
 Arngerðareyrarháls	i_>5\
-Arngerðareyri	2_#HdU
-Arngerðareyri Airport	2_#HdU
 Arngrímstjarnarhólar	iD"9o
 Arnheiðarstaðaháls	iN^p^
 Arnhólavatn	WC++jd
@@ -2399,8 +2394,6 @@ Bægisá	mYFTn
 Bægisárdalur	dZ'Ti
 Bægisárhnjúkur	IY%-r9
 Bægisárkirkja	%YsY;>
-Bæir	2c@|/S
-Bæir Airport	2c@|/S
 Bæjadalur	dd:4>
 Bæjafjall	cd24{
 Bæjahlíð	ic{49
@@ -2754,11 +2747,6 @@ Bessastaðasund	p7$8A
 Bessastaðatjörn	W7F,)j
 Bessastaðavötn	WMb,rI
 Bessastaðir Guesthouse	!Rmz\m
-BI07 Litli Oddi	20wL;H
-BI10 Leirvogsvatn	29<spz
-BI21 Stíflidalsvatn	2:;!oV
-BI50 Stórabót	20RbJ>
-BI74 Traðarland	2-n/I/
 Biang Reykjavik	"85f)|
 Biblioteka Szkoły Polskiej w Reykjaviku im. Janusza Korczaka	#76&jB
 Bifröst	H[YJ.#
@@ -2813,7 +2801,6 @@ Bitra	i64>B
 Bitrufjörður	XUap]2oU|=6
 Bitruháls	iVd<k
 Bitrulönd	iQo:f
-BIVN Vatnsnes	25\uT&
 Bjallahraun	h4.F<h6LK;
 Bjallalækur	m3_F7
 Bjálfafell	ID~n5F
@@ -3801,8 +3788,7 @@ Dagmálaás	i\%]~
 Dagmálaskarð	igHnjij=1K
 Dagmálatjörn	W:paoe
 Dagmálavík	o`R=s
-Dagverðará	2ED]qH
-Dagverðará Airport	2ED]qH
+Dagverðará	mEd+(
 Dagverðardalsá	m[r5Cmcn:Q
 Dagverðardalur	Kb""H@Kb}f&Qd\$5R
 Dagverðarnes	iO94M
@@ -4382,8 +4368,6 @@ Einbúi	IX0eT,I[nZf7I]9|;LIhB=]1IjKkp@
 Einfætingsgil	dVK<Q
 Einholt Apartments	!8$Tb$
 Einholtslækur	m;IF?
-Einholtsmelar	2:@QC,
-Einholtsmelar Airport	2:@QC,
 Einhyrningsaxlir	i/^Q}
 Einhyrningsgil	d/6L5
 Einhyrningshamrar	i/rR1
@@ -5196,14 +5180,12 @@ Flúðagil	d:(Fr
 Flúðaselið	!7(FB6
 Flúðatún	a8#E_
 Flugabrúnir	iV5z+
-Fluggarðar	27s3BN
 Flugbraut	iX")#
 Flugbrautin	pEf%,
 Flugumýrarkirkja	%Wjl2D
 Flugustaðadalur	dA@q.
 Flugustaðajökull	M@|2Ey
 Flugvöllur	i[yK.
-Flugvöllur Látrar	2iqX"4
 Fluss mit Smaragd Grünem Wasser	0Rbu<X
 Flyðrubekkjargil	dd=R{
 Flying Viking Guesthouse	!8-Hr7
@@ -5246,7 +5228,6 @@ Fornuréttarsandur	g2>GR
 Forsaela apartmenthouse	!8*2?{
 Forsæludalskvíslar	mNVI-
 Forsæludalur	dR]Ft
-Forsæti	21W<o#
 Forsetinn	"8+KP.
 Forvaðavík	XbK0^f
 Forviðará	mJ;r.
@@ -5869,7 +5850,6 @@ Geitagil	dX,'>
 Geitahjalli	iK;ng
 Geitahlíð	I2#9?0ibh;^
 Geitakarlsvötn	Wc3Zk0
-Geitamelur BI04	21.0|K
 Geitará	mWT8ZmYns=m]`<g
 Geitárdrag	iZXZX
 Geitarey	TL:j:y
@@ -5973,7 +5953,6 @@ Gestsstaðaborg	iY1;Z
 Gestsstaðavatn	W2A,F>
 Geysandasund	pM^4_
 Geysárdalur	dNzwI
-Geysir Airport	2;c|-6
 Geysir Center	H;gvqS
 Geysir hverasvæði	*4xT=]
 Geysirófa	ndsn+
@@ -6523,7 +6502,6 @@ Grímsstaðadalur	dYQg.
 Grímsstaðaheiði	iZb_[
 Grímsstaðakerling	IY8Yy*
 Grímsstaðamúli	ID_h5B
-Grímsstaðir	2Y+]L?
 Grímstunga Guesthouse	!Y8LKv!ZEl5G
 Grímstunguheiði	iQIG@
 Grímsvogur	oL`3&
@@ -6777,8 +6755,6 @@ Gunnarsgil	d@l<e
 Gunnarsgróf	i]!Zw
 Gunnarshellir	f10W{
 Gunnarshólmalæna	n.)H2
-Gunnarsholt	21]OyV
-Gunnarsholt Airport	21]OyV
 Gunnarsholtsveita	i1cFO
 Gunnarssonavatn	WIgK-+
 Gunnarsstaðaá	mK[8P
@@ -7149,7 +7125,6 @@ Háaleiksmúli	IG?Q'P
 Háaleiti	iUWCDp0?<M
 Háaleitisforir	p0w<9
 Háaleitisfoss	VE$!5KVWc[Ri
-Háaleitishlað	24FlX!
 Hálffari	iXa&x
 Hálfdán	IYG0GF
 Hálfnaðarhúsmýri	n2`>r
@@ -7188,7 +7163,6 @@ Hálsaheiði	I>Q0'"
 Hálsahreppur	bD'?m
 Hálsalækur	mWhkk
 Hálsamýri	nOnjq
-Hálsanes BI02	2<g/(F
 Hálsar	6CX.E-IT)4DBiN~ysifce)p7yiD
 Hálsasveit	bDZ?4
 Hálsavatn	Wj0Ye\
@@ -7402,7 +7376,6 @@ Haukadalskirkja	%<.SZ{
 Haukadalsskógur	S<>fC?
 Haukadalsvöllur	7;jXKK
 Haukadalur	KLC*iFK^/}q4d7.Gw
-Haukadalur BI06	247[Fp
 Haukafell	1<UZdm
 Haukafellsfjall	c=4k;
 Haukafellsheiði	I=*Ll&
@@ -7572,7 +7545,6 @@ Heitaklof	i3@OK
 Hekla caldera	U4h5~=
 Hekla Restaurant	"7}&>H
 Hella	idN\f
-Hella Airport	219<m1
 Hella Gaddstaðaflatir	11,3AN
 Hellagata	iHs6s
 Hellan	I3K9'j
@@ -7674,7 +7646,6 @@ Hellrabót	pWwyZ
 Helluá	mN-7RmV`MM
 Hellufell	cVEK\
 Hellufjall	IGs06(cJE9YcY:/X
-Helluflugvöllur	219<m1
 Hellufoss	V=&K$r
 Hellugil	dC`@D
 Hellugnúpsá	mWkZJ
@@ -8217,7 +8188,6 @@ Hólahraun	T2nQr`
 Hólahreppur	bZ'P!
 Hólakantur	p}PY&
 Hólakirkja	%S+1?7%[8u~9
-Hólakot	266Fz0
 Hólakotsbót	p4\2[
 Hólalækir	mY<p7
 Hólalækur	m-PHxm4-WpmFj)8mIT-lmNml!
@@ -8303,7 +8273,7 @@ Hólmsárbotnar	T2"K9I
 Hólmsárfoss	V.O}IN
 Hólmsárlón	W1`3&"
 Hólmsfljót	m,~FE
-Hólmsheiði	27E}0l
+Hólmsheiði	i7H:h
 Hólmshlíð	S6^+Nn
 Hólmshraun	T6^m`-TGeFq!
 Hólmskíll	n;OkU
@@ -8452,7 +8422,6 @@ Höskuldsvík	oeH]P
 Hostel Fjordur	!6B(3a
 Hostel Laugarvatn	H9estB
 Hostelling International Iceland	!8/+nz
-Hot Cargo Ramp	24D:2C
 Hot Pot	WZ@JI#
 Hot Spring	Y6)"(~
 Hot spring	Y6KR&d
@@ -8603,8 +8572,6 @@ Hrafnseyjarstrengur	pT82C
 Hrafnseyrará	m]>-m
 Hrafnseyrarhlíð	i\Y-9
 Hrafnseyrarkirkja	%[o6A:
-Hrafnseyri	2[jqp^
-Hrafnseyri Airport	2[jqp^
 Hrafnsgerðisá	mNnqV
 Hrafnsgerðiskíll	nPFp|
 Hrafnshjalli	iKro8
@@ -8782,9 +8749,7 @@ Hrísatjörn	W`1)=6
 Hrísatóarstígur	i4`7B
 Hrísbrekknafoss	V@_kz>
 Hrísey	6U8!.?LBD^>JLN|@`%TE`c6BTKS?~~TM!*P\TM?8&S
-Hrísey Airport	2`xxO|
 Hríseyjarflaga	TKS@!b
-Hríseyjarflugvöllur	2`xxO|
 Hríseyjarhólmi	TN6?kz
 Hríseyjarkirkja	%`b8`B
 Hríseyjarklettur	TN0TwW
@@ -9010,8 +8975,6 @@ Húsadalsfjall	IL)H99
 Húsadalsvatn	WZs)%@
 Húsadalur	K.#?#gKYtaSHK\sH?[Kad!$}Ke(R%ZKfj+J3dFF;qdWpEod\$5.
 Húsafell	1DD"ptI1`Vwl
-Húsafell Airport	2DEcf'
-Húsafellsflugvöllur	2DEcf'
 Húsafellskirkja	%D;.^o
 Húsafellsvöllur	7DAh~I
 Húsagil	dA:>'dE.?C
@@ -9232,8 +9195,7 @@ Hverahnúkur	IC!cph
 Hverastrýtur	6]B|AO
 Hverasvæði	*4xT=]
 Hveratunga	I^Y~0W
-Hveravellir	2HQ*mWJE\Og;YH&H\m
-Hveravellir Airport	2HQ*mW
+Hveravellir	JE\Og;YH&H\m
 Hveravík	XZFr6wX_ZjMm
 Hverfandi	IWS.q-
 Hverfell	6XHGzU
@@ -9305,7 +9267,6 @@ Hvolsdalur	dS`9x
 Hvolseyjar	i(eN0
 Hvolsfjall	ISR<P6
 Hvolsmælir	IV3G3%
-Hvolsvöllur Airport	2/Jp~C
 Hvolsvöllur Camping Grounds	1/DCv:
 Hvönn Restaurant	"7aYhU
 Hvopusund	pFix9
@@ -9873,8 +9834,6 @@ Kaldárhnjúkur	I\s?-~
 Kaldárhöfði	I7lJo*
 Kaldárholtslækur	m4kDO
 Kaldárhraun og Gjárnar	65Dkv_
-Kaldármelar	2F.(m&
-Kaldármelar Airport	2F.(m&
 Kaldárós	XE>Yz^
 Kaldártungur	iWbqL
 Kaldárvatn	WbK"QD
@@ -10029,9 +9988,7 @@ Kapusínaklaustur	%Kog#8
 Kárafell	IIv'n4
 Kárahnjúkar	IJBoL,
 Kárasker	T8Dr{@
-Kárastaðaflugvöllur	2AXH_:
 Kárastaðahlíð	i:s>m
-Kárastaðir Airport	2AXH_:
 Káratindur	I6:zp8
 Káravatn	WAcaP8
 Kárdalur	dSAFm
@@ -10169,7 +10126,7 @@ Kerlingardalur	KWT\jId(bPf
 Kerlingardyngja	iSzbf
 Kerlingarey	LAYa?'
 Kerlingarfjall	IIm"e`IIrn|BISuYK{
-Kerlingarfjöll	1D$NT12DPIcM6BkI%3I1eF2y
+Kerlingarfjöll	1D$NT16BkI%3I1eF2y
 Kerlingarfjörður	XWlXJ2
 Kerlingarflatir	iB.La
 Kerlingargil	d0)Q_dXG6>
@@ -10913,12 +10870,9 @@ Króksá	mSRA8
 Króksbjarg	N`DPSs
 Króksfell	c]t9?
 Króksfjall	IR]'V?
-Króksfjarðarnes Airport	2UN,4W
 Króksfoss	V+<7g.
 Króksgil	d0JSF
 Krókspollur	W697@n
-Króksstaðamelar	2Pwh^`
-Króksstaðamelar Airport	2Pwh^`
 Króksvatn	WG]_i#
 Króktúnsgil	d0yGE
 Króktúnshraun	h5&F{
@@ -11835,7 +11789,6 @@ Litla-Blesamýri	i1dJT
 Litla-Bót	iRc[~
 Litla-Brákarey	L@hywE
 Litla Breiðavatn	W7H|FM
-Litla-Brekka BI46	2ACd)J
 Litla-Brimillátur	TN9!CM
 Litla-Brunnavatn	W>S\IP
 Litla Eldborg	I1_>1k
@@ -12194,8 +12147,6 @@ Magnúsarlundur	66\;5@
 Mai Thai Bistro	"8'k7?
 Maika'i	"83hd{
 Main Building	H8"W:Z
-Main Terminal Apron	24is[]
-Maintenance Apron	24g&k/
 Majó	"Z/*<t
 Makki	i_*Zs
 Makona	"8-Hv@
@@ -12337,8 +12288,7 @@ Melakriki	p:56(
 Melakvísl	mMb>f
 Melalækur	m,rVQm-lRB
 Melamýri	n32?I
-Melanes	1Tu=,!2V]V/wiLzp/
-Melanes Airport	2V]V/w
+Melanes	1Tu=,!iLzp/
 Melanesdalur	KTmG\G
 Melar	iPX\u
 Melar Guesthouse	!gk-%c
@@ -12523,7 +12473,6 @@ Miðgil	d?0>QdENs"dRVUzdU#_JdUSO$dUmVvdX;x<de{^E
 Miðgjáin	iG+t>
 Miðgötulágar	iVD66
 Miðgötumúli	iN^iP
-Miðgrund	2YNo_'
 Miðheiðarborg	iWb:/iXO9[iYA9%
 Miðheiðargarður	i_a\C
 Miðheiðargötur	i2uFA
@@ -12725,14 +12674,12 @@ Móar	D1hh!|D6tk*piR\t/iV-\5iY8dSib.\q
 Móar Cottages	!;kU:Q
 Móavatn	WU86zd
 Móbergsfoss	VUQh:F
-Módelflugvöllur	21bp0M
 Móði	J,x';;
 Móðir Jörð	HOEs"j
 Móðólfsfell	IUem@0
 Möðrudalsfjallgarður eystri	IRlZ25
 Möðrudalsfjallgarður vestari	IRR|0=
 Möðrudalsheiði	iU}jj
-Möðrudalur	2SS4IA
 Möðrudalur Camping	1S;Sw8
 Möðrufellsfjall	IVQwdJ
 Möðruvalladalur	dUjVk
@@ -12898,8 +12845,6 @@ Múlakinn	ijj1'
 Múlakirkja	%VEu8]
 Múlakolla	Ibq^sB
 Múlakollur	IA[1ds
-Múlakot Airport	2.XpA'
-Múlakotsflugvöllur	2.XpA'
 Múlakotsheiði	i.{I(
 Múlakvísl	m*zQ,m4{c{
 Múlalækur	m5%cp
@@ -13428,7 +13373,6 @@ Nörlur	LNUKzd
 Nornahraun	TH]+Cz
 Norröna (Smyril Line)	3Pq]XV
 Norska húsið - Byggðasafn Snæfellinga og Hnappdæla	HLfJvi
-North Apron	2YTM>C
 North Aurora Guesthouse	!ZyNNY
 North-Inn Guesthouse and Cabin	![S{Kj
 North Mountain View Suites	!YLe*u
@@ -13557,7 +13501,6 @@ Oddsstaðahlíðar	iA%>M
 Oddsstaðalækur	mOv@K
 Oddsstaðalón	km4d;
 Oddstaðatunga	iA6?F
-Oddsstaðir Airport	2l8NCK
 Oddsvík	oA-rn
 Öðulbrúará	m4/Wc
 Öðulbrúarárbotnar	i4FW1
@@ -14278,10 +14221,8 @@ Reykjakvísl	m_f\o
 Reykjamelar	iOux?
 Reykjamörk Camping ehf.	!4{(]+
 Reykjanes	iUi6Ziaq=]
-Reykjanes Airport	2_:7g.
 Reykjanes Guesthouse	!1@Y(v
 Reykjanesfjall	cV`6k
-Reykjanessflugvöllur	2_:7g.
 Reykjanesgrunn	p(Y1o
 Reykjanesskagi	i1(3'
 Reykjanesströnd	ib%=`
@@ -14290,7 +14231,6 @@ Reykjará	mM1ip
 Reykjarfjarðará	mY8-#ma<;%
 Reykjarfjarðardalur	KXVV%jd_:4kda/;>
 Reykjarfjarðarfjall	caC;u
-Reykjarfjarðarflugvöllur	2f^c_h
 Reykjarfjarðarháls	i_L4\if{7@
 Reykjarfjarðarskarð	iXL-+
 Reykjarfjörður	X_5#kq
@@ -15101,7 +15041,6 @@ Simbahöllin	H^INah
 Símonarhöfði	PC10y+
 Símonarsker	I2eB[j
 SIND gallery	#87}y(
-Sindrason Domestic	29R0SZ
 Sindri	I0^8~$
 Sinuhólmi	LPy~=s
 Sionyfoss	V2]jEw
@@ -15242,8 +15181,7 @@ Skálarlækur	mMEk`
 Skálarvatn	W^F>RD
 Skálastraumur	pNt4I
 Skálatjörn	WJJz>"
-Skálavatn	27M@y1WEH&*K
-Skálavatn Airport	27M@y1
+Skálavatn	WEH&*K
 Skálavík	Xa^-E^XlKBxV
 Skálavíkur	pINy)
 Skálavíkurá	mb<Yy
@@ -15621,9 +15559,7 @@ Skógarströnd	bKv4Q
 Skógartindar	I?c/TK
 Skógartögl	i:(@2
 Skógasafn	H*I8!I
-Skógasandsflugvöllur	2*7OYb
 Skógasandur	g)kL@
-Skógasandur Airport	2*7OYb
 Skógavatn	WBC`a!
 Skógdalsá	mK't!
 Skógdalsfjall	IJ_eG'
@@ -15844,7 +15780,6 @@ Sléttafell	I/ZiI>I4l>5HIBZBqkIV\=:UcKWA[
 Sléttafellskvísl	mBl?r
 Sléttafjall	cI|;-
 Sléttahlíð	ig`2_
-Sléttan BI24	23[-PQ
 Sléttaneshyrna	I^_fH{
 Sléttárdalur	dUxH^
 Sléttaskarð	iC6ML
@@ -16124,7 +16059,6 @@ Sótahnjúkur	Iaf.Ti
 Sótatindur	IU`(Mo
 Sóteyjardalur	d[}6p
 Soup Station	"8!XWU
-South Apron	2YMp|E
 South Central Guesthouse	!4WK=t
 South West Guesthouse	!4v:yk
 Space Capsule Hostel Árblik & Camping	!KLWiC
@@ -16165,7 +16099,6 @@ Spræna	iYV2a
 Sprekahlíð	iNGq-
 Sprekalón	W4{}DP
 Sprengisandur	gEPUq
-Sprengisandur airstrip	2CE(6~
 Sprettur-Inn	"Z&x;6
 Sprunguhraun	TR&#Qc
 Srákavað	i]%[[
@@ -16341,8 +16274,7 @@ Steinanesháls	i[>-'
 Steinárháls	iS]JK
 Steinártungur	iE$r8
 Steinás	D4DTi=iD=:(
-Steinasandur	28VvK>
-Steinasandur Airport	28VvK>
+Steinasandur	g95h$
 Steinatjörn	W7>)c,WBFA:*
 Steinatungugil	d+uJd
 Steinaxlargil	d`"XV
@@ -16530,8 +16462,6 @@ Stóra-Gimburey	LT/#3S
 Stóra Grábrók	JE|Y&^
 Stóra-Grjótá	m=nEV
 Stóra-Hofsgata	i5mEx
-Stóra-Holt	2Sp/O?
-Stora-Holt Airport	2Sp/O?
 Stóra-Hrauná	mT9x7
 Stóra-Hrísey	TL8*_gTN2li\
 Stóra-Hríseyjarflaga	TN4'z]
@@ -17149,8 +17079,7 @@ Svínadalskvíslar	m.jU8
 Svínadalslækur	m_oqV
 Svínadalur	K:{yvJKjzbl@RQq6Pmd>q:pdLD>`dL~?(dN[u=dW4GG
 Svinafell	14Jm`'
-Svínafell	2=Eki9IS=YOUIaHo-0cJ(t)
-Svínafell Airport	2=Eki9
+Svínafell	IS=YOUIaHo-0cJ(t)
 Svínafellsá	m4\`@
 Svínafellsdalur	dW!ug
 Svínafellsfjall	c4_`}
@@ -17163,7 +17092,6 @@ Svínafossá	mK>6Z
 Svínagil	dIG=-dTKVW
 Svínagilshryggur	II<MHO
 Svínahnjúkur	I[[9o~
-Svínahöfði BI59	23~DVZ
 Svínahraun	T5jGn6h=6Dy
 Svínahraunsbarmur	i6}9:
 Svínahraunsbruni	i6:<d
@@ -17456,7 +17384,6 @@ Tempó	"8.o;W
 Tengi	H7G_v>
 Tengur	ia,[9
 Teni	"Y\%v*
-Terminal Remote East Apron	24is\o
 Teygjur	i`neTicjb_
 TGI Fridays Smáralind	"8(B3p
 Thai Cuisine House	"85f)o
@@ -17695,8 +17622,6 @@ Thor Ship	H5~:8Z
 Þórishólmi	LM-OF!
 Þórishornsdalur	Kj=VBK
 Þórisós	n=.Q;
-Thorisos Airstrip	2<gLaY
-Þórisósvöllur	2<gLaY
 Þórisstaðagil	d7NC9d\iWT
 Þórisstaðakvísl	mImk~
 Þórisstaðalækur	mK.n8
@@ -17751,8 +17676,7 @@ Thorli beach	Q1|[$y
 Þórshöfn Camping	1eTalN
 Þorskafjarðará	mZ57c
 Þorskafjörður	oW^6V
-Þórsmörk	2.%d+l6d=h@_
-Þórsmörk Airport	2.%d+l
+Þórsmörk	6d=h@_
 Þórsmörk Langidalur	1-yVkz
 Þorsteinsdalur	dZr`8
 Þorsteinshólmi	T6:ibw
@@ -18006,7 +17930,6 @@ Thorli beach	Q1|[$y
 Þykkvabæjarklausturskirkja í Álftaveri	%)w]bD
 Þykkviskógur	i_Id#
 Þyrilsey	L=;r5z
-Þyrlupallur Landsspítala Háskólasjúkrahúss	27ZFz`
 Tian Chinese Restaurant	"7o+I}
 Tíðagata	i3M=?iAa:9iD&>#
 Tíðagötuhjalli	igG2w
@@ -18368,8 +18291,6 @@ Tungskjól	I/y(Wd
 Tunguá	m6!@%m?J?CmHimxmKL=(mO~7/mS3GUmTAm$mY'AymY.osm[9//m`k.1mb*,Gmc#d\mc-.bmcgkrmd:]`mfViSmkB1,
 Tunguárfell	IH$5W|
 Tungubakkafjall	IY9a>e
-Tungubakkaflugvöllur	28xCN?
-Tungubakkar Airport	28xCN?
 Tungubótargil	dBXoE
 Tungubrúnir	iV^M7iZL51
 Tungudalsá	mIiu^mNcud
@@ -18379,7 +18300,6 @@ Tungudalur	KWpDOmKY#E#WKa9<xTKdHR=ZKjT*Z`dIruzdNyu>dTPO|dXQ:gd`:Ol
 Tungueyjar	LM}Pi.
 Tungufell	IIWD;JIK./l>I]lP:|cP'[U
 Tungufellsá	mP.[B
-Tungufellsflugvöllur	2:{n&i
 Tungufellskirkja	H;8"|`
 Tungufellskjálki	iUw[,
 Tungufjall	IWU+7gIX'cCLIY&8qWI^8f?dIaK*%}cJ@:dcW=Z)c^&O0
@@ -18726,7 +18646,6 @@ Varðeldalaut	T7#uP:
 Varðgjárvötn	WZ!~|?
 Varir II	D6G;CV
 Varmá	m5\>cm8j;(
-Varmahlíð Airport	2WB)@e
 Varmahlíðardalur	d+0J)
 Varmahlíðarskóli	HW8x\+
 Varmalækjarmúli	IA{Bw"
@@ -18855,8 +18774,7 @@ Vatnsleysuheiði	i556q
 Vatnsleysuströnd	b5U6:
 Vatnsleysuvík	o5b7%
 Vatnsmelar	i]+\@
-Vatnsnes	0Y|J{x25]?:,Pd0J,riW\A*
-Vatnsnes Airport	25]?:,
+Vatnsnes	0Y|J{xPd0J,riW\A*
 Vatnsnesáll	pVW?5
 Vatnsnesfjall	cW>A_
 Vatnsnesvík	o5'46
@@ -19230,7 +19148,6 @@ Vigidísarhús	H6D'#Q
 Víggirðing	iVB]E
 Vigtin bakhús	"(VpI}
 Vík	p'pE{pOu:`
-Vík Airport	2(.!~5
 Vík Apartments	!($.|i
 Vík Camping	1('+%>
 Vík HI Hostel	!(/;#G
@@ -19240,7 +19157,6 @@ Vikin Kaffihús	"8=&\^
 Víking bjór	"Z>>B.
 Viking café	1:U!4%
 Viking Cottages & Apartments	!Z!/LB
-Viking Heliskiing	2d#*zd
 Viking Kebab	"7@i'W
 Viking Rolf something	H[]7^8
 Viking wax museum	H(VHa)
@@ -19269,7 +19185,6 @@ Víkurdalur	dTu=u
 Víkurfjall	cZVK(
 Víkurfjara	Q'x.o"
 Víkurflóð	W/y]]=
-Víkurflugvöllur	2(.!~5
 Víkurfoss	VSn;/K
 Víkurgerðisá	mHxx8
 Víkurgil	dIy-U
@@ -19674,6 +19589,8 @@ Yxná	m5-YO
 Yxnároddar	I4N2I'
 Zoei's Place	!8)urU
 Zorbian	"84gEG
+07/25	2d3J|0
+08/26	2bJ0;.
 17. Júnítorg	G6{GH$
 2.Gata v/Rauðavatn	G7JAW&
 3.Gata v/Rauðavatn	G7C0:R
@@ -19911,6 +19828,8 @@ Aldinmörk	G4mUO%
 Álftatjörn	G4<lR^
 Álftavatn	F,=L1N
 Álftavatni	HGFSuH
+Álftaver	2*e.xt
+Álftaver Airport	2*e.xt
 Álftaversafréttur	F-s*Q?
 Álftavík	F5]f]iFSP}%GG1cnTc
 Álfthreppingaafréttur	FEbEo4
@@ -20097,7 +20016,7 @@ Arnartangi	G8anrs
 Arnartunga	FFmtE(
 Arnarvatnsheiði	FHzxE"FIlQA;FJ*Ti,FJ0L~%
 Arnarvík	G1eQJW
-Arnarvöllur	G4sfPd
+Arnarvöllur	23g+&wG4sfPd
 Árnastaðir	FRZ>cS
 Árnastígur	G1XaAB
 Árnatún	GL^-_q
@@ -20112,6 +20031,8 @@ Arndísarstaðir	FYDU^f
 Árnesingabúð Cottages	H7\EnH
 Arneyjum	HN9!/g
 Arngeirsstaðir	F/(3uT
+Arngerðareyri	F^_%oN
+Arngerðareyri Airport	2_#HdU
 Arngrímsgata	G8']z|
 Arngrímslundur	F5w_e5
 Arngrímsstofa	H_UZky
@@ -20425,9 +20346,10 @@ Baðhús - Kyndistöð	H5w(uA
 Baðsvellir	G1Q(=r
 Bæðraborg	FX-cQ;
 Bæheimar	FB^r(]
-Bæir	D7OH6L
+Bæir	D7OH6LGc-`,g
 Bæir 1	Hc*~SQ
 Bæir 2	Hc*/)S
+Bæir Airport	2c@|/S
 Bæjarás	F[=pgUG8bEsFG9)>LqGaxk/}Gk"bVO
 Bæjarbraut	G/EBYmG6xXZg
 Bæjarbrekka	G7,3_W
@@ -20724,6 +20646,11 @@ Beykidalur	G45hOo
 Beykihlíð	G7cp*/
 Beykilundur	FYu~bb
 Beykiskógar	F2~GO}G<)0OH
+BI07 Litli Oddi	20wL;H
+BI10 Leirvogsvatn	29<spz
+BI21 Stíflidalsvatn	2:;!oV
+BI50 Stórabót	20RbJ>
+BI74 Traðarland	2-n/I/
 Biðsvæði leigubíla	54uV^5
 Bifröst Sjónarhóll	FEo\pR
 Bílastæði	5Z#:#X
@@ -20814,6 +20741,7 @@ Bitá	G.^[:1
 Bitra	F3i_?7FZOj1A
 Bitrugerði	FZKoH>
 Bitruháls	G7XI^{
+BIVN Vatnsnes	25\uT&
 Bjallabrún	F3}8=-
 Bjalladalur	F3DN.5
 Bjallasel	F3DN.$
@@ -21630,6 +21558,7 @@ Daggarlundur	GYv}D_
 Daggarvellir	G5~:9a
 Dagmálaborg	FWR$9%
 Dagsbrún	GV]lt^
+Dagverðará Airport	2ED]qH
 Dagverðareyri	F[s)a5
 Dagverðargerði	FS<,Pc
 Dagverðarnes	F2M{W~F@XZHQ
@@ -22112,6 +22041,8 @@ Einhamar	F2i.[TFXPpR6
 Einhella	G5j9};
 Einhóll	H[F"Vo
 Einholt	F2l7y.F3n0d)F;%A,;FD',tyFZ+;CDFZJ!AcG6FdETG8!erHG9nh*%GBqf2`
+Einholtsmelar	2:@QC,
+Einholtsmelar Airport	2:@QC,
 Einiberg	G6H-Xk
 Einidalur	G46Yz>
 Einifell	FD^B3S
@@ -22829,6 +22760,7 @@ Flúðarholt	F:Ux"W
 Flúðasel	G7(9+]
 Flúðir	FR8wy"
 Fluga	F[7kz2
+Fluggarðar	G7suUv
 Fluggarðar skýli	G7tLRh
 Flugbjörgunarsveitin í Reykjavík	H7mp4N
 Flugbjörgunarsveitin Reykjavík	H7mHNA
@@ -22857,6 +22789,7 @@ Flugvallarvegur	G4lU9[G4}z/wG7n,a{G8"Y&^GQ(\*0Gd,{qr
 Flugvallavegur	GLB_XsGbBU77
 Flugvellir	G4mFc*G6&2EW
 Flugvöllur	F(2j_>FVGb!F
+Flugvöllur Látrar	2iqX"4
 Flugvöllur -spilda	F7b~Z,
 Flugvöllurinn	Hd$t"!
 Flyðrugrandi	G81^'p
@@ -22905,7 +22838,7 @@ Fornustekkar	F;h+`v
 Fornustekkar II	F;oJ7A
 Forsæludalskvíslar	FMeX]*
 Forsæludalur	FQfa5G
-Forsæti	F-jAmEG[Bh=)
+Forsæti	F-jAmEG1e_J$G[Bh=)
 Forsæti 1	F1eDzb
 Forsæti 2	F1f6F`
 Forsæti 3	F1eDzl
@@ -23312,6 +23245,7 @@ Geitabergsland	F>sfmN
 Geitafell	FXoR`!F\c.D9
 Geitagerði	FMOF$6FX2IZ(FYU/r4G[3o>*
 Geitamelur	F10c?L
+Geitamelur BI04	21.0|K
 Geitasandur	F1,N)sG18XW|H04GR\
 Geitaskarð	FXJN~W
 Geitastekkur	F7Dcp_
@@ -23366,6 +23300,7 @@ Gestsstaðir	FH<DCzFIp9$hFX^%ru
 Geymsluhús	F^9c`o
 Geymslur	H8B|hx
 Geysir	HCJ@m0
+Geysir Airport	2;c|-6
 Geysir Cottages	H;f(dw
 Geysir Parking	5;h&*@
 Geysisflatir	F1,Mnu
@@ -23732,7 +23667,7 @@ Grímsnesafréttur	F>m-Mo
 Grímsnessund	G5XzY6
 Grímsstaðafjall	FIW5c+
 Grímsstaðaland	FCa(-hFD>^QD
-Grímsstaðir	F++5+qF.^M:gF<RJdsFC`^GuFD?5MBFFPWIRFR5AdaFcf7I2GWYkYMGYN!IP
+Grímsstaðir	2Y+]L?F++5+qF.^M:gF<RJdsFC`^GuFD?5MBFFPWIRFR5AdaFcf7I2GWYkYMGYN!IP
 Grímsstaðir III	FC_z4J
 Grímstunga	FR70gyFY64Xp
 Grímstunguheiði	FO()1z
@@ -23907,7 +23842,8 @@ Gullþúfan	FN*Y.6
 Gunnarsbraut	G7zDa^G:V4<=GMN?^]G`\MZE
 Gunnarsgerði	G/P&yj
 Gunnarshólmi	F,E\#;F6kw0O
-Gunnarsholt	F1p^n@F?YB0+Fc9:51
+Gunnarsholt	21]OyVF1p^n@F?YB0+Fc9:51
+Gunnarsholt Airport	21]OyV
 Gunnarshús	FKy$05H8&*FF
 Gunnarshússtún	F2!<rE
 Gunnarsstaðaland	FKK#h7
@@ -24173,6 +24109,7 @@ Háleggsstaðir	F]wjUi
 Háaleiti	D7u>$qF3:@)tFL*ziiG4mnKE
 Háaleiti v/Skálh.br.	F1`X#"
 Háaleitisbraut	F7|\Wk
+Háaleitishlað	G4F*DA
 Hálfkúla	FZ([lK
 Hallfreðarstaðir	FV,563
 Hallfreðastaðarhjáleiga	FV2U)U
@@ -24201,6 +24138,7 @@ Háls	F<\e:XFCSw*}FIS-/BFKvTfqFU.%<*FW`*b^F[B(%IF]?$3yF`#HykFaWW_L
 Háls II	F<[L*r
 Hálsaból	HIR.Lk
 Hálsakot	F7~Ly"F9hTz5F;|?A,FCty&[FX9);VH7>*|/H;(^<m
+Hálsanes BI02	2<g/(F
 Hálsar	D7X~]>F@|8;3GCrG%9
 Hálsasel	G7(9+#
 Hálsasker	F4@EnB
@@ -24344,6 +24282,7 @@ Haukaberg	FUXl^uG1b}+p
 Haukaberg House	H;sle?
 Haukabrekka	FHmCiPFK$}}p
 Haukadalur	F4/>34F<.+t@
+Haukadalur BI06	247[Fp
 Haukadalur II	G;d`=P
 Haukagil	FD])R0FRLd^%
 Haukagilsheiði Lambatungur	FPN\uw
@@ -24478,6 +24417,7 @@ Heklusel	F3Ib$l
 Hekluskarð	F4ju+u
 Hekluslóð	G543\a
 Hella	F6xf(zFG"M'vFI.wRGFMl2I!FW\m%:FYRxtEFZk4JzF[!,-_F_s[EmFm"JxaH6NL_I
+Hella Airport	219<m1
 Hellagata	G6PeAE
 Hellar	F5,K(O
 Hellatún	F1Iw&o
@@ -24546,6 +24486,7 @@ Hellubakki	G3O1Z}
 Hellubraut	G1>v2EG6@RS~
 Helludalur	FF|*XTG<'w6l
 Helludalur 1	H<(@{V
+Helluflugvöllur	F19<m$
 Hellugljúfur	G4XVXD
 Helluhóll	GI2=>D
 Helluhraun	G4z^u]G6Z=cxGY5B;+
@@ -24994,7 +24935,7 @@ Hólahjalli	G7?jBB
 Hólahnjúkar	F6Y[>G
 Hólahraun	G4+CCXGDSy.M
 Hólahús	H=/g<l
-Hólakot	F*-OAEFS'^<4F]L+<*F_<R|^F_S=K)FaM\`~
+Hólakot	F*-OAEF6>/6TFS'^<4F]L+<*F_<R|^F_S=K)FaM\`~
 Hólalækur	F;l|&3
 Hólaland	F:3mwDFK&F6YFUI!2TGGD`Z)
 Hólalandshjáleiga	FUFZ(s
@@ -25185,6 +25126,7 @@ Höskuldarvellir	G1N9Na
 Höskuldseyjarviti	FM.&"n
 Höskuldsstaðasel	FH;2gL
 Höskuldsstaðir	FG|f$aFMOsE!FVr#UQFXKO|}F[F-IEF\B>yl
+Hot Cargo Ramp	24D:2C
 Hotel Anna apartments	H+C;M?
 Hótel Búðir	FG,&,d
 Hotel Edda	HZkmaH
@@ -25252,6 +25194,8 @@ Hrafnkelsstaðaland	FBW+3;FI2>,p
 Hrafnkelsstaðir	FBVaM.FIBkD#FL3T5gG7mdcx
 Hrafnsá	H^'eGD
 Hrafnsás	FP4jpJ
+Hrafnseyri	F[oPnT
+Hrafnseyri Airport	2[jqp^
 Hrafnsfjarðareyri	Ffj9%G
 Hrafnsgata	G7{x@H
 Hrafnsgerði	FNA|,{
@@ -25439,8 +25383,10 @@ Hrísbraut	G9rV&3G:b_CY
 Hrísbrú	F9"`l<G6>~@a
 Hrísbrúarland	F9$x^\
 Hrísdalur	FGr4zO
+Hrísey Airport	2`xxO|
 Hrísey Airport Terminal 1	H`vSFE
 Hríseyjarbryggja	F``}OV
+Hríseyjarflugvöllur	2`xxO|
 Hríseyjargata	GZ6c?u
 Hríseyjarviti	HaU8E6
 Hrísgerði	F[dJrn
@@ -25578,8 +25524,10 @@ Húsabrekka	FZ5<{5
 Húsafell 1	HD:Wb&
 Húsafell 2	HD<U'X
 Húsafell 3	HD<|kX
+Húsafell Airport	2DEcf'
 Húsafell-Árnes	FDDWk"
 Húsafell-flugskýli	FDD=@U
+Húsafellsflugvöllur	2DEcf'
 Húsafellsland	FD<b?/
 Húsafellsland flugskýli	FDD=@$
 Húsagarður	F3[Wl*
@@ -25705,7 +25653,8 @@ Hveralind	G7&;c[
 Hveramörk	G4wp*D
 Hveramýri	G7{RG9G8l`U;
 Hveratún	F7Lh(X
-Hveravellir	F^_S.T
+Hveravellir	2HQ*mWF^_S.T
+Hveravellir Airport	2HQ*mW
 Hveravellir hesthús	FH:pZ^
 Hveravellir Þjónustulóð	GH3Do&
 Hveravellir vatnsból	FH7%(o
@@ -25754,6 +25703,7 @@ Hvolsland	FQpz#7
 Hvolstún	G/N^TG
 Hvolsvallarkirkjugarður	F/YP,_
 Hvolsvegur	G/HKw)
+Hvolsvöllur Airport	2/Jp~C
 Hvönn	F8xR$|
 Hvörf	D6{Tl{
 Hyrjarhöfði	G7f_"W
@@ -26058,6 +26008,8 @@ Kaldalind	G71oNw
 Kaldár	HN}-em
 Kaldárbakki	FF>pSF
 Kaldárholt	F4}NST
+Kaldármelar	FF1YqK
+Kaldármelar Airport	2F.(m&
 Kaldárós	FawHKp
 Kaldársel	F5FAX>
 Kaldárselsvegur	F5j,o+
@@ -26155,8 +26107,10 @@ Káragerði	F,tS9GH1uW5x
 Kárahlíð	FXUue%
 Káranes	F<>=3A
 Káraneskot	F<8E&q
+Kárastaðaflugvöllur	FAQ*+X
 Kárastaðaland	FAH(_X
 Kárastaðir	F:Hm\KFA_$~mFW8C*PFZ0'GvH6JQv=
+Kárastaðir Airport	2AXH_:
 Kárastígur	F^vg\yG8(\`1
 Káratangi	F,rp`)
 Kárdalstunga	FRZ*]m
@@ -26263,6 +26217,7 @@ Kerhraun B	G63J=%
 Kerhraun C	G6CBVU
 Kerling	HY@?jS
 Kerlingarey	F:a8~]
+Kerlingarfjöll	2DPIcM
 Kerlingarhóll	F6ZYH3
 Kerlingarholt	FU=4p\
 Kersholt	G3oWK^
@@ -26818,11 +26773,14 @@ Krókháls	G7Z,W4
 Krókháls 5-5f	57Z9mc
 Krókhöfði	FX*GB!
 Krókssel	F`FMyO
+Króksfjarðarnes Airport	2UN,4W
 Króksfjarðarnesi	HU'_@h
 Króksholt	GIV&6k
 Krókshús	FUmk/A
 Krókskot	H5ioMh
 Króksland	FGMt@|
+Króksstaðamelar	2Pwh^`
+Króksstaðamelar Airport	2Pwh^`
 Krókstaðarmelar	FPp/\5
 Króksstaðir	FQ48!JFYA1?O
 Króktún	F4{^kSG(,sxAG/P&zL
@@ -27525,6 +27483,7 @@ Litla Botnsland	F=OeC$
 Litla-Breiðuvík	FK.8>#
 Litla Brekka	F\YoBNF]gztT
 Litla-Brekka	F>4Vn_FAKLBXFU[5bEF_X;N`
+Litla-Brekka BI46	2ACd)J
 Litla Brekka-Kvíaholt	FAG7+i
 Litla-Búrfell	FW7^j^
 Litla-Dímon	F-6)f}
@@ -27883,6 +27842,8 @@ Magnúsarbraut	G8~"M,
 Magnúsarlundur	FWRF<$
 Magnúsarskógar	FOt-Mz
 Magnússkógar	GOs~76
+Main Terminal Apron	24is[]
+Maintenance Apron	24g&k/
 Malarás	F2:.9cG7?Beu
 Malarbraut	G5I1v@
 Malarhöfði	G7a#A{
@@ -28039,6 +28000,8 @@ Melakvísl	G7e,~s
 Melaleiti	F>1+/CFA.K?1
 Melalind	G7/W[E
 Melland	FSq~d/
+Melanes	2V]V/w
+Melanes Airport	2V]V/w
 Melar	D8*tOrF7iw4JF;JY"?F>'m6qFCLX_(FLWLf>FOx'EdFWG,|WFYOFZ~FZ-G#?F[c#!vF]M+{:F^++uWF^vtsoF`:8AVF`W9`ZGM`]hQGafSX}
 Melar 1	HMY$eM
 Melar 2	HM]nxQHae|\F
@@ -28191,7 +28154,7 @@ Miðgerði	FU{_:KG(HMn|
 Miðgerði I	F^y=N?
 Miðgil	FYFP+;
 Miðgörðum	Hl|5bw
-Miðgrund	F+"1hg
+Miðgrund	2YNo_'F+"1hg
 Miðháls	GB']$E
 Miðhálsstaðaskógur	HYuV\4
 Miðhálsstaðir	FYuV\4
@@ -28346,9 +28309,11 @@ Móberg Hjúkrunarheimili	H3VB{3
 Móbergssel	FYP6-|
 Móbergsskarð	G5z?S"
 Móðalundur	F<<te:
+Módelflugvöllur	F1aqMe
 Möðrudal	FS>wch
 Möðrudalskirkja	FS>O}V
 Möðrudalsleið	GTcx'd
+Möðrudalur	FS>wch
 Möðrufell	FV=]#3G7,[Zu
 Möðrusíða	GZHf.r
 Möðruvallaafrétt	FWg;o!
@@ -28443,7 +28408,9 @@ Móvað	G7)z(;
 Múlabyggð	GD90,L
 Múlagrund	FS>VWx
 Múlakot	F.a"A`F1Df"0F>E8uQFAm:f&FE@=^-Fb4v[x
+Múlakot Airport	2.XpA'
 Múlakot-Nóntún	FEB;#5
+Múlakotsflugvöllur	2.XpA'
 Múlakotshjáleiga	FAc|n[
 Múlaland	F4aKm>GbVoyk
 Múlalind	G72944
@@ -28838,6 +28805,7 @@ Norðurvegur	F`i/O+G9J|p2GbkG7P
 Norðurvellir	G5$`.?G5sclh
 Norðurvör	G1BI4k
 Normann	FGs4(l
+North Apron	2YTM>C
 North Star Hotel Snæfellsnes	HHc^"8
 North Star Hótel Staðarflöt	HN2SoT
 Northeastern Region	EUPcPL
@@ -28939,6 +28907,7 @@ Oddsmýri	F=y;56
 Oddspartur	F/H>71
 Oddsstaðahlíð	F@dJv\
 Oddsstaðir	F@`wr}FKE9<.FO.:S_Fl1WT^
+Oddsstaðir Airport	2l8NCK
 Oddstekkur	F2#a|P
 Ofan Bjarmalands	F5p$*I
 Ofan Eyrarvegar	FQ=A$M
@@ -29473,15 +29442,18 @@ Reykjamelur	G8D+"R
 Reykjamörk	G4q5hh
 Reykjanes	F7K')QFZQ<(UF_R%Q_
 Reykjanes-aðalviti	F0n}6y
+Reykjanes Airport	2_:7g.
 Reykjanes/flugvöllur	F_6<~(
 Reykjanesbr Sólbakki	F7R)c"
 Reykjanesbraut	F5{X]A
 Reykjanesbraut v. Barböruveg	F5nAx~
 Reykjanesbraut Vegstæði	F5{KF5
+Reykjanessflugvöllur	2_:7g.
 Reykjaneshöllin	H4j"yL
 Reykjanesvegur	G4`==VG7JBr]
 Reykjanesvitabraut	G0m!p~
 Reykjarétt	H`[NZr
+Reykjarfjarðarflugvöllur	2f^c_h
 Reykjarfjarðarsundlaug	Hfja0L
 Reykjarfjörður	F`:4W[FfibM^
 Reykjarfjörður Fremri	FXWa|y
@@ -30033,6 +30005,7 @@ Símstöðin	F_wzD]H6Kx?&
 Sindrabær (félagsheimili)	H:L:!I
 Sindragata	Gbano-
 Sindrahúsið	H:L,hp
+Sindrason Domestic	29R0SZ
 Sindrastaðir	FT3U./
 Sindurhella	G5g#G"
 Single House	H7S<'F
@@ -30142,6 +30115,8 @@ Skálarimi	F1mTu7
 Skálatangi	F;\&g>
 Skálateigur	F1nSWcGYvbw[
 Skálatún	GYgNr3
+Skálavatn	27M@y1
+Skálavatn Airport	27M@y1
 Skálavík	F;\[c|
 Skálavík I-II	FI#\/L
 Skálavík Innri	F_Q[^K
@@ -30406,6 +30381,8 @@ Skógartröð	GWcN~*
 Skógartún	F2wCK!G6TFrL
 Skógarvegur	G7Y;"2GC4-bT
 Skógarvellir 2-8	H0;3Vu
+Skógasandsflugvöllur	2*7OYb
+Skógasandur Airport	2*7OYb
 Skógasel	F33<cV
 Skóghlíð	FS2nJO
 Skógr.u/Ytri-Búðarár	FPzyS`
@@ -30571,6 +30548,7 @@ Sléttahraun	G4*7H1G6Tm<`
 Sléttaland	F2V|M0
 Sléttaleiti	F7~`N[
 Sléttan	H7Z{vC
+Sléttan BI24	23[-PQ
 Sléttárdalur	FV-;.*
 Sléttuból	F,|c>XG.thTj
 Sléttunes	GK\0J{
@@ -30814,6 +30792,7 @@ Sörlastaðir	FQB|l$FWBzdq
 Sörlatunga	F4+wolFYuI<V
 Sorpa	H88|jBH8=3rl
 Sorpurðunarsvæði	F0Ptiz
+South Apron	2YMp|E
 South Coast Panorama - SAMUR	H/(A$w
 Southern Peninsula	E3Zq@h
 Southern Region	E7i6kC
@@ -30862,6 +30841,7 @@ Sporðholt	H:QH=V
 Sporður	FE34L{FSF@1YHVLME;
 Sporhamrar	G7~?Uh
 Sporthúsið	H47>&m
+Sprengisandur airstrip	2CE(6~
 Sprettshöll	H6`(eE
 Staðamannatorfa	G,x]8Q
 Staðarbær	F]16k>
@@ -31004,6 +30984,7 @@ Steinanes	FZ7AWs
 Steinar	F*k2x<F1=j9CF73S^zGCFmi]GDF|6~
 Steinárgerði	FTU6j_
 Steinás	F1BXI6G6uigh
+Steinasandur Airport	28VvK>
 Steinasel	G7'G]h
 Steinastaðir	F9q}L9
 Steinavellir	F`yi,4
@@ -31189,7 +31170,8 @@ Stóra-Háeyri	F1a<Q+
 Stóra-Heiði	F)7T2a
 Stóra-Hildisey	F,Wl/I
 Stóra-Hof	F0<=-iG5\hbo
-Stóra Holt	Fb*l#P
+Stóra Holt	Fb*l#PGSs8o9
+Stora-Holt Airport	2Sp/O?
 Stóra-Holtsland	FSq}_F
 Stóra hraun	FJ/KIk
 Stóra-Hraun	F1bUchFFS-*Z
@@ -31635,9 +31617,11 @@ Svignaskarð	FC]GJS
 Svignaskarðsland	FCJ8YGFCv3xA
 Svínabakkar	FZ4'>"
 Svínadalur	F.mI0dF_,k'q
-Svínafell	FVE<Mn
+Svínafell	F=_<IeFVE<Mn
+Svínafell Airport	2=Eki9
 Svínafellsjökull parking	55)zBg
 Svínahlíð	G8f3sn
+Svínahöfði BI59	23~DVZ
 Svínanes	FVZ?C7
 Svínárnes	F?>MR\Fa,{T/
 Svínaskálahlíð	GLN1lM
@@ -31841,6 +31825,7 @@ Teistunes	G7.sC)
 Templarasund	G8.b$/
 Templarinn	F]oNO[
 Tennis- og Badmintonfélag Reykjavíkur	H7us#I
+Terminal Remote East Apron	24is\o
 Teygingalækur	F27e~"
 Þæfusteinn	FHtGW5
 Þakgil Gestamóttaka	H*RGBH
@@ -32008,6 +31993,8 @@ Thorfish	H1B!P"
 Þórisdalur	F>2>v?
 Þórisholt	F(,YDi
 Þórishús	FC\.dS
+Thorisos Airstrip	2<gLaY
+Þórisósvöllur	2<gLaY
 Þórisstaðir	F79sZBF>Sv8nFWNs97F\*C6A
 Þórisstaðir Vegsvæði	FWB[8u
 Þóristún	G3PrR!
@@ -32060,7 +32047,8 @@ Thoroddsen House	H807aI
 Þórshamrar	F6Q;O<
 Þórshof	F;=OUs
 Þórshorn	F[PWRd
-Þórsmörk	F1J1SwF6yW<%F\4k)1G3T+*@G4u=hA
+Þórsmörk	2.%d+lF1J1SwF6yW<%F\4k)1G3T+*@G4u=hA
+Þórsmörk Airport	2.%d+l
 Þórsnes	FW2kub
 Thorsplan	F6IS}O
 Þorsteinsbúð	H6Q!"8
@@ -32222,6 +32210,7 @@ Thridrangar Lighthouse	H)Y@K*
 Þykkvibær 3	H/='u8
 Þyrill	F=P!d|
 Þyrilsland	F=V\%j
+Þyrlupallur Landsspítala Háskólasjúkrahúss	27ZFz`
 Þýskabúð	F5sUph
 Ticket office	H8!X_z
 Tíðagerði	F56!,t
@@ -32442,12 +32431,15 @@ Túngata	Fa{Pz?G(L;A@G/F&mKG0;@n%G1E8%KG1tejTG5#9gpG5f14GG7?Oe)G7hk<JG82B<aGABe^
 Tunghagi	FN]W[~
 Tunguárvirkjun	FbK<-;
 Tunguás	G6vuaOGV=Sl8
+Tungubakkaflugvöllur	28xCN?
 Tungubakkar	F8|>8ZF;fPMi
+Tungubakkar Airport	28xCN?
 Tungubakki	G7?5J-G9SIcT
 Tungubotnar	F;h&0c
 Tungubraut	G6d1vaG;w:5.GbLU@K
 Tungubúð	FV@wiy
 Tungufell	F;7Y8mF;stU0F@NZQeFH^,eIF]grB]F^02Y{H6xXnj
+Tungufellsflugvöllur	2:{n&i
 Tunguflöt	F.e7!)
 Tungugerði	FcVWxE
 Tungugröf	FYPi)&
@@ -32797,6 +32789,7 @@ Varmadalsvegur	G97RMo
 Varmadalur	F91?p[
 Varmagerði	F7I7%;
 Varmahlíð	F*yH8RF[!St)G4{x)pG7i38hH6[c?.
+Varmahlíð Airport	2WB)@e
 Varmahlíð hleðslustöð	FW<Xv'
 Varmahlíð iðnaðarsvæði	FW)/[-
 Varmahlíðarlaug	FW:A$w
@@ -32876,7 +32869,8 @@ Vatnsleysa 1	H\A?eW
 Vatnsleysa 2	H\H6Tp
 Vatnsleysa IV	F9g<a6
 Vatnsmýrarvegur	G7xo#9
-Vatnsnes	F4{iBe
+Vatnsnes	F4{iBeF5[voO
+Vatnsnes Airport	25]?:,
 Vatnsnesvegur	G4vH2>
 Vatnsstígur	G8.o<=GBU}B[
 Vatnsveita	F1=kj1
@@ -33169,9 +33163,11 @@ Vigraás	GKCo[<
 Vigraströnd	GKGjD3
 Vík	F/v9oIF1;_\GF9]}4IF;Z^?~FHYN;-FO`U\MFYr1T[FZ@__QFa}qpIFbuKiSFd/PD9Fd5.zvG>B*:JH6?mW}HV`5Nk
 Vík 2	H;[]"y
+Vík Airport	2(.!~5
 Vik Camping Reception	H('8<&
 Vík/Hestskarðseyri	Fcq%X*
 Vik Tröll Hotel	H(#rMk
+Viking Heliskiing	2d#*zd
 Víkingabraut	G4D:>&
 Víkingaland	F[>atP
 Víkingastræti	G6A6gO
@@ -33187,6 +33183,7 @@ Víkurbraut	F4rgw1Fk2%rgG(#JgnG1AWiRG5k7tHG8LV\&G:Zw)w
 Víkurbú	FZ/uhu
 Víkurflatir	F8K0Cc
 Víkurflöt	GL]<7;
+Víkurflugvöllur	2(.!~5
 Víkurgata	G5zLaDG6Ky.,GLbP/sGak>4(
 Víkurgerði	FHbwIw
 Víkurgil	GZ-:*T
@@ -113505,7 +113502,7 @@ Thórshúsvík	oc!<*
 Þorskhaus	iOVm+
 Þorskhausahraun	hSkx:
 Þorskhausasnagi	iA+nV
-Þórsmörk	i.@LFiA{<JiQ0w'
+Þórsmörk	iA{<JiQ0w'
 Þórsnes	i8Z9giQ0s^i[FVt
 Þórsnesblá	mPzs\
 Þórsneshöfði	iQ,s\

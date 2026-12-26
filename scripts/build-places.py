@@ -62,7 +62,7 @@ FAMOUS = [
     ('Sólfar|Sun Voyager', '$', 64.14761, -21.92226), ('The Lava Tunnel|Túnel de lava', 'O', 63.93992, -21.39633), ('Eggin í Gleðivík', '$', 64.66191, -14.29513), ('Kolugljúfur', 'K', 65.33338, -20.5713),
     ('Garðar BA 64', '$', 65.51675, -23.83679), ('FlyOver Iceland', '$', 64.15658, -21.94879), ('Icelandic Lava Show', '$', 63.41841, -19.01024), ('Heimskautsgerðið|Arctic Henge', '$', 66.4622, -15.96233),
     ('Sólheimasandur Plane Wreck|Avión de Sólheimasandur', '$', 63.459, -19.365), ('Fjaðrárgljúfur', 'K', 63.7726, -18.17372), ('Hverir', 'Y', 65.64114, -16.80918), ('Lóndrangar', 'N', 64.73241, -23.7839),
-    ('Blue Lagoon|Bláa lónið|Laguna Azul', '&', 63.88005, -22.44935), ('Laugavegur', 'G', 64.14319, -21.90969),
+    ('Þórsmörk|Thorsmork', 'K', 63.696, -19.46), ('Blue Lagoon|Bláa lónið|Laguna Azul', '&', 63.88005, -22.44935), ('Laugavegur', 'G', 64.14319, -21.90969),
 ]
 # otros nombres, en castellano o en inglés, de lugares que ya están
 ALIAS = {'Playa Negra': 'Reynisfjara', 'Black Sand Beach': 'Reynisfjara', 'Playa de los Diamantes': 'Diamond Beach', 'Laguna de los Glaciares': 'Jökulsárlón'}
@@ -196,7 +196,7 @@ def main():
     osm(overture(release, 'base/type=land'), LAND, 1)
     use, infra = overture(release, 'base/type=land_use'), overture(release, 'base/type=infrastructure')
     osm(use, {k: v for k, v in USE.items() if k != 'farmyard'}, 1)
-    osm(infra, {k: v for k, v in INFRA.items() if k not in ('bridge', 'parking')}, 1)
+    osm(infra, {k: v for k, v in INFRA.items() if k not in ('bridge', 'parking') and v != '2'}, 1)
     built = [r for r in overture(release, 'buildings/type=building') if r['class'] not in ('storage_tank', 'shed', 'garage', 'service', 'stable', 'barn', 'farm_auxiliary', 'greenhouse')]
     osm([r for r in built if r['subtype'] not in (None, 'residential')], BUILDING, 1)
     osm([r for r in div if r['subtype'] != 'locality'], DIV, 2)
@@ -239,7 +239,7 @@ def main():
         add(2, n, 'G', *min(l, key=lambda p: hypot(p[0] - lat, (p[1] - lon) * .42)))
     ways = [r for r in overture(release, 'transportation/type=segment') if r['subtype'] == 'road' and r['class'] not in ('residential', 'service', 'living_street')]
     osm(ways, defaultdict(lambda: '9'), 2)
-    osm([r for r in infra if r['class'] != 'bridge' or re.search(r'(brú|brýr|bridge)$', r['names']['primary'], re.I)], {'bridge': '4', 'parking': '5'}, 2)  # los demás llevan el nombre de la calle o del río
+    osm([r for r in infra if r['class'] != 'bridge' or re.search(r'(brú|brýr|bridge)$', r['names']['primary'], re.I)], {**{k: v for k, v in INFRA.items() if v == '2'}, 'bridge': '4', 'parking': '5'}, 2)  # los demás llevan el nombre de la calle o del río
     osm([r for r in built if r['subtype'] in (None, 'residential')], {**BUILDING, None: 'H'}, 2)
     official(('Lítið',), 3)
 

@@ -534,13 +534,13 @@ function known() {
 }
 // 0 igual, 1 empieza igual, 2 empieza una palabra, 3 está adentro
 const fit = (w, x) => x.id === w || x.id0 === w ? 0 : x.id.startsWith(w) ? 1 : x.id.includes(' ' + w) ? 2 : x.id.includes(w) ? 3 : -1;
-const SPOT = new Set(['Pueblo', 'Ciudad', 'Parada del viaje', 'Camping']), GEAR = new Set(['Estación meteorológica', 'Cámara']);
+const SPOT = new Set(['Pueblo', 'Ciudad', 'Parada del viaje', 'Camping']), GEAR = new Set(['Estación meteorológica', 'Cámara']); // estos ceden ante el lugar que se llama igual; un parking se muestra aparte
 function local(w = key(q)) {
   const me = from(), out = wide?.q === q.trim() && wide.l || []; if (!w) { results = M.TOWNS.slice(0, 8).map(x => ({ ...x, k: 'Pueblo' })); return; }
   const n = w.replace(/ /g, '').length, slack = n > 7 ? 2 : n > 4 ? 1 : 0, same = (x, y, d = 3) => x.id === y.id && km(x, y) < d;
   // de lo propio (viaje, servicios) y de la lista de toda Islandia sale un solo orden: parecido del nombre, qué tan conocido es y distancia
   const row = (x, s) => ({ x, s: s + (SPOT.has(x.k) ? 0 : .6), d: km(me, x) }), sort = l => l.sort((a, b) => a.s - b.s || a.d - b.d);
-  const join = (mine, all) => { const l = all.filter(o => !mine.some(m => !GEAR.has(m.x.k) && same(m.x, o.x))); return sort([...mine.filter(m => !GEAR.has(m.x.k) || !all.some(o => same(m.x, o.x))), ...l]); };
+  const join = (mine, all) => { const l = all.filter(o => !mine.some(m => !GEAR.has(m.x.k) && m.x.k !== 'Parking pago' && same(m.x, o.x))); return sort([...mine.filter(m => !GEAR.has(m.x.k) || !all.some(o => same(m.x, o.x))), ...l]); };
   let l = join(known().map(x => ({ x, f: fit(w, x) })).filter(o => o.f >= 0).map(o => row(o.x, o.f)), P ? P.find(w, me) : []);
   l = sort([...l, ...out.filter(x => !l.some(o => same(o.x, x, .5) && o.x.k === x.k)).map(x => { const f = fit(w, x); return row(x, f < 0 ? 4 : f); })]).slice(0, 20);
   if (l.length < 3 && slack) l.push(...join(known().map(x => ({ x, f: typos(w, x.id) })).filter(o => o.f < slack + 1).map(o => row(o.x, o.f)), P ? P.guess(w, me, slack) : []).filter(o => !l.some(y => same(y.x, o.x))).slice(0, 8));
