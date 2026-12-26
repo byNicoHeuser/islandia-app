@@ -41,6 +41,7 @@ if (wfs && wfs.features) for (const f of wfs.features) {
   const p = f.properties || {};
   const id = p.IdButur ?? p.idbutur ?? p.IDBUTUR ?? p.id_butur;
   if (id == null || !f.geometry) continue;
+  if ((p.NAKVAEMNIFERLIS ?? -1) !== -1) continue; // Vegagerðin manda cada tramo cuatro veces, de más a menos detalle: alcanza con la más fina
   const lines = f.geometry.type === 'MultiLineString' ? f.geometry.coordinates : [f.geometry.coordinates];
   geo[id] = (geo[id] || []).concat(lines.map(l => simplify(l.map(c => [+c[1].toFixed(4), +c[0].toFixed(4)]))));
 }

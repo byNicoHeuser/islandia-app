@@ -49,12 +49,17 @@ M.initMap();
 const tab = { rutas: 'rutas', clima: 'clima', parking: 'parking', cerca: 'cerca', viaje: 'viaje', grupo: 'viaje' }[location.hash.slice(1)] || 'rutas';
 M.drawParks(ISL.parkings); open(tab); if (tab !== 'viaje') { if (here() && tab !== 'clima') M.flyTo(here(), 7.5); else M.fitIceland(); } M.drawMe(here()); parkChanged(); chips();
 setTimeout(() => { loadServices(); loadGas(); }, store.get('c.osm', null) ? 0 : 3000); // nafta y hospitales también sirven en otras pantallas
-refresh(); locate(false); tidy();
+const first = refresh(); locate(false); tidy();
 setInterval(tick, 1000); setInterval(chips, 20e3); setInterval(() => { if (!document.hidden) refresh(); }, 5 * 6e4);
 document.addEventListener('visibilitychange', () => { if (!document.hidden && Date.now() - last > 6e4) refresh(); });
 if (!TRIAL && 'serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
   // la app abre desde el teléfono; si hay una versión nueva, se aplica sola al abrir o avisa si ya la estabas usando
-  const had = navigator.serviceWorker.controller, born = Date.now(); let used = false, done = false; addEventListener('pointerdown', () => used = true, { once: true });
-  navigator.serviceWorker.addEventListener('controllerchange', () => { if (!had || done) return; done = true; if (!used && Date.now() - born < 15e3) location.reload(); else toast('Hay una versión nueva: la ves la próxima vez que abras la app'); });
-  navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).catch(() => {});
+  const sw = navigator.serviceWorker, had = sw.controller, born = Date.now(); let used = false, done = false; addEventListener('pointerdown', () => used = true, { once: true });
+  sw.addEventListener('controllerchange', () => { if (!had) M.keepTiles(); if (!had || done) return; done = true; if (!used && Date.now() - born < 15e3) location.reload(); else toast('Hay una versión nueva: la ves la próxima vez que abras la app'); });
+  // si la instalación se corta por falta de señal, se reintenta: lo que ya había llegado no se vuelve a bajar
+  let asked = false; const later = () => { if (!sw.controller) setTimeout(install, 3e4); };
+  const install = () => sw.register('sw.js', { updateViaCache: 'none' }).then(r => { const w = r.installing; w?.addEventListener('statechange', () => { if (w.state === 'redundant') later(); }); }, later);
+  // la primera visita se guarda después del mapa y los datos, para no quitarles señal; a lo sumo a los 15 s, o al salir de la app: sin esto no abre sin señal
+  const once = () => { if (!asked) { asked = true; install(); } };
+  if (had) once(); else { Promise.all([first, new Promise(ok => on('mapidle', ok))]).then(once); setTimeout(once, 15e3); document.addEventListener('visibilitychange', () => { if (document.hidden) once(); }); addEventListener('pagehide', once); }
 }

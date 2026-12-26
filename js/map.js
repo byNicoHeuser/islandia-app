@@ -1,9 +1,7 @@
 // Mapa: estilo propio sobre teselas vectoriales de OpenFreeMap, con una base mínima incluida en la app.
-import * as ml from '../vendor/maplibre-gl.mjs';
-import { emit, on, km, rad, windLvl, spd } from './core.js';
+import { $, emit, on, km, rad, windLvl, spd, store } from './core.js';
 import { live, SERV } from './feeds.js';
 import { BOX, W, H } from './grid.js';
-ml.setWorkerUrl(new URL('../vendor/maplibre-gl-worker.mjs', import.meta.url).href);
 
 const dark = matchMedia('(prefers-color-scheme: dark)');
 const PAL = {
@@ -13,6 +11,11 @@ const PAL = {
 export let C = PAL[dark.matches ? 'dark' : 'light'];
 const FONT = ['Overpass Semi'], BOLD = ['Overpass Heavy'];
 const abs = p => new URL('../' + p, import.meta.url).href;
+// MapLibre (270 KB y sus estilos) baja aparte: el estado de rutas del panel no lo espera. Con mala señal se insiste hasta que llegue
+const again = async (f, n = 0) => { try { return await f(n); } catch { await new Promise(ok => setTimeout(ok, 3000)); return again(f, n + 1); } };
+// Al volver a abrir, todo está en el teléfono: primero sale lo guardado (panel y primer dibujo) y después arranca MapLibre, que ocupa el procesador un buen rato
+const saved = navigator.serviceWorker?.controller && new Promise(ok => { on('roads', () => { if (live.roads?.some(r => r.geo)) setTimeout(ok, 60); }); setTimeout(ok, 1500); });
+const lib = Promise.all([again(async n => { await saved; return import('../vendor/maplibre-gl.mjs' + (n ? '?' + n : '')); }), again(() => new Promise((onload, onerror) => $('link[rel=stylesheet]').before(Object.assign(document.createElement('link'), { rel: 'stylesheet', href: abs('vendor/maplibre-gl.css'), onload, onerror }))))]).then(l => l[0]);
 const FC = f => ({ type: 'FeatureCollection', features: f || [] });
 const pt = (p, props) => ({ type: 'Feature', properties: props, geometry: { type: 'Point', coordinates: [p.lon, p.lat] } });
 const line = (coords, props) => ({ type: 'Feature', properties: props || {}, geometry: { type: 'LineString', coordinates: coords } });
@@ -137,7 +140,7 @@ async function addImages() {
 }
 
 /* ---------- mapa ---------- */
-let baseData = null, omtOk = false, ready = false;
+let baseData = null, omtOk = false, tiled = false, ready = false;
 export let map;
 const data = {}, shown = {};
 const mainBounds = [[-24.4, 63.3], [-13.6, 66.6]];
@@ -147,34 +150,109 @@ async function loadBase() {
     const f = await (await fetch(abs('assets/iceland.json'))).json();
     const holes = f.features.filter(x => x.properties.k === 'land').map(x => x.geometry.coordinates[0]);
     baseData = FC([{ type: 'Feature', properties: { k: 'sea' }, geometry: { type: 'Polygon', coordinates: [[[-60, 50], [20, 50], [20, 75], [-60, 75], [-60, 50]], ...holes] } }, ...f.features.filter(x => x.properties.k !== 'land')]);
-    if (ready) map.getSource('base')?.setData(baseData);
+    if (ready) map.getSource('base')?.setData(baseData); sketch();
   } catch {}
 }
-export function initMap() {
-  loadBase();
-  map = new ml.Map({ container: 'map', style: style(), bounds: mainBounds, maxBounds: [[-62, 30], [24, 79]], minZoom: 3.6, maxZoom: 18, dragRotate: false, pitchWithRotate: false, attributionControl: false });
-  map.touchZoomRotate.disableRotation();
+// Cámara de reserva hasta que arranca MapLibre: hace sus mismas cuentas (Mercator, mundo de 512 px), así el panel ya sabe qué se ve y a qué distancia, y el mapa nace en esa posición
+function stub() {
+  const el = $('#map'), hold = el.appendChild(document.createElement('i')), calls = []; let z = 5, x = 0, y = 0;
+  const side = () => 512 * 2 ** z, at = ([lon, lat]) => [(lon + 180) / 360, (1 - mercY(lat) / Math.PI) / 2], mx = () => el.clientWidth / 2, my = () => el.clientHeight / 2;
+  const unproject = ([a, b]) => ({ lng: (x + (a - mx()) / side()) * 360 - 180, lat: (2 * Math.atan(Math.exp(Math.PI * (1 - 2 * (y + (b - my()) / side())))) - Math.PI / 2) * 180 / Math.PI });
+  return {
+    unproject, getZoom: () => z, getCenter: () => unproject([mx(), my()]),
+    project: c => { const [a, b] = at(c); return { x: mx() + (a - x) * side(), y: my() + (b - y) * side() }; },
+    easeTo({ center, zoom = z, offset = [0, 0] }) { if (center) [x, y] = at(center); z = zoom; x -= offset[0] / side(); y -= offset[1] / side(); box = null; sketch(); },
+    fitBounds([so, ne], { padding: p, maxZoom }) {
+      const [a, d] = at(so), [c, b] = at(ne); z = Math.min(maxZoom, Math.log2(Math.min((el.clientWidth - p.left - p.right) / (c - a), (el.clientHeight - p.top - p.bottom) / (d - b)) / 512));
+      x = (a + c) / 2 + (p.right - p.left) / 2 / side(); y = (b + d) / 2 + (p.bottom - p.top) / 2 / side(); box = null; sketch();
+    },
+    // lo que se pida antes de tiempo (avisos, el lienzo del viento) pasa al mapa de verdad
+    on: (...a) => { calls.push(['on', ...a]); }, once: (...a) => { calls.push(['once', ...a]); }, getSource() {}, getLayer() {}, isSourceLoaded: () => false, areTilesLoaded: () => false, getCanvas: () => hold,
+    pass(to) { calls.forEach(([f, ...a]) => to[f](...a)); while (hold.nextSibling && hold.nextSibling !== to.getCanvasContainer()) to.getCanvas().after(hold.nextSibling); hold.remove(); }
+  };
+}
+/* ---------- primer dibujo ---------- */
+// MapLibre tarda en arrancar y arma el mapa por mosaicos. Hasta que termina, un lienzo común muestra lo mismo: la base y el estado de rutas, con los mismos colores y en el mismo lugar. Se saca cuando el mapa ya lo pintó, o apenas alguien lo mueve
+let early = null, draft = null, turn = 0, inked = '';
+// un cuadro después, para que el panel con el estado salga primero; y solo si cambió algo
+const sketch = () => { if (draft && !turn) turn = requestAnimationFrame(() => setTimeout(() => { turn = 0; if (!draft || !baseData) return; const now = [shown.roads, early.getZoom(), early.getCenter().lng, ...[...roads].map(([id, r]) => id + r.color + r.geo.length)].join(); if (now !== inked) { inked = now; ink(); } })); };
+const unsketch = () => { draft?.remove(); draft = null; };
+function ink() {
+  const w = draft.clientWidth, h = draft.clientHeight, r = Math.min(devicePixelRatio || 1, 2), zoom = early.getZoom(), g = draft.getContext('2d'); draft.width = w * r; draft.height = h * r; g.scale(r, r); g.lineJoin = 'round';
+  const wide = (a, y, b, x) => y + (x - y) * Math.max(0, Math.min(1, (1.5 ** (zoom - a) - 1) / (1.5 ** (b - a) - 1))); // igual que z()
+  // cada punto se proyecta una sola vez; se saltean los que caen casi encima del anterior, también entre pedazos seguidos de una misma ruta
+  const o = early.project([0, 0]), k = early.project([360, 0]).x - o.x, line = (p, l, x, y) => { for (let i = 0, n = l.length - 1; i <= n; i++) { const c = l[i], X = o.x + c[x] / 360 * k, Y = o.y - mercY(c[y]) / Math.PI / 2 * k; if (i < n && Math.abs(X - p.a) + Math.abs(Y - p.b) < 2) continue; p.a = X; p.b = Y; i ? p.lineTo(X, Y) : p.moveTo(X, Y); } };
+  const base = {}; for (const { properties: { k }, geometry: { type, coordinates: c } } of baseData.features) for (const l of type === 'Polygon' ? c : [c]) line(base[k] ||= new Path2D(), l, 0, 1);
+  const stroke = (p, color, width, dash = [], cap = 'butt') => { g.strokeStyle = color; g.lineWidth = width; g.setLineDash(dash.map(d => d * width)); g.lineCap = cap; g.stroke(p); };
+  g.fillStyle = C.land; g.fillRect(0, 0, w, h); g.fillStyle = C.ice; g.fill(base.ice, 'evenodd'); g.fillStyle = C.sea; g.fill(base.sea, 'evenodd'); stroke(base.road, C.roadCase, wide(5, .8, 10, 3));
+  if (shown.roads === false || !roads.size) return;
+  const by = new Map(), shut = new Path2D(); let mont = null; // un trazo por color, de lo menos a lo más grave
+  for (const q of [...roads.values()].sort((a, b) => a.sev - b.sev)) { if (q.mont) mont ||= [new Path2D(), q.color]; else if (!by.has(q.color)) by.set(q.color, new Path2D()); for (const l of q.geo) { line(q.mont ? mont[0] : by.get(q.color), l, 1, 0); if (q.sev >= 8 && !q.mont) line(shut, l, 1, 0); } }
+  if (mont && zoom >= 5.2) { g.globalAlpha = .75; stroke(...mont, wide(5, .8, 12, 3), [3, 2]); g.globalAlpha = 1; }
+  for (const p of by.values()) stroke(p, C.halo, wide(5, 4, 12, 10.5), [], 'round');
+  for (const [c, p] of by) stroke(p, c, wide(5, 2.6, 12, 7), [], 'round');
+  stroke(shut, '#fff', wide(5, .8, 12, 2.6), [2, 2]);
+}
+export async function initMap() {
+  early = map = stub(); draft = $('#map').appendChild(Object.assign(document.createElement('canvas'), { style: `position:absolute;inset:0;width:100%;height:100%;pointer-events:none;background:${C.sea}` })); loadBase();
+  const ml = await lib; ml.setWorkerUrl(abs('vendor/maplibre-gl-worker.mjs')); C = PAL[dark.matches ? 'dark' : 'light'];
+  map = new ml.Map({ container: 'map', style: style(), center: early.getCenter(), zoom: early.getZoom(), maxBounds: [[-62, 30], [24, 79]], minZoom: 3.6, maxZoom: 18, dragRotate: false, pitchWithRotate: false, attributionControl: false, transformRequest: noteTile });
+  early.pass(map); $('#map').append(draft); map.touchZoomRotate.disableRotation();
+  map.on('movestart', unsketch); for (const e of ['move', 'resize']) map.on(e, () => { box = null; });
+  const due = Date.now() + 3000, done = () => { if (ready && (laid.size || Date.now() > due) && ['base', 'roads'].every(k => map.isSourceLoaded(k))) { map.off('render', done); unsketch(); } }; map.on('render', done); map.once('idle', unsketch);
   map.addControl(new ml.AttributionControl({ compact: true }), 'top-right');
   map.once('idle', () => document.querySelector('.maplibregl-ctrl-attrib')?.classList.remove('maplibregl-compact-show'));
   const setup = async () => {
     await addImages(); ready = true; baseVisible(); if (baseData) map.getSource('base')?.setData(baseData);
-    for (const k in data) map.getSource(k)?.setData(data[k]);
+    laid = new Map(); for (const k in sent) delete sent[k]; for (const k in data) push(k);
     for (const k in shown) setVis(k, shown[k]);
     emit('mapstyle');
   };
   map.on('style.load', setup);
-  map.on('sourcedata', e => { if (!omtOk && e.sourceId === 'omt' && e.tile) { omtOk = true; baseVisible(); } });
+  map.on('sourcedata', e => { if (e.sourceId !== 'omt' || omtOk) return; tiled ||= !!e.tile; if (tiled && map.isSourceLoaded('omt')) { omtOk = true; baseVisible(); } });
   map.on('error', () => {}); // sin señal las teselas fallan: queda la base
   map.on('click', onTap);
   map.on('moveend', () => emit('mapmove'));
-  dark.addEventListener('change', () => { C = PAL[dark.matches ? 'dark' : 'light']; ready = false; omtOk = false; map.setStyle(style(), { diff: false }); });
+  map.on('idle', () => { emit('mapidle'); keepTiles(); });
+  dark.addEventListener('change', () => { C = PAL[dark.matches ? 'dark' : 'light']; ready = omtOk = tiled = false; unsketch(); map.setStyle(style(), { diff: false }); });
 }
+// Primera visita: los mosaicos bajan antes de que haya service worker y no quedarían guardados. Cuando ya está, se le piden de nuevo: salen de la memoria del navegador, sin gastar señal
+const loose = new Set(), sw = navigator.serviceWorker;
+function noteTile(url) { if (!sw?.controller && /openfreemap|elevation-tiles/.test(url)) loose.add(url); }
+export function keepTiles() { if (sw?.controller) for (const u of loose) { loose.delete(u); fetch(u, { cache: 'force-cache' }).catch(() => {}); } }
 function baseVisible() { if (ready) for (const l of ['b-sea', 'b-ice', 'b-road', 'b-label']) map.setLayoutProperty(l, 'visibility', omtOk ? 'none' : 'visible'); }
-export function setData(k, features) { data[k] = FC(features); if (ready) map.getSource(k)?.setData(data[k]); }
-function setVis(k, v) { shown[k] = v; if (ready && map.getLayer(k)) map.setLayoutProperty(k, 'visibility', v ? 'visible' : 'none'); }
+// pasarle datos al mapa es lo más caro del hilo principal: no se repite lo que ya tiene, y lo de otras pantallas espera a que se abran
+const sent = {}, NONE = JSON.stringify(FC()), LATER = ['stations', 'services', 'camps', 'parks'];
+export function setData(k, features) { data[k] = FC(features); push(k); }
+function push(k) {
+  const src = ready && map.getSource(k); if (!src || LATER.includes(k) && shown[k] === false) return; if (k === 'roads') return pushRoads(src);
+  const s = JSON.stringify(data[k]); if (s !== (sent[k] ?? NONE)) { sent[k] = s; src.setData(data[k]); }
+}
+// el trazado (17 mil puntos) va una sola vez; después, solo los tramos que cambiaron de estado
+let roads = new Map(), laid = new Map();
+const LOOK = ['color', 'sev', 'mont'], shape = r => ({ type: 'MultiLineString', coordinates: r.geo.map(l => l.map(c => [c[1], c[0]])) });
+const same = (a, b) => a === b || a.length === b.length && a.every((l, i) => l.length === b[i].length && l.every((c, j) => c[0] === b[i][j][0] && c[1] === b[i][j][1]));
+function pushRoads(src) {
+  const add = [], update = [], remove = [...laid.keys()].filter(id => !roads.has(id));
+  for (const [id, r] of roads) {
+    const o = laid.get(id); if (!o) { add.push({ type: 'Feature', id, properties: { id, color: r.color, sev: r.sev, mont: r.mont }, geometry: shape(r) }); continue; }
+    const diff = LOOK.filter(k => o[k] !== r[k]), moved = !same(o.geo, r.geo);
+    if (diff.length || moved) update.push({ id, addOrUpdateProperties: diff.map(key => ({ key, value: r[key] })), ...(moved && { newGeometry: shape(r) }) });
+  }
+  if (!laid.size && add.length) src.setData(FC(add)); else if (add.length + update.length + remove.length) src.updateData({ add, update, remove });
+  laid = roads;
+}
+// el relieve pesa 500 KB y es adorno: la primera vez espera a los datos (o 8 s). Una vez guardado en el teléfono sale junto con lo demás
+let hill = store.get('hill', 0), hillWait = 0;
+export function relief() { clearTimeout(hillWait); if (hill === 0) { hill = -1; if (hillWait) setVis('hill', shown.hill); } }
+function setVis(k, v) {
+  shown[k] = v; if (k === 'hill' && v && hill === 0) { hillWait ||= setTimeout(relief, 8000); v = false; }
+  if (ready && map.getLayer(k)) map.setLayoutProperty(k, 'visibility', v ? 'visible' : 'none');
+  if (k === 'hill' && v && hill < 0) map.once('idle', () => { if (hill < 0 && shown.hill && map.isSourceLoaded('terrain')) store.set('hill', hill = 1); });
+}
 // muestra solo las capas de la herramienta activa
 const TOOL_LAYERS = ['alerts', 'alerts-line', 'nums', 'roads-mont', 'roads', 'roads-case', 'roads-closed', 'points', 'cams', 'field', 'hill', 'glacier', 'coast', 'wind', 'stations', 'parks', 'services', 'camps', 'trip', 'stops', 'route'];
-export function showLayers(list) { TOOL_LAYERS.forEach(l => setVis(l, list.includes(l))); }
+export function showLayers(list) { TOOL_LAYERS.forEach(l => setVis(l, list.includes(l))); LATER.forEach(k => { if (shown[k] && data[k]) push(k); }); }
 
 const HIT = ['pin', 'car', 'points', 'cams', 'parks', 'services', 'camps', 'stops', 'stations', 'roads', 'roads-mont'];
 function onTap(e) {
@@ -185,8 +263,7 @@ function onTap(e) {
 
 /* ---------- capas ---------- */
 export function drawRoads(only, ok = () => true) {
-  const list = only || live.roads || [];
-  setData('roads', list.flatMap(r => (r.geo || []).filter(l => l.length > 1).map(l => line(l.map(c => [c[1], c[0]]), { id: r.id, color: r.color, sev: r.sev, mont: r.cls === 'mont' }))));
+  roads = new Map((only || live.roads || []).map(r => [r.id, { color: r.color, sev: r.sev, mont: r.cls === 'mont', geo: (r.geo || []).filter(l => l.length > 1) }]).filter(([, r]) => r.geo.length)); setData('roads'); sketch();
   setData('points', live.points.map((p, i) => ({ p, i })).filter(x => ok(x.p)).map(({ p, i }) => pt(p, { id: i, ban: p.ban })));
   setData('cams', live.cams.filter(ok).map(c => pt(c, { id: c.id })));
 }
@@ -250,19 +327,23 @@ export const drawNums = list => setData('wind', list.map(p => pt(p, { l: p.l, o:
 
 /* ---------- cámara ---------- */
 export let padBottom = 0;
-export const setPad = b => { padBottom = b; };
+export const setPad = b => { padBottom = b; box = null; };
 const pads = () => ({ top: 168, left: 14, right: 14, bottom: Math.min(padBottom + 30, innerHeight - 260) });
 const calm = matchMedia('(prefers-reduced-motion: reduce)');
 export const flyTo = (p, zoom) => map.easeTo({ center: [p.lon, p.lat], zoom: Math.max(map.getZoom(), zoom || 0), offset: [0, -(padBottom - 60) / 2], duration: calm.matches ? 0 : 600 });
 export function fit(coords, maxZoom = 12) {
   if (!coords.length) return;
-  const b = new ml.LngLatBounds(coords[0], coords[0]); coords.forEach(c => b.extend(c));
-  map.fitBounds(b, { padding: pads(), maxZoom, duration: calm.matches ? 0 : 600 });
+  const lon = coords.map(c => c[0]), lat = coords.map(c => c[1]);
+  map.fitBounds([[Math.min(...lon), Math.min(...lat)], [Math.max(...lon), Math.max(...lat)]], { padding: pads(), maxZoom, duration: calm.matches ? 0 : 600 });
 }
 export const zoomOut = z => { if (map.getZoom() > z + 1) map.easeTo({ zoom: z, duration: calm.matches ? 0 : 600 }); };
 export const fitIceland = () => fit(mainBounds);
 // parte del mapa que no tapa el panel
-export function inView(p) { const q = map.project([p.lon, p.lat]); return q.x > 0 && q.y > 60 && q.x < innerWidth && q.y < innerHeight - padBottom; }
+let box = null; // en grados: el mapa no gira, así que alcanza con dos esquinas para revisar miles de puntos
+export function inView(p) {
+  if (!box) { const a = map.unproject([0, 60]), b = map.unproject([innerWidth, innerHeight - padBottom]); box = { w: a.lng, n: a.lat, e: b.lng, s: b.lat }; }
+  return p.lon > box.w && p.lon < box.e && p.lat < box.n && p.lat > box.s;
+}
 export const center = () => { const c = map.unproject([innerWidth / 2, (innerHeight - padBottom + 60) / 2]); return { lat: c.lat, lon: c.lng }; };
 
 /* ---------- mapa sin señal ---------- */

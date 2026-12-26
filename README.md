@@ -25,7 +25,7 @@ El mapa del clima (`js/grid.js`) lee directo desde el teléfono los archivos abi
 
 `scripts/fetch-services.mjs` copia los servicios de OpenStreetMap a `data/services.json` (se renueva cada 3 días).
 
-La app se abre desde el teléfono (`sw.js`) y pide los datos nuevos mientras tanto. Si se agrega un archivo, sumarlo a `SHELL` en `sw.js` y a los `modulepreload` de `index.html`; la versión la pone `pages.yml` al publicar.
+La app se abre desde el teléfono (`sw.js`) y pide los datos nuevos mientras tanto. Si se agrega un archivo, sumarlo a `SHELL` en `sw.js` y a los `modulepreload` de `index.html`. Al publicar, `scripts/stamp.mjs` escribe en `sw.js` la huella de cada archivo y la versión: el teléfono baja solo lo que cambió. MapLibre arranca después del panel; hasta entonces `js/map.js` dibuja la base y las rutas en un lienzo común.
 
 Los datos de viento están siempre en m/s; `spd()` y `U()` en `js/core.js` los muestran en km/h o m/s según lo elegido.
 

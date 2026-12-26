@@ -41,11 +41,32 @@ export function render(force) {
   $('#title').textContent = typeof v.title === 'function' ? v.title(c.args) : v.title;
   const sc = $$('.strip', body).map(x => x.scrollLeft), top = body.scrollTop;
   const det = $$('details', body).map(d => d.open), act = body.contains(document.activeElement) && document.activeElement.dataset.act;
-  body.innerHTML = v.html(c.args);
+  const pics = new Map($$('img[data-src]', body).filter(i => i.at && !i.closest('.off')).map(i => [i.dataset.src, i]));
+  body.innerHTML = v.html(c.args); photos(pics);
   const root = views[stack[0].name], leg = (v.legend || (v.layers ? null : root.legend))?.(c.args) || ''; $('#legend').innerHTML = leg; $('#legend').hidden = !leg;
   const x = v.extra?.(c.args) || ''; if (!$('#extra').contains(document.activeElement)) $('#extra').innerHTML = x;
-  if (!force) { $$('.strip', body).forEach((x, i) => x.scrollLeft = sc[i] || 0); $$('details', body).forEach((d, i) => d.open = det[i] ?? d.open); body.scrollTop = top; if (act) body.querySelector(`[data-act="${CSS.escape(act)}"]`)?.focus({ preventScroll: true }); } else { body.scrollTop = 0; aim('[data-aim]'); }
+  if (!force) { $$('.strip', body).forEach((x, i) => { if (sc[i]) x.scrollLeft = sc[i]; }); $$('details', body).forEach((d, i) => d.open = det[i] ?? d.open); if (body.scrollTop !== top) body.scrollTop = top; if (act) body.querySelector(`[data-act="${CSS.escape(act)}"]`)?.focus({ preventScroll: true }); } else { body.scrollTop = 0; aim('[data-aim]'); }
   v.after?.(c.args);
+}
+
+/* ---------- fotos de las cámaras ---------- */
+// Cada foto se pide recién cuando está por verse: la tira tiene que asomar en el panel y la foto, en la tira (con una de margen). Con el panel bajo serían medio mega que le saca señal al estado de rutas.
+export const photo = url => `<img src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7" data-src="${esc(url)}" alt="" data-cam>`;
+const near = (root, rootMargin, f) => new IntersectionObserver((l, o) => l.forEach(e => { if (e.isIntersecting) { o.unobserve(e.target); f(e.target); } }), { root, rootMargin });
+let rows = null, eyes = [];
+function photos(old) {
+  rows ||= near($('#body'), '40px 0px', row => { const o = near(row, '0px 180px', load); eyes.push(o); $$('img[data-src]', row).forEach(i => o.observe(i)); });
+  rows.disconnect(); eyes.forEach(o => o.disconnect()); eyes = [];
+  // el panel se escribe de nuevo con cada dato: la foto que ya estaba pasa tal cual, sin parpadeo ni otro pedido
+  for (const i of $$('img[data-src]', $('#body'))) { const was = old.get(i.dataset.src); if (was) i.replaceWith(was); rows.observe((was || i).closest('.strip') || (was || i).parentNode); }
+}
+// Vegagerðin da cada foto por buena un minuto: pasado eso se pregunta si hay otra, con la anterior a la vista hasta que llegue
+function load(i) {
+  const url = i.dataset.src, first = !i.at; if (!first && Date.now() - i.at < 6e4) return;
+  i.at = Date.now(); if (first) { i.ok = i.at; i.src = url; return; }
+  const n = new Image(); n.alt = n.dataset.cam = ''; n.dataset.src = url; n.at = n.ok = i.at; n.onload = () => i.replaceWith(n);
+  n.onerror = () => { if (Date.now() - i.ok > 9e5) i.closest('.cam')?.classList.add('off'); }; // si no llega, queda la anterior hasta 15 minutos: más vieja ya no dice cómo está el camino
+  n.src = url + (url.includes('?') ? '&' : '?') + 't=' + Math.floor(i.at / 6e4); // con la misma dirección, el navegador repite la foto que ya tiene en pantalla
 }
 
 // corre las tiras horizontales para que lo elegido quede a la vista
