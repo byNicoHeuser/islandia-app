@@ -3,9 +3,8 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { parse, pack } from '../js/forec.js';
 
-// Lugares que Veður pronostica con un número que no está en su lista de estaciones activas. Si alguno no responde, no entra en la copia
-const EXTRA = [[571, 'Egilsstaðir', 65.2833, -14.4025, 23], [798, 'Vík í Mýrdal', 63.4202, -19.0098, 15], [772, 'Kirkjubæjarklaustur', 63.7895, -18.0543, 30], [705, 'Höfn í Hornafirði', 64.251, -15.2134, 4], [252, 'Bolungarvík', 66.161, -23.2532, 18], [815, 'Stórhöfði', 63.3997, -20.2883, 118]]
-  .map(([station, name, lat, lon, ele]) => ({ station, name, lat, lon, ele }));
+// Egilsstaðir: Veður lo pronostica con un número que no figura en su lista de estaciones. Vík, Klaustur, Höfn, Bolungarvík y Stórhöfði se probaron el 26/12/2026 y no responden
+const EXTRA = [{ station: 571, name: 'Egilsstaðir', lat: 65.2833, lon: -14.4025, ele: 23 }];
 
 async function get(u, type) {
   for (let i = 0; i < 3; i++) {
