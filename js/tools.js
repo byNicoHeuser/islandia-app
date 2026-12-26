@@ -1,11 +1,11 @@
 // Herramientas del mapa: Rutas, Clima, Parking, Cerca, un lugar, el camino y SOS.
-import { $, esc, store, on, km, fmtKm, fmtDur, plural, hUTC, hm, dayLabel, isoDay, ago, toast, copy, navUrl, appleUrl, U, inIceland, emit, pad2 } from './core.js';
-import { live, CLS, openHours, roadsStale, nearest, pointForecast, SERV, loadServices, loadGas, campShut, loadRoads, searchPlaces } from './feeds.js';
+import { $, esc, store, on, km, fmtKm, fmtDur, plural, hUTC, hm, dayLabel, isoDay, ago, toast, copy, navUrl, appleUrl, U, inIceland, emit, pad2, spd, DIAS } from './core.js';
+import { live, CLS, openHours, roadsStale, nearest, pointForecast, SERV, loadServices, loadGas, campShut, loadRoads, searchPlaces, ALERT } from './feeds.js';
 import * as M from './map.js';
-import { state, here, view, act, onInput, open, back, render, current, seg, chips, lv, lvm, SIGN, wxIcon } from './ui.js';
+import { state, here, view, act, onInput, open, back, render, aim, current, seg, chips, lv, lvm, SIGN, wxIcon } from './ui.js';
 import { pickAurora } from './aurora.js';
 import { forecast, stationLine, pickSpot } from './wx.js';
-import { route, analyze, routeGusts, openRoute } from './route.js';
+import { route, analyze, at, routeGusts, openRoute } from './route.js';
 import { trip, dayStops } from './trip.js';
 
 const from = () => here() || M.center();
@@ -246,39 +246,51 @@ act('addto', i => { const a = current().args; emit('addstop', { day: +i, stop: {
 
 /* ================= EL CAMINO ================= */
 // cada consulta vive en los argumentos de su vista: así, al volver, la anterior está como quedó
-const DEP = [[0, 'Ahora'], [2, 'En 2 h'], [4, 'En 4 h'], ['m', 'Mañana 9 h']];
-const depart = k => k === 'm' ? +new Date(isoDay(Date.now() + 864e5) + 'T09:00:00Z') : Date.now() + k * 3600e3;
+// `on`: día de salida (AAAA-MM-DD); `h`: hora, o null para ahora mismo
+const HOUR = 3600e3, today = () => isoDay(), plus = n => isoDay(Date.now() + n * 864e5), nowH = () => new Date().getUTCHours();
+const depart = c => c.h == null ? Date.now() : Date.parse(c.on + 'T00:00:00Z') + c.h * HOUR;
+// si la hora elegida ya pasó, se corre a ahora
+const settle = c => { if (c.on < today()) { c.on = today(); c.h = null; } if (c.on === today() && c.h != null && c.h <= nowH()) c.h = null; };
+const dayTxt = d => d === today() ? 'Hoy' : d === plus(1) ? 'Mañana' : d === plus(2) ? 'Pasado mañana' : `El ${DIAS[new Date(d).getUTCDay()]} ${+d.slice(8)}/${+d.slice(5, 7)}`;
+// más allá de donde llega el pronóstico no hay nada que comparar
+const tooFar = c => Date.parse(c.on + 'T06:00:00Z') > (live.grid ? live.grid.times.at(-1) : Date.now() + 9 * 864e5);
 const origins = () => [...(here() ? [{ n: 'Donde estás', lat: here().lat, lon: here().lon }] : []), ...dayStops().map(s => ({ n: s.n, lat: s.lat, lon: s.lon })), ...M.TOWNS];
 act('check', (lat, lon, n) => {
   const o = origins(); let f = o[0]; const to = { n: decodeURIComponent(n), lat: +lat, lon: +lon };
   if (!here() && km(f, to) < 1) f = o.find(x => km(x, to) > 1);
   openCheck([f, to], to.n);
 });
-export function openCheck(pts, title, day, skip = []) { const c = { pts, title, dep: 0, day, skip, res: null, rt: null, busy: true }; M.drawPin(null); open('camino', c, { to: 'mid' }); runCheck(c); }
-const calc = c => { if (c.rt) c.res = analyze(c.rt, depart(c.dep)); }, onTop = c => current().args === c;
+// `title` es el título completo cuando la consulta es de un día del viaje (`day`), y `date`, la fecha de ese día
+export function openCheck(pts, title, day, skip = [], date) {
+  const later = date > today(), c = { pts, title, day, skip, date: later ? date : null, on: later ? date : today(), h: later ? 9 : null, res: null, rt: null, busy: true };
+  M.drawPin(null); open('camino', c, { to: innerHeight < 700 ? 'full' : 'mid' }); runCheck(c); // en un teléfono bajo, a media altura no entra la respuesta
+}
+const calc = c => { settle(c); if (c.rt) c.res = analyze(c.rt, depart(c)); }, onTop = c => current().args === c;
 async function runCheck(c) {
   const k = c.run = {}; c.busy = true; c.fail = false; if (onTop(c)) render();
   let rt = await route(c.pts); if (rt) { rt = await openRoute(c.pts, rt).catch(() => null) || rt; await routeGusts(rt); } if (c.run !== k) return; // mientras tanto se pidió otro origen
   c.busy = false; c.rt = rt; c.fail = !rt; calc(c);
-  if (onTop(c)) { if (rt) { M.drawRoute(rt.line); M.fit(rt.line); } render(); } // si hay otra pantalla encima, se dibuja al volver
+  if (onTop(c)) { if (rt) { M.drawRoute(rt.line); M.fit(rt.line); } render(); aim('.dep'); } // si hay otra pantalla encima, se dibuja al volver
 }
 view('camino', {
   title: c => c.day != null ? c.title : `Hasta ${c.title}`,
-  layers: () => ['route', 'roads', 'roads-case', 'roads-closed', 'points', 'cams'], enter(c) { calc(c); M.drawRoute(c.rt?.line); }, leave: () => M.drawRoute(null),
+  extra: c => c.day != null ? '' : `<select class="from" data-change="origin" aria-label="Desde dónde salís">${origins().map((x, i) => `<option value="${i}" ${km(x, c.pts[0]) < .05 ? 'selected' : ''}>Desde ${esc(x.n === 'Donde estás' ? 'donde estás' : x.n)}</option>`).join('')}</select>`,
+  layers: () => ['route', 'roads', 'roads-mont', 'roads-case', 'roads-closed', 'points', 'cams'], enter(c) { calc(c); M.drawRoute(c.rt?.line); }, leave: () => M.drawRoute(null),
   html(c) {
-    const r = c.res, o = origins(), head = `${c.day == null ? `<label class="fld side">Salís de<select data-change="origin">${o.map((x, i) => `<option value="${i}" ${km(x, c.pts[0]) < .05 ? 'selected' : ''}>${esc(x.n)}</option>`).join('')}</select></label>` : ''}${chips('dep', DEP, c.dep)}`;
-    if (c.busy) return head + '<p class="lead">Revisando rutas, viento y luz…</p>';
-    if (c.fail) return head + `<p class="lead">No se pudo calcular el recorrido.</p><p>Hace falta señal, o no hay ruta en auto hasta ese punto.</p><button class="btn" data-act="recheck">Probar de nuevo</button>`;
-    const bad = r.segs.filter(s => s.risk >= 2), to = c.pts[c.pts.length - 1];
-    return `<div class="verdict v-${r.level}">${SIGN[r.level]}<div><h2>${r.title}</h2><p>${r.why.map(esc).join('. ')}.</p></div></div>
-      ${head}
+    const r = c.res;
+    if (c.busy) return '<p class="lead">Revisando rutas, viento y luz…</p>';
+    if (c.fail) return `<p class="lead">No se pudo calcular el recorrido.</p><p>Hace falta señal, o no hay ruta en auto hasta ese punto.</p><button class="btn" data-act="recheck">Probar de nuevo</button>`;
+    const bad = r.segs.filter(s => s.risk >= 2), to = c.pts[c.pts.length - 1], far = tooFar(c);
+    return `${far ? '<p class="lead">Falta mucho para tener pronóstico. Este es el estado de las rutas hoy.</p>' : `${when(c)}
+      <div class="verdict v-${r.tone}">${SIGN[r.level]}<div><h2>${r.title}</h2><p>${r.why.map(esc).join('. ')}.</p></div></div>`}
+      ${worst(r, far)}
+      ${bar(r)}
       ${c.rt.avoids ? `<p>El camino más corto está cerrado (${esc([...new Set(c.rt.avoids)].slice(0, 2).join('; '))}). Este da la vuelta por otro lado: ${fmtKm(Math.max(0, c.rt.more))} más.</p>` : ''}
       ${c.skip.length ? `<p class="note">Sin contar ${esc(c.skip.join(', '))}. Para revisar ese desvío, tocá el lugar en el día.</p>` : ''}
-      <div class="facts"><div><b>${fmtKm(c.rt.km)}</b><small>de ruta</small></div><div><b>${fmtDur(c.rt.h)}</b><small>sin paradas ni nieve</small></div><div><b>${hUTC(r.arrive)}</b><small>${r.sun ? (r.dark ? 'llegás de noche' : `anochece ${hm(r.sun.set)}`) : 'llegada'}</small></div></div>
-      ${bar(r)}
-      ${r.wind ? `<p>Lo más ventoso: viento medio de ${lvm(r.wind.f)} ${U()} previsto por Veður para las ${hUTC(r.wind.t)} cerca del km ${Math.round(r.wind.at)}, según ${esc(r.wind.n)}.</p>` : ''}
+      <div class="facts"><div><b>${fmtKm(c.rt.km)}</b><small>de ruta</small></div><div><b>${fmtDur(c.rt.h)}</b><small>sin paradas ni nieve</small></div>${far ? '' : `<div><b>${hUTC(r.arrive)}</b><small>${r.sun ? (r.dark ? 'llegás de noche' : `anochece ${hm(r.sun.set)}`) : 'llegada'}</small></div>`}</div>
+      ${far ? '' : `${r.wind ? `<p>Lo más ventoso: viento medio de ${lvm(r.wind.f)} ${U()} previsto por Veður para las ${hUTC(r.wind.t)} cerca del km ${Math.round(r.wind.at)}, según ${esc(r.wind.n)}.</p>` : ''}
       ${r.om ? `<p>Ráfaga más fuerte prevista por Open-Meteo: ${lv(r.om.g)} ${U()} para las ${hUTC(r.om.t)} cerca del km ${Math.round(r.om.at)}.</p>` : ''}
-      ${r.gust ? `<p>Ráfaga más fuerte medida en el camino: ${lv(r.gust.g)} ${U()} en ${esc(r.gust.n)} a las ${hUTC(r.gust.t)}.</p>` : ''}
+      ${r.gust ? `<p>Ráfaga más fuerte medida en el camino: ${lv(r.gust.g)} ${U()} en ${esc(r.gust.n)} a las ${hUTC(r.gust.t)}.</p>` : ''}`}
       ${bad.length ? `<h3>Tramos con problemas</h3><ul class="list">${bad.map(s => `<li><button data-act="road:${s.id}"><i class="sw" style="--c:${s.color}"></i><span><b>${esc(s.name)}</b><small>${esc(s.label)}${s.extra ? ', ' + esc(s.extra) : ''}</small></span><em>km ${Math.round(s.from)}</em></button></li>`).join('')}</ul>` : ''}
       ${r.points.length ? `<h3>Avisos en el camino</h3><ul class="list">${r.points.map(p => `<li><div><i class="sw" style="--c:#ffcf1f"></i><span><b>${esc(p.label)}</b><small>${esc(p.txt)}</small></span><em>km ${Math.round(p.at)}</em></div></li>`).join('')}</ul>` : ''}
       ${r.cams.length ? `<h3>Cámaras en orden de paso</h3><div class="strip cams">${r.cams.slice(0, 20).map(x => camPic(x)).join('')}</div>` : ''}
@@ -287,10 +299,37 @@ view('camino', {
       <p class="note">Es una ayuda con datos públicos, no una garantía. El viento medio es de Veður; las ráfagas previstas, de Open-Meteo, porque Veður no las publica. El estado de rutas es el de ahora${live.roadsT ? ` (${ago(live.roadsT)})` : ''}, aunque salgas más tarde.${r.coverage < .95 && live.roads ? ` Vegagerðin informa el ${Math.round(r.coverage * 100)}% de este recorrido.` : ''} Con cierres manda siempre la barrera.</p>`;
   }
 });
-// el recorrido dibujado como una tira: color del estado en cada tramo
-const bar = r => `<div class="roadbar" role="img" aria-label="Estado a lo largo del recorrido">${r.segs.filter(s => s.code !== 'OTHEKKT').sort((a, b) => a.sev - b.sev).map(s => `<i style="left:${100 * s.from / r.total}%;width:${Math.max(.8, 100 * (s.to - s.from) / r.total)}%;background:${s.color}"></i>`).join('')}</div><div class="ends"><small>Salida</small><small>Llegada</small></div>`;
+/* A qué hora salir: un botón por hora con la peor ráfaga del recorrido, y una frase que elige */
+const MOON = '<svg class="moon" viewBox="0 0 30 30" aria-hidden="true"><path d="M19 5a10.500 10.500 0 1 0 7 14.500A9 9 0 0 1 19 5z"/></svg>';
+function table(c) {
+  const k = [c.rt, c.on, live.grid, live.warnings, live.stations, Math.floor(Date.now() / 6e5)]; if (c.tab?.k.every((x, i) => x === k[i])) return c.tab.l;
+  const first = c.on === today() ? nowH() + 1 : 6, last = c.on === today() ? Math.min(23, Math.max(18, nowH() + 6)) : 18, hs = [...(c.on === today() ? [null] : []), ...Array.from({ length: Math.max(0, last - first + 1) }, (_, i) => first + i)];
+  c.tab = { k, l: hs.map(h => ({ h, ...at(c.rt, depart({ on: c.on, h })) })) }; return c.tab.l;
+}
+const gustOf = x => x.missGust ? null : x.om?.g ?? null, meanOf = x => x.missWind ? null : x.wind?.f ?? null;
+function when(c) {
+  const l = table(c), blow = l.some(x => gustOf(x) != null), val = blow ? gustOf : meanOf, all = l.filter(x => val(x) != null), shut = c.res.closed.length || c.res.ban.length, hour = x => x.h == null ? 'ahora' : x.h === 1 ? 'a la 1' : `a las ${x.h}`;
+  // el color es el peligro de esa hora (ráfagas, viento medio y alertas de Veður). Se elige primero por ese nivel, después llegar de día y después el viento más bajo
+  const best = all.slice().sort((a, b) => a.risk - b.risk || a.dark - b.dark || val(a) - val(b))[0], name = dayTxt(c.on), what = blow ? 'ráfagas' : 'viento medio';
+  const say = !best || l.length < 2 ? '' : best.risk > 2 ? `${name} no hay una buena hora: ${val(best) >= (blow ? 25 : 20) ? `${what} de ${spd(Math.min(...all.map(val)))} ${U()} o más todo el día` : 'hay alerta roja todo el día'}.`
+    : `${name} ${best.risk > 1 ? 'lo menos malo es' : 'conviene'} salir ${hour(best)}: ${what} de hasta ${spd(val(best))} ${U()} y llegás de ${best.dark ? 'noche' : 'día'}.`;
+  return `${c.date ? '' : seg('dday', [0, 1, 2].map(n => [plus(n), ['Hoy', 'Mañana', 'Pasado'][n]]), c.on)}
+    <div class="go"><p><b>${say || `${name}, a qué hora salir`}</b>${say && !blow ? ' Sin ráfagas para ese día: ordenado por viento medio.' : ''}${shut && say ? ' Eso vale si abre la ruta: como está ahora, no se puede pasar.' : ''}</p>
+    <div class="strip dep" role="group" aria-label="A qué hora salir" data-aim>${l.map(x => { const v = val(x); return `<button data-act="dep:${x.h ?? 'now'}" aria-pressed="${x.h === c.h}" aria-label="Salir ${hour(x)}: ${v == null ? 'sin dato' : `${what} de hasta ${spd(v)} ${U()}`}${x.al ? `, alerta ${ALERT[x.al]} de Veður` : ''}${x.dark ? ', llegás de noche' : ''}"><small>${x.h == null ? 'Ahora' : x.h + ' h'}</small>${v == null ? '<b class="g none">s/d</b>' : `<b class="g g${x.risk}">${spd(v)}</b>`}${x.dark ? MOON : ''}</button>`; }).join('')}</div>
+    <p class="note">${blow ? 'Peor ráfaga' : 'Viento medio más fuerte'} del camino, ${U()}. ${l.some(x => x.dark) ? 'La luna: llegás de noche.' : ''}${c.on === today() ? '' : ' El estado de la ruta es el de ahora.'}</p></div>`;
+}
+// lo peor del camino en una línea que se toca, y otra para el viento si es naranja o rojo
+function worst(r, far) {
+  const w = r.worst, p = !far && r.peak;
+  return (w ? `<button class="worst" data-act="road:${w.s.id}"><i class="sw" style="--c:${w.s.color}"></i><span><b>Lo peor: ${esc([w.s.sev >= 2 && w.s.label.toLowerCase(), w.s.extra].filter(Boolean).join(', '))}</b>, km ${Math.round(w.s.from)} a ${Math.round(w.s.to)}.${w.road != null ? ` Asfalto a ${Math.round(w.road)}°.` : ''}</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button>` : '')
+    + (p ? `<p class="gale">Viento: ${p.mean ? `medio de ${lvm(p.v)}` : `${p.now ? 'ráfaga medida' : 'ráfagas'} de ${lv(p.v)}`} ${U()} cerca del km ${Math.round(p.at)}, a las ${hUTC(p.t)}.</p>` : '');
+}
+// el recorrido dibujado como una tira: color del estado en cada tramo, rayado donde no hay datos y recuadrado donde está lo peor
+const bar = r => { const x = (s, min) => `left:${100 * s.from / r.total}%;width:${Math.max(min, 100 * (s.to - s.from) / r.total)}%`;
+  return `<div class="barbox"><div class="roadbar" role="img" aria-label="Estado a lo largo del recorrido">${r.segs.filter(s => s.known).sort((a, b) => a.risk - b.risk).map(s => `<i style="${x(s, .8)};background:${s.color}"></i>`).join('')}</div>${r.worst ? `<i class="mark" style="${x(r.worst.s, 2)}"></i>` : ''}<div class="ends"><small>km 0</small><small>km ${Math.round(r.total)}</small></div></div>`; };
 const check = () => current().name === 'camino' ? current().args : null;
-act('dep', k => { const c = check(); if (!c) return; c.dep = k === 'm' ? 'm' : +k; calc(c); render(); });
+act('dep', k => { const c = check(); if (!c) return; c.h = k === 'now' ? null : +k; calc(c); render(); });
+act('dday', d => { const c = check(); if (!c) return; if (d === today()) c.h = null; else if (c.h == null || c.h < 6 || c.h > 18) c.h = 9; c.on = d; calc(c); render(); aim('.dep'); });
 act('recheck', () => { const c = check(); if (c) runCheck(c); });
 onInput('origin', el => { const c = check(); el.blur(); if (c) { c.pts[0] = origins()[+el.value]; runCheck(c); } });
 export function recheck() { const c = check(); if (c?.rt) { calc(c); render(); } }

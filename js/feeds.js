@@ -65,12 +65,14 @@ async function loadSvc() {
   try { const r = await fetch(u); if (r.ok) svc = await r.json(); } catch {}
   if (svc ||= await saved(u)) { for (const r of live.roads || []) Object.assign(r, meta(r.id)); emit('svc'); }
 }
-const clock = t => t === '00:00' ? '24' : t.replace(/^0/, '').replace(':00', ''), DAYS = ['lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado', 'domingo'];
+const clock = t => t === '00:00' ? '24' : t.replace(/^0/, '').replace(':00', ''), DAYS = ['lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado', 'domingo'], span = (x, y) => x === y ? 'las 24 horas' : `de ${clock(x)} a ${clock(y)}`;
 // "todos los días, de 7:30 a 21:30 (fin de semana, de 8 a 21)"; '' si no se sabe
 export function openHours(r) {
-  if (!Array.isArray(r.hours)) return ''; const [a, b, c, d, days] = r.hours, names = l => l.map(x => x === 'sábado' || x === 'domingo' ? x + 's' : x).join(', ').replace(/, ([^,]+)$/, ' y $1'), l = DAYS.filter((_, i) => days[i] === '1'), off = DAYS.filter(x => !l.includes(x)), end = l.filter(x => DAYS.indexOf(x) > 4), span = (x, y) => x === y ? 'las 24 horas' : `de ${clock(x)} a ${clock(y)}`;
+  if (!Array.isArray(r.hours)) return ''; const [a, b, c, d, days] = r.hours, names = l => l.map(x => x === 'sábado' || x === 'domingo' ? x + 's' : x).join(', ').replace(/, ([^,]+)$/, ' y $1'), l = DAYS.filter((_, i) => days[i] === '1'), off = DAYS.filter(x => !l.includes(x)), end = l.filter(x => DAYS.indexOf(x) > 4);
   return `${l.length === 7 ? 'todos los días' : l.length === 5 && !end.length ? 'de lunes a viernes' : off.length < 3 ? `todos los días menos los ${names(off)}` : `los ${names(l)}`}, ${span(a, b)}${c && d && end.length && (c !== a || d !== b) ? ` (${end.length > 1 ? 'fin de semana' : end[0] + 's'}, ${span(c, d)})` : ''}`;
 }
+// lo mismo para un día puntual (AAAA-MM-DD): "de 11 a 19", "no" si ese día no se atiende
+export function openOn(r, day) { if (!Array.isArray(r.hours)) return ''; const w = (new Date(day).getUTCDay() + 6) % 7, [a, b, c, d, days] = r.hours; return days[w] !== '1' ? 'no' : w > 4 && c && d ? span(c, d) : span(a, b); }
 async function copyRoads() {
   const first = !live.roads, net = getData('Rutas, cámaras y estaciones (Vegagerðin)', DATA + 'roads.json', { timeout: 25000, init: { cache: 'no-cache' }, valid: d => d && d.segs && d.segs.length });
   const lines = geo || getData('Trazado de rutas (Vegagerðin)', DATA + 'roads-geo.json', { timeout: 40000, valid: d => d && Object.keys(d).length > 50 }).then(r => r && (geo = r.d));

@@ -1,7 +1,7 @@
 // "¿Cómo está el camino?": cruza el recorrido con estado de rutas, viento a la hora de paso, cámaras y luz.
 import { getData, store, km, sunTimes, isoDay, windLvl, meanLvl, spd, U } from './core.js';
 import * as F from './feeds.js';
-import { live, fcAt, gustsAt, hourIdx, roadsStale, inPoly, ALERT } from './feeds.js';
+import { live, fcAt, gustsAt, hourIdx, roadsStale, openOn, inPoly, ALERT } from './feeds.js';
 // las dos llegan con el cambio de alertas y ráfagas del otro hilo; hasta entonces, como si no estuvieran
 const gustFloor = F.gustFloor || (g => g), alertsOld = F.alertsOld || (() => false);
 
@@ -59,10 +59,10 @@ function follow(line, roads, max = .08) {
 }
 
 const cell = (lat, lon) => Math.floor(lat * 100) + ':' + Math.floor(lon * 50);
-export function analyze(rt, depart) {
-  // recorrido en pasos de 200 m, indexado por celdas para comparar rápido
+// recorrido en pasos de 200 m, indexado por celdas para comparar rápido
+function steps(line) {
   const pts = []; let cum = 0;
-  rt.line.forEach(([lon, lat], i) => {
+  line.forEach(([lon, lat], i) => {
     const p = { lat, lon };
     if (i) {
       const q = pts[pts.length - 1], d = km(q, p), n = Math.ceil(d / .2);
@@ -77,54 +77,92 @@ export function analyze(rt, depart) {
     for (let i = -r; i <= r; i++) for (let j = -r; j <= r; j++) for (const p of idx.get((a + i) + ':' + (b + j)) || []) { const d = km(p, q); if (d < bd) { bd = d; best = p; } }
     return best && { p: best, d: bd };
   };
+  return { pts, total, near };
+}
 
+// Lo que no depende de la hora de salida: tramos, avisos, cámaras, nafta y qué falta saber. Queda guardado en el recorrido hasta que lleguen datos nuevos
+function match(rt) {
+  const of = [live.roads, live.points, live.cams, live.services, live.stations]; if (rt.m?.of.every((x, i) => x === of[i])) return rt.m;
+  const { pts, total, near } = rt.g ||= steps(rt.line);
   // tramos de Vegagerðin que de verdad se recorren: cada 200 m, el más cercano a menos de 80 m y con el mismo rumbo. Así un cruce o una ruta paralela no cuentan
   const hits = follow(rt.line, live.roads || []), segs = [...hits.values()].filter(h => h.km >= .2).map(h => ({ ...h.s, km: h.km, from: h.from, to: h.to })).sort((a, b) => a.from - b.from);
-  const blind = Math.max(0, total - segs.reduce((a, s) => a + (s.known ? s.km : 0), 0)), coverage = 1 - blind / total;
+  const blind = Math.max(0, total - segs.reduce((a, s) => a + (s.known ? s.km : 0), 0)), coverage = 1 - blind / total, grey = segs.filter(s => !s.known).sort((a, b) => b.km - a.km);
+  // partes seguidas sin estado, para decir en qué kilómetros
+  const cov = new Uint8Array(Math.max(1, Math.round(total))), gaps = [];
+  for (const s of segs) if (s.known) for (let k = Math.floor(s.from); k < s.to && k < cov.length; k++) cov[k] = 1;
+  cov.forEach((v, k) => { if (v) return; const g = gaps.at(-1); if (g?.to === k) g.to++; else gaps.push({ from: k, to: k + 1 }); });
 
   const along = (list, max) => (list || []).map(x => { const m = near(x, max); return m && { ...x, at: m.p.cum }; }).filter(Boolean).sort((a, b) => a.at - b.at);
-  const points = along(live.points, .5), cams = along(live.cams, .8), fuel = along((live.services || []).filter(s => s.k === 'fuel'), 1.5);
+  // lo peor del camino: la mayor gravedad; a igualdad, el asfalto más frío medido a menos de 15 km, y después el tramo más largo
+  const top = Math.max(0, ...segs.map(s => s.risk)), cold = live.stations.filter(s => s.road != null);
+  const worst = top < 2 ? null : segs.filter(s => s.risk === top).map(s => { let c = null; for (let i = 0; i < pts.length; i += 5) { const p = pts[i]; if (p.cum >= s.from && p.cum <= s.to) for (const x of cold) if ((!c || x.road < c.road) && km(p, x) < 15) c = x; } return { s, road: c && c.road }; })
+    .sort((a, b) => (a.road ?? 99) - (b.road ?? 99) || b.s.km - a.s.km)[0];
+  return rt.m = { of, pts, total, segs, blind, coverage, grey, gaps, worst, points: along(live.points, .5), cams: along(live.cams, .8), fuel: along((live.services || []).filter(s => s.k === 'fuel'), 1.5), met: along(live.stations, 3) };
+}
 
+// Lo que cambia con la hora de salida: viento, ráfagas, luz y alertas. Es liviano: se pide una vez por cada hora del día
+export function at(rt, depart) {
+  const { pts, total, met } = match(rt), when = p => depart + rt.h * 3600e3 * p.cum / total;
   // viento medio previsto por Veður en la estación más cercana; ráfagas previstas por Open-Meteo y medidas en estaciones
-  let gust = null, om = null, missGust = !rt.gusts, wind = null, missWind = !live.grid, oldWind = live.grid && Date.now() - live.grid.run > 24 * 3600e3;
+  let gust = null, om = null, missGust = !rt.gusts, wind = null, missWind = !live.grid;
   for (let i = 0; i < pts.length; i += 40) {
-    const t = depart + rt.h * 3600e3 * pts[i].cum / total, w = fcAt(pts[i], 'f', hourIdx(t), 700); // sin las estaciones de cumbre, que no representan una ruta
-    if (rt.gusts) { const g = gustFloor(rt.gusts.reduce((a, b) => km(pts[i], b) < km(pts[i], a) ? b : a).by.get(Math.ceil(t / 3600e3) * 3600e3), w && w.v); // cada valor es la máxima de la hora que termina ahí
-      if (g == null) missGust = true; else if (!om || g > om.g) om = { g, t, at: pts[i].cum }; }
+    const p = pts[i], t = when(p), w = fcAt(p, 'f', hourIdx(t), 700); // sin las estaciones de cumbre, que no representan una ruta
+    if (rt.gusts) { const g = gustFloor((p.g ||= rt.gusts.reduce((a, b) => km(p, b) < km(p, a) ? b : a)).by.get(Math.ceil(t / 3600e3) * 3600e3), w && w.v); // cada valor es la máxima de la hora que termina ahí
+      if (g == null) missGust = true; else if (!om || g > om.g) om = { g, t, at: p.cum }; }
     if (!w) { missWind = true; continue; }
-    if (!wind || w.v > wind.f) wind = { f: w.v, t, at: pts[i].cum, n: w.n };
+    if (!wind || w.v > wind.f) wind = { f: w.v, t, at: p.cum, n: w.n };
   }
-  if (depart - Date.now() < 3600e3) for (const s of along(live.stations, 3)) if (s.fg != null && Date.now() - s.time < 40 * 6e4 && (!gust || s.fg > gust.g)) gust = { g: s.fg, t: s.time, at: s.at, n: s.n };
+  if (depart - Date.now() < 3600e3) for (const s of met) if (s.fg != null && Date.now() - s.time < 40 * 6e4 && (!gust || s.fg > gust.g)) gust = { g: s.fg, t: s.time, at: s.at, n: s.n };
 
   const arrive = depart + rt.h * 3600e3, end = pts[pts.length - 1], sun = sunTimes(isoDay(arrive), end.lat, end.lon);
   const ah = (arrive - new Date(isoDay(arrive) + 'T00:00:00Z')) / 3600e3, dark = sun ? ah > sun.set || ah < sun.rise : false;
-
   // alertas de Veður vigentes a la hora de pasar por cada zona
-  const alerts = (live.warnings || []).filter(a => a.poly.length > 2 && pts.some((p, i) => { if (i % 20 && i < pts.length - 1) return false; const t = depart + rt.h * 3600e3 * p.cum / total; return t >= a.from - 1800e3 && (!a.to || t <= a.to) && inPoly(p, a.poly); }));
-  const al = Math.max(0, ...alerts.map(a => a.color));
+  const alerts = (live.warnings || []).filter(a => a.poly.length > 2 && pts.some((p, i) => { if (i % 20 && i < pts.length - 1) return false; const t = when(p); return t >= a.from - 1800e3 && (!a.to || t <= a.to) && inPoly(p, a.poly); }));
+  const al = Math.max(0, ...alerts.map(a => a.color)), gl = Math.max(meanLvl(wind && wind.f), windLvl(gust && gust.g), windLvl(om && om.g));
+  return { depart, gust, om, missGust, wind, missWind, arrive, sun, dark, alerts, al, gl, risk: Math.max(al, gl) };
+}
 
+const cap = t => t[0].toUpperCase() + t.slice(1), list = l => l.join(', ').replace(/, ([^,]+)$/, ' y $1');
+// en qué kilómetros falta el estado y por qué
+function missing({ gaps, grey, blind, total }, day) {
+  if (!grey.length && blind < 1) return '';
+  const l = gaps.filter(g => g.to - g.from > 1 || total < 5).sort((a, b) => b.to - b.from - a.to + a.from), big = l.slice(0, 2).sort((a, b) => a.from - b.from);
+  const where = blind > total * .97 ? 'No hay datos en todo el recorrido' : big.length ? `${cap(list(big.map(g => `del km ${g.from} al ${g.to}`)))} no hay datos ahora${l.length > 2 ? `, y en ${l.length - 2} ${l.length === 3 ? 'parte' : 'partes'} más tampoco` : ''}` : `Faltan datos en ${Math.round(blind)} km`;
+  const g = grey[0], h = g && openOn(g, day), what = new Set(grey.map(x => openOn(x, day))).size < 2 ? '' : ' el tramo más largo';
+  return where + (!g ? ': es un camino que Vegagerðin no informa' : g.code === 'EKKI_I_THJONUSTU' ? '; en invierno no tiene servicio' : h ? `; ${day === isoDay() ? 'hoy' : 'ese día'}${what} ${h === 'no' ? 'no se atiende' : 'se atiende ' + h}` : g.hours === 0 ? '; no tiene horario fijo de servicio en invierno' : '');
+}
+
+export function analyze(rt, depart) {
+  const m = match(rt), a = at(rt, depart), { segs, points, blind, total, grey } = m, { gust, om, wind, alerts, al, gl, dark, missGust, missWind } = a;
   const closed = segs.filter(s => s.sev >= 8), ban = points.filter(p => p.ban), bad = segs.filter(s => s.risk >= 2 && s.sev < 8);
-  const noRoads = !live.roads || roadsStale() || blind > 5 && blind > total * .1, wl = meanLvl(wind && wind.f), gl = Math.max(wl, windLvl(gust && gust.g), windLvl(om && om.g));
-  const worst = Math.max(0, ...segs.map(s => s.risk)), noAlerts = live.warnings === null || alertsOld() || live.warnings.some(a => a.unread);
-  const level = closed.length || ban.length || gl === 3 || al === 3 ? 'stop' : worst >= 4 || gl === 2 || al === 2 ? 'hard' : noRoads || missWind || missGust || oldWind || noAlerts ? 'unknown' : bad.length || gl === 1 || al === 1 || dark ? 'care' : 'ok';
-  const TITLE = { stop: closed.length || ban.length ? 'No se puede pasar' : gl === 3 ? 'No salgas: viento peligroso' : 'No salgas: alerta roja', hard: 'Mejor esperar', care: 'Se puede, con cuidado', ok: 'Camino despejado', unknown: 'Faltan datos para decirte' };
-  const why = [];
-  if (closed.length) why.push(closed.length === 1 ? `${closed[0].name}: ${closed[0].label.toLowerCase()}` : `${closed.length} tramos cerrados o intransitables`);
-  if (ban.length) why.push('Prohibido circular en un punto del camino');
-  if (wl) why.push(`Viento medio de ${spd(wind.f)} ${U()} previsto`);
-  if (om && windLvl(om.g)) why.push(`Ráfagas de ${spd(om.g)} ${U()} previstas por Open-Meteo`);
-  if (gust && windLvl(gust.g)) why.push(`Ráfagas de ${spd(gust.g)} ${U()} medidas`);
-  for (const a of alerts.slice(0, 2)) why.push(`Alerta ${ALERT[a.color]} en ${a.area || 'el camino'}: ${a.title.toLowerCase()}`);
-  if (live.warnings === null || alertsOld()) why.push('No se pudieron ver las alertas de Veður'); else if (noAlerts) why.push('Hay una alerta de Veður que no se pudo leer');
-  if (bad.length) why.push(`${bad.length === 1 ? 'Un tramo' : bad.length + ' tramos'} con ${[...new Set(bad.flatMap(s => [s.sev >= 2 && s.label.toLowerCase(), s.extra]).filter(Boolean))].slice(0, 3).join(', ')}`);
-  if (dark) why.push('Llegás de noche');
-  if (!live.roads) why.push('No hay estado de rutas'); else if (roadsStale()) why.push('El estado de rutas está viejo');
-  else if (blind > 5 && blind > total * .03) { const l = segs.filter(s => !s.known).sort((a, b) => b.km - a.km), n = l.slice(0, 2).map(s => s.name.replace(/^Hringvegur: /, '')); why.push(`Sin estado de rutas en ${Math.round(blind)} de ${Math.round(total)} km${n.length ? `: ${n.join('; ')}${l.length > 2 ? ` y ${l.length - 2} más` : ''}` : ''}`); }
-  if (oldWind) why.push('El pronóstico guardado tiene más de un día');
-  if (missGust) why.push('Faltan las ráfagas previstas');
-  if (missWind) why.push('Falta el viento de una parte del viaje');
+  const oldWind = live.grid && Date.now() - live.grid.run > 24 * 3600e3, noAlerts = live.warnings === null || alertsOld() || live.warnings.some(x => x.unread), worst = Math.max(0, ...segs.map(s => s.risk));
+  // `holes`: falta algo, aunque sea poco: alcanza para no decir nunca que está despejado. Hasta 2 km sin tramo oficial son las calles de un pueblo o el acceso
+  const noRoads = !live.roads || roadsStale() || blind > 5 && blind > total * .1, holes = noRoads || grey.some(s => s.km >= .5) || blind > 2 && blind > total * .03, noState = !live.roads || roadsStale();
+  const level = closed.length || ban.length || gl === 3 || al === 3 ? 'stop' : worst >= 4 || gl === 2 || al === 2 ? 'hard' : noRoads || missWind || missGust || oldWind || noAlerts ? 'unknown' : holes || bad.length || gl === 1 || al === 1 || dark ? 'care' : 'ok';
+  // el título dice qué se sabe y qué falta; el fondo, lo peor que se sabe
+  const unknown = !live.roads ? 'No hay estado de rutas' : roadsStale() ? 'El estado de rutas está viejo' : noRoads ? blind > total * .97 ? a.risk || missWind || missGust ? 'Ruta sin datos' : 'Viento bien, ruta sin datos' : `Falta el estado de ${Math.round(blind)} de los ${Math.round(total)} km`
+    : missWind ? wind ? 'Falta el viento de una parte' : 'Falta el viento' : missGust ? 'Faltan las ráfagas' : oldWind ? 'El pronóstico está viejo' : 'Faltan las alertas de Veður';
+  const TITLE = { stop: closed.length || ban.length ? 'No se puede pasar' : gl === 3 ? 'No salgas: viento peligroso' : 'No salgas: alerta roja', hard: 'Mejor esperar', care: 'Se puede, con cuidado', ok: depart - Date.now() > 12 * 3600e3 ? 'Por ahora, despejado' : 'Camino despejado', unknown };
+  const tone = level === 'unknown' ? bad.length || a.risk ? 'care' : 'unknown' : level;
+
+  // primero lo que impide pasar; si falta algo, qué falta y por qué; después lo peor que se sabe, y al final la noche
+  const stop = [], road = [], data = [], wx = [];
+  if (closed.length) stop.push(closed.length === 1 ? `${closed[0].name}: ${closed[0].label.toLowerCase()}` : `${closed.length} tramos cerrados o intransitables`);
+  if (ban.length) stop.push('Prohibido circular en un punto del camino');
+  if (!live.roads) data.push('No se pudo bajar el estado de Vegagerðin'); else if (roadsStale()) data.push('La copia guardada tiene más de 3 horas'); else if (holes) road.push(missing(m, isoDay(depart)));
+  if (missWind) data.push(wind ? 'Falta el viento de una parte del viaje' : 'Falta el viento previsto'); if (missGust) data.push('Faltan las ráfagas previstas'); if (oldWind) data.push('El pronóstico guardado tiene más de un día');
+  if (live.warnings === null || alertsOld()) data.push('No se pudieron ver las alertas de Veður'); else if (noAlerts) data.push('Hay una alerta de Veður que no se pudo leer');
+  const ice = [...new Set(bad.flatMap(s => [s.sev >= 2 && s.label.toLowerCase(), s.extra]).filter(Boolean))].slice(0, 3);
+  if (bad.length) noRoads && !noState ? road.push(`En el resto hay ${list(ice)}`) : road.unshift(`${bad.length === 1 ? 'Un tramo' : bad.length + ' tramos'} con ${list(ice)}`);
+  for (const x of alerts.slice(0, 2)) wx.push(`Alerta ${ALERT[x.color]} en ${x.area || 'el camino'}: ${x.title.toLowerCase()}`);
+  if (om && windLvl(om.g)) wx.push(`Ráfagas de ${spd(om.g)} ${U()} previstas por Open-Meteo`);
+  if (gust && windLvl(gust.g)) wx.push(`Ráfagas de ${spd(gust.g)} ${U()} medidas`);
+  if (wind && meanLvl(wind.f)) wx.push(`Viento medio de ${spd(wind.f)} ${U()} previsto`);
+  const why = [...stop, ...(level === 'unknown' ? [...road, ...data, ...wx] : a.risk > 1 ? [...wx, ...road, ...data] : [...road, ...wx, ...data]), ...(dark ? ['Llegás de noche'] : [])].filter(Boolean);
   if (!why.length) why.push('Sin hielo, cierres ni viento fuerte informados');
-  return { level, title: TITLE[level], why, segs, points, cams, fuel, gust, om, wind, arrive, dark, sun, coverage, total };
+  // con viento naranja o rojo, dónde y a qué hora pega más
+  const peak = gl < 2 ? null : [om && { l: windLvl(om.g), v: om.g, t: om.t, at: om.at }, gust && { l: windLvl(gust.g), v: gust.g, t: gust.t, at: gust.at, now: true }, wind && { l: meanLvl(wind.f), v: wind.f, t: wind.t, at: wind.at, mean: true }].filter(Boolean).sort((x, y) => y.l - x.l || y.v - x.v)[0];
+  return { ...m, ...a, level, tone, title: TITLE[level], why, closed, ban, bad, peak };
 }
 
 // ráfagas previstas en hasta 25 puntos del recorrido
