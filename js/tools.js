@@ -2,7 +2,7 @@
 import { $, esc, store, on, km, fmtKm, fmtDur, plural, hUTC, hm, dayLabel, isoDay, ago, toast, copy, navUrl, appleUrl, U, inIceland, emit, pad2 } from './core.js';
 import { live, CLS, roadsStale, nearest, pointForecast, SERV, loadServices, loadGas, campShut, loadRoads, searchPlaces } from './feeds.js';
 import * as M from './map.js';
-import { state, here, view, act, onInput, open, back, render, current, seg, chips, lv, lvm, SIGN, wxIcon } from './ui.js';
+import { state, here, view, act, onInput, open, back, render, current, seg, chips, lv, lvm, SIGN, wxIcon, photo } from './ui.js';
 import { pickAurora } from './aurora.js';
 import { forecast, stationLine, legend, pickSpot } from './wx.js';
 import { route, analyze, routeGusts } from './route.js';
@@ -16,7 +16,7 @@ const fitNear = list => { const h = here(); if (h) M.fit([h, ...list.slice().sor
 const place = p => { open('lugar', p); };
 
 /* ================= RUTAS ================= */
-const camPic = (c, s = c.shots[0]) => `<button class="cam" data-act="cam:${esc(c.id)}"><img loading="lazy" src="${esc(s.url)}" alt="" data-cam><span>${esc(c.n)}</span></button>`;
+const camPic = (c, s = c.shots[0]) => `<button class="cam" data-act="cam:${esc(c.id)}">${photo(s.url)}<span>${esc(c.n)}</span></button>`;
 let onlyBad = store.get('onlyBad', false), ring = store.get('ring', false);
 const RING = new Set(ISL.ringRoad); let nearRing = null;
 // avisos y cámaras a menos de 1 km de la Ring Road; se calcula una vez por cada copia del estado
