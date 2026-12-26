@@ -151,9 +151,9 @@ function dia() {
   return `<div class="daynav"><button class="ic" data-act="day:-1" aria-label="Día anterior" ${i ? '' : 'disabled'}><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button>
       <div><h2>${esc(d.title || 'Día ' + (i + 1))}</h2><small>Día ${i + 1} de ${T.days.length}${dateOf(i) ? ', ' + dateOf(i) : ''}${today ? ', hoy' : ''}</small>${d.risk === 'ALTO' ? '<span class="risk">Riesgo alto</span>' : ''}</div>
       <button class="ic" data-act="day:1" aria-label="Día siguiente" ${i < T.days.length - 1 ? '' : 'disabled'}><svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></button></div>
-    ${r != null && i === clamp(r) ? `<div id="offl">${mapCard()}</div>` : ''}
+    ${r != null && r < 0 && i === 0 ? `<div id="offl">${mapCard()}</div>` : ''}
     ${r != null && r < 0 && i === 0 ? `<p class="lead">${r === -1 ? 'Falta 1 día' : `Faltan ${-r} días`} para salir.</p>` : ''}${r != null && seen != null && r >= 0 && r < T.days.length && !today ? '<button class="btn alt" data-act="today">Volver a hoy</button>' : ''}
-    ${today && s.length > 1 ? nextCard(i, P) : ''}
+    ${today && s.length > 1 ? nextCard(i, P) : ''}${today ? `<div id="offl">${mapCard()}</div>` : ''}
     ${s.length > 1 && !(k >= s.length) ? `<button class="btn main" data-act="checkday">${today ? '¿Cómo está el camino hoy?' : '¿Cómo está este camino?'}</button>` : ''}
     ${ms.map(m => `<p class="lead">${esc(m.n)}: ${m.ms > 0 ? 'en ' + fmtDur(m.ms / 36e5) : 'ahora'}</p>`).join('')}
     ${r != null && i === clamp(r) ? smsWarn(r + 1) : ''}${today ? warnHtml() : ''}
