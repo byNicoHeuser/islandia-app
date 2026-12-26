@@ -5,7 +5,7 @@ const SHELL = ['./', 'index.html', 'style.css', 'data.js', 'manifest.webmanifest
   'js/app.js', 'js/aurora.js', 'js/core.js', 'js/feeds.js', 'js/flow.js', 'js/forec.js', 'js/grid.js', 'js/map.js', 'js/osm.js', 'js/route.js', 'js/tools.js', 'js/trip.js', 'js/ui.js', 'js/wx.js',
   'vendor/maplibre-gl.mjs', 'vendor/maplibre-gl-worker.mjs', 'vendor/maplibre-gl.css', 'assets/iceland.json', 'vendor/om/file-reader.mjs', 'vendor/om/om_file_format.web.mjs', 'vendor/om/om_file_format.web.wasm',
   'assets/overpass-latin-wght-normal.woff2', 'assets/overpass-latin-ext-wght-normal.woff2', 'assets/overpass-latin-600-normal.woff2', 'assets/overpass-latin-800-normal.woff2'];
-const DATA = ['roads.json', 'roads-geo.json', 'forecast.json', 'campings.json', 'services.json'].map(f => 'data/' + f);
+const DATA = ['roads.json', 'roads-geo.json', 'roads-svc.json', 'forecast.json', 'campings.json', 'services.json'].map(f => 'data/' + f);
 const tileKey = u => u.replace(/(\/planet\/)[^/]+(\/\d+\/\d+\/\d+)/, '$1v$2'); // igual que en js/map.js
 self.addEventListener('install', e => e.waitUntil(Promise.all([
   caches.open(V).then(c => c.addAll(SHELL.map(u => new Request(u, { cache: 'reload' })))),

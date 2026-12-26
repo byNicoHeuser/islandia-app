@@ -56,7 +56,21 @@ async function relayRoads() {
   try { await (await caches.open('isl-data-v1')).put(new URL(LIVE, location.href).href, new Response(JSON.stringify(m))); } catch {}
 }
 let roadsRaw = null;
-export const loadRoads = () => Promise.all([copyRoads(), relayRoads()]);
+export const loadRoads = () => Promise.all([copyRoads(), relayRoads(), loadSvc()]);
+// número de ruta y horario de servicio de cada tramo (lo arma scripts/fetch-roads.mjs). Si el archivo falta, la app no dice nada de eso
+let svc = null;
+const meta = id => { const s = svc?.[id]; return s ? { nr: s[0], hours: s[1] } : {}; };
+async function loadSvc() {
+  if (svc) return; const u = DATA + 'roads-svc.json';
+  try { const r = await fetch(u); if (r.ok) svc = await r.json(); } catch {}
+  if (svc ||= await saved(u)) { for (const r of live.roads || []) Object.assign(r, meta(r.id)); emit('svc'); }
+}
+const clock = t => t === '00:00' ? '24' : t.replace(/^0/, '').replace(':00', ''), DAYS = ['lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado', 'domingo'];
+// "todos los días, de 7:30 a 21:30 (fin de semana, de 8 a 21)"; '' si no se sabe
+export function openHours(r) {
+  if (!Array.isArray(r.hours)) return ''; const [a, b, c, d, days] = r.hours, names = l => l.map(x => x === 'sábado' || x === 'domingo' ? x + 's' : x).join(', ').replace(/, ([^,]+)$/, ' y $1'), l = DAYS.filter((_, i) => days[i] === '1'), off = DAYS.filter(x => !l.includes(x)), end = l.filter(x => DAYS.indexOf(x) > 4), span = (x, y) => x === y ? 'las 24 horas' : `de ${clock(x)} a ${clock(y)}`;
+  return `${l.length === 7 ? 'todos los días' : l.length === 5 && !end.length ? 'de lunes a viernes' : off.length < 3 ? `todos los días menos los ${names(off)}` : `los ${names(l)}`}, ${span(a, b)}${c && d && end.length && (c !== a || d !== b) ? ` (${end.length > 1 ? 'fin de semana' : end[0] + 's'}, ${span(c, d)})` : ''}`;
+}
 async function copyRoads() {
   const first = !live.roads, net = getData('Rutas, cámaras y estaciones (Vegagerðin)', DATA + 'roads.json', { timeout: 25000, init: { cache: 'no-cache' }, valid: d => d && d.segs && d.segs.length });
   const lines = geo || getData('Trazado de rutas (Vegagerðin)', DATA + 'roads-geo.json', { timeout: 40000, valid: d => d && Object.keys(d).length > 50 }).then(r => r && (geo = r.d));
@@ -77,7 +91,7 @@ function useRoads(m, geo) {
     return { id: pick(s, 'IdButur'), name: pick(s, 'FulltNafnButs') || pick(s, 'StuttNafnButs') || 'Tramo sin nombre', code,
       label: ban ? 'Prohibido circular' : cls === 'mont' ? 'Intransitable, sin servicio invernal' : c[0], cls, color: CLS[cls].color, sev,
       known: !!COND[code] && !BLIND.includes(code), risk: Math.max(sev, EXTRA_SEV[extra] || 0), reg: Date.parse(pick(s, 'DagsSkrad')) || 0, // reg: cuándo registró Vegagerðin este estado
-      extra: !ban && EXTRA[extra] || '', geo: geo[pick(s, 'IdButur')] || null };
+      extra: !ban && EXTRA[extra] || '', geo: geo[pick(s, 'IdButur')] || null, ...meta(pick(s, 'IdButur')) };
   }).sort((a, b) => b.sev - a.sev);
   live.points = (m.pts || []).map(p => ({ lat: +pick(p, 'Breidd'), lon: +pick(p, 'Lengd'), ban: pick(p, 'Astand') === 'ALLUR_AKSTUR_BANN',
     label: POINTS[pick(p, 'Astand')] || pick(p, 'LysingEn') || 'Aviso', txt: pick(p, 'AthsEn') || pick(p, 'Aths') || '', is: !pick(p, 'AthsEn') && !!pick(p, 'Aths'), until: Date.parse(pick(p, 'GildirTil')) || 0 })).filter(p => p.lat && p.lon && !(p.until && p.until < Date.now())); // is: el texto está en islandés
