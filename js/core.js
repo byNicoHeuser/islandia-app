@@ -57,17 +57,29 @@ export const WIND_TXT = ['Viento tranquilo', 'Viento fuerte: agarrá las puertas
 const DIRS = ['N', 'NNE', 'NE', 'ENE', 'E', 'ESE', 'SE', 'SSE', 'S', 'SSO', 'SO', 'OSO', 'O', 'ONO', 'NO', 'NNO'];
 export const dirTxt = d => d == null || isNaN(d) ? '' : DIRS[Math.round(d / 22.5) % 16];
 
-// Amanecer y atardecer (algoritmo NOAA simplificado), en horas UTC
+/* ---------- sol y luna ---------- */
+// posición del sol (Astronomical Almanac, 0,01 grados): declinación en radianes y ecuación del tiempo en grados
+function sunAt(t) {
+  const n = t / 864e5 - 10957.5, g = rad(357.528 + .9856003 * n), L = 280.46 + .9856474 * n, l = rad(L + 1.915 * Math.sin(g) + .02 * Math.sin(2 * g)), e = rad(23.439 - 4e-7 * n);
+  const ra = Math.atan2(Math.cos(e) * Math.sin(l), Math.cos(l)) * 180 / Math.PI;
+  return { dec: Math.asin(Math.sin(e) * Math.sin(l)), eq: ((L - ra) % 360 + 540) % 360 - 180 };
+}
+const altitude = (lat, dec, h) => Math.asin(Math.sin(rad(lat)) * Math.sin(dec) + Math.cos(rad(lat)) * Math.cos(dec) * Math.cos(h)) * 180 / Math.PI;
+// altura del sol en grados. Devuelve una función por punto, para no repetir la cuenta en cada píxel de un mapa
+export function sunAlt(t) { const { dec, eq } = sunAt(t), h = (t % 864e5) / 36e5 * 15 - 180 + eq; return (lat, lon) => altitude(lat, dec, rad(h + lon)); }
+// amanecer y atardecer en horas UTC, o null si ese día no sale o no se pone
 export function sunTimes(dateISO, lat, lon) {
-  const d = new Date(dateISO + 'T12:00:00Z');
-  const n = Math.floor((d - Date.UTC(d.getUTCFullYear(), 0, 0)) / 864e5);
-  const g = 2 * Math.PI / 365 * (n - 1);
-  const eq = 229.18 * (0.000075 + 0.001868 * Math.cos(g) - 0.032077 * Math.sin(g) - 0.014615 * Math.cos(2 * g) - 0.040849 * Math.sin(2 * g));
-  const dec = 0.006918 - 0.399912 * Math.cos(g) + 0.070257 * Math.sin(g) - 0.006758 * Math.cos(2 * g) + 0.000907 * Math.sin(2 * g) - 0.002697 * Math.cos(3 * g) + 0.00148 * Math.sin(3 * g);
-  const c = (Math.cos(rad(90.833)) / (Math.cos(rad(lat)) * Math.cos(dec))) - Math.tan(rad(lat)) * Math.tan(dec);
-  if (c > 1 || c < -1) return null;
-  const ha = Math.acos(c) * 180 / Math.PI;
-  return { rise: (720 - 4 * (lon + ha) - eq) / 60, set: (720 - 4 * (lon - ha) - eq) / 60 };
+  const t0 = Date.parse(dateISO + 'T00:00:00Z');
+  const at = side => { let h = 12 - lon / 15; for (let i = 0; i < 3; i++) { const { dec, eq } = sunAt(t0 + h * 36e5), c = (Math.cos(rad(90.833)) - Math.sin(rad(lat)) * Math.sin(dec)) / (Math.cos(rad(lat)) * Math.cos(dec)); if (c > 1 || c < -1) return null; h = 12 + (-lon - eq + side * Math.acos(c) * 180 / Math.PI) / 15; } return h; };
+  const rise = at(-1), set = at(1); return rise == null || set == null ? null : { rise, set };
+}
+// luna (Meeus abreviado): altura con error de 1,6 grados y parte iluminada con menos de 1 punto
+export function moonAt(t, lat, lon) {
+  const d = t / 864e5 - 10957.5, s = x => Math.sin(rad(x)), c = x => Math.cos(rad(x)), L = 218.316 + 13.176396 * d, M = 134.963 + 13.064993 * d, F = 93.272 + 13.22935 * d, D = 297.85 + 12.190749 * d, S = 357.528 + .9856003 * d;
+  const l = rad(L + 6.289 * s(M) - 1.274 * s(M - 2 * D) + .658 * s(2 * D) - .186 * s(S)), b = rad(5.128 * s(F)), e = rad(23.439);
+  const dec = Math.asin(Math.sin(b) * Math.cos(e) + Math.cos(b) * Math.sin(e) * Math.sin(l)), ra = Math.atan2(Math.sin(l) * Math.cos(e) - Math.tan(b) * Math.sin(e), Math.cos(l));
+  const i = 180 - D - 6.289 * s(M) + 2.1 * s(S) - 1.274 * s(2 * D - M) - .658 * s(2 * D);
+  return { alt: altitude(lat, dec, rad(280.16 + 360.9856235 * d + lon) - ra), lit: Math.round((1 + c(i)) / 2 * 100) };
 }
 
 /* ---------- avisos en pantalla ---------- */
