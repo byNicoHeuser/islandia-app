@@ -1,6 +1,6 @@
 // Auroras: dónde y a qué hora hay más chance cada noche. Cruza nubes, actividad magnética, cercanía al óvalo y oscuridad.
-import { $, esc, on, getData, km, fmtKm, rad, hUTC, isoDay, DIAS, inIceland } from './core.js';
-import { live, nearest, campShut } from './feeds.js';
+import { $, esc, on, getData, km, fmtKm, hUTC, isoDay, DIAS, inIceland, sunAlt, moonAt } from './core.js';
+import { live, nearest, campShut, fcAt, hourIdx, loadKp } from './feeds.js';
 import { frame, loadRuns, runs, valueAt, latAt, lonAt, W, H } from './grid.js';
 import * as M from './map.js';
 import { view, act, open, back, render, current, here, chips, aim } from './ui.js';
@@ -9,40 +9,60 @@ const HOUR = 3600e3, DAY = 864e5, STEPS = [18, 20, 22, 24, 26, 28, 30]; // de 18
 const LABEL = s => s < .15 ? 'Muy difícil' : s < .35 ? 'Poco probable' : s < .6 ? 'Puede ser' : 'Buena chance';
 
 /* ---------- actividad magnética ---------- */
-let outlook = null; // Kp máximo de cada día, a 27 días
+let outlook = null; // Kp medio de cada día, a 45 días
+// NOAA publica a varios días el índice Ap; este es el Kp medio que le corresponde
+const AP = [[0, 0], [5, 1.3], [10, 2.4], [15, 3], [25, 3.9], [40, 4.9], [60, 5.7], [100, 6.7], [200, 8], [400, 9]];
+const apToKp = a => { const i = Math.max(1, AP.findIndex(x => x[0] >= a)), [x0, y0] = AP[i - 1], [x1, y1] = AP[i]; return Math.min(9, y0 + (a - x0) / (x1 - x0) * (y1 - y0)); };
 async function loadSun(now) {
-  const N = 'https://services.swpc.noaa.gov/', jobs = [];
-  if (!outlook) jobs.push(fetch(N + 'text/27-day-outlook.txt', { signal: AbortSignal.timeout(15000) }).then(r => r.ok ? r.text() : '').then(t => {
-    const m = new Map(); for (const x of t.matchAll(/^(\d{4} \w{3} \d{2})\s+\d+\s+\d+\s+(\d+)/gm)) m.set(isoDay(Date.parse(x[1] + ' UTC')), +x[2]); if (m.size) outlook = m;
-  }).catch(() => {}));
+  const N = 'https://services.swpc.noaa.gov/', jobs = [live.kp || loadKp()];
+  if (!outlook) jobs.push(getData('Actividad solar a varios días (NOAA)', N + 'json/45-day-forecast.json', { cacheKey: 'c.ap45', maxAge: 6 * HOUR, valid: d => d?.data?.length > 10 }).then(r => {
+    const m = new Map((r?.d.data || []).filter(x => x.metric === 'ap').map(x => [String(x.time).slice(0, 10), apToKp(+x.value)])); if (m.size) outlook = m;
+  }));
   if (now) {
-    jobs.push(getData('Óvalo de auroras (NOAA)', N + 'json/ovation_aurora_latest.json', { timeout: 20000, valid: d => d?.coordinates?.length > 1e4 }).then(r => { if (r) live.oval = { t: Date.parse(r.d['Observation Time']), by: new Map(r.d.coordinates.filter(c => c[1] >= 60 && c[1] <= 70).map(c => [c[0] + ',' + c[1], c[2]])) }; }));
-    jobs.push(getData('Viento solar (NOAA)', N + 'products/summary/solar-wind-mag-field.json', { valid: d => d?.[0]?.bz_gsm != null }).then(r => { if (r) live.bz = { v: +r.d[0].bz_gsm, t: Date.parse(r.d[0].time_tag) }; }));
+    jobs.push(getData('Óvalo de auroras (NOAA)', N + 'json/ovation_aurora_latest.json', { timeout: 20000, valid: d => d?.coordinates?.length > 1e4 }).then(r => { if (r) live.oval = { t: Date.parse(r.d['Observation Time']), to: Date.parse(r.d['Forecast Time']), by: new Map(r.d.coordinates.filter(c => c[1] >= 60 && c[1] <= 72).map(c => [c[0] + ',' + c[1], c[2]])) }; }));
+    // media de los últimos 30 minutos: un valor suelto sube y baja sin que cambie nada
+    jobs.push(getData('Viento solar (NOAA)', N + 'products/geospace/propagated-solar-wind-1-hour.json', { valid: d => d?.length > 5 && d[0].includes('bz') }).then(r => { if (!r) return; const z = r.d[0].indexOf('bz'), l = r.d.slice(1).filter(x => x[z] != null).slice(-30); if (l.length) live.bz = { v: l.reduce((a, x) => a + +x[z], 0) / l.length, t: Date.parse(l.at(-1)[0]) }; }));
   }
   await Promise.allSettled(jobs);
 }
-// primero el pronóstico de 3 días en bloques de 3 h; si no llega, el máximo diario del panorama de 27 días
+// primero el pronóstico de 3 días en bloques de 3 h; si no llega, la media diaria del pronóstico de 45 días
 function kpAt(t) {
   const k = (live.kp || []).find(x => t >= x.t && t < x.t + 3 * HOUR); if (k) return { kp: k.kp, far: false };
   const d = outlook?.get(isoDay(t)); return d == null ? null : { kp: d, far: true };
 }
 // el borde sur del óvalo baja unos 2 grados por cada punto de Kp. Más al sur todavía se ve, bajo sobre el horizonte norte
-const strength = kp => [.2, .38, .58, .76, .9, 1][Math.min(5, Math.floor(kp))] + (kp < 5 ? (kp % 1) * [.18, .2, .18, .14, .1][Math.floor(kp)] : 0);
+// con Kp 2 ya hay aurora la mayoría de las noches despejadas en esta latitud (en Kiruna, 3 de cada 4 horas con Kp de 2 o más)
+const strength = kp => [.2, .4, .72, .8, .9, 1][Math.min(5, Math.floor(kp))] + (kp < 5 ? (kp % 1) * [.2, .32, .08, .1, .1][Math.floor(kp)] : 0);
 const oval = (lat, kp) => Math.max(0, Math.min(1, 1 + (lat + .5 - (66.5 - 2 * kp)) / 6));
 // oscuridad: nada con el sol a menos de 6 grados bajo el horizonte, plena desde 12
-function sun(t) { const d = new Date(t), n = (t - Date.UTC(d.getUTCFullYear(), 0, 1)) / DAY, g = 2 * Math.PI / 365.24 * n; return { dec: rad(-23.44) * Math.cos(2 * Math.PI / 365.24 * (n + 10)), h: rad(15 * (d.getUTCHours() + d.getUTCMinutes() / 60 - 12) - .25 * (7.4 * Math.sin(g - .06) + 9.9 * Math.sin(2 * g + .36))) }; }
-const dark = (lat, lon, { dec, h }) => { const a = Math.asin(Math.sin(rad(lat)) * Math.sin(dec) + Math.cos(rad(lat)) * Math.cos(dec) * Math.cos(h + rad(lon))) * 180 / Math.PI; return Math.max(0, Math.min(1, (-a - 6) / 6)); };
-const moon = t => { const a = ((t - Date.UTC(2000, 0, 6, 18, 14)) / DAY / 29.530588 % 1 + 1) % 1; return Math.round((1 - Math.cos(2 * Math.PI * a)) / 2 * 100); };
+const dark = (lat, lon, alt) => Math.max(0, Math.min(1, (-alt(lat, lon) - 6) / 6));
+// luna durante las horas oscuras de una noche: cuánto ilumina y cuándo no está
+function moonText(n, p) {
+  const t0 = Date.parse(n + 'T16:00:00Z'), l = Array.from({ length: 97 }, (_, i) => t0 + i * HOUR / 6).filter(t => sunAlt(t)(p.lat, p.lon) < -8).map(t => ({ t, ...moonAt(t, p.lat, p.lon) })); if (!l.length) return '';
+  const lit = l[l.length >> 1].lit, up = l.map(x => x.alt > 0), a = up.indexOf(true), z = up.lastIndexOf(true); if (lit < 15) return `Luna casi nueva (${lit}%): no molesta.`;
+  if (a < 0) return `Sin luna en toda la noche.`;
+  return `Luna iluminada ${lit}%, ${up.every(Boolean) ? 'arriba toda la noche' : a === 0 ? `se pone a las ${hUTC(l[z].t)}` : z === l.length - 1 ? `sale a las ${hUTC(l[a].t)}` : `arriba de ${hUTC(l[a].t)} a ${hUTC(l[z].t)}`}${lit > 60 ? ': tapa las auroras débiles' : ''}.`;
+}
 
 /* ---------- una noche ---------- */
 // la noche lleva la fecha del día en que empieza; antes de las 6 sigue siendo la de ayer
 const tonight = () => isoDay(Date.now() - 6 * HOUR);
 const hours = n => STEPS.map(h => Date.parse(n + 'T00:00:00Z') + h * HOUR).filter(t => t > Date.now() - HOUR);
 const nights = () => { const end = Math.min(Math.max(0, ...runs.map(r => r.times.at(-1))), Date.now() + 9 * DAY), l = []; for (let t = Date.parse(tonight() + 'T00:00:00Z'); t + 22 * HOUR < end; t += DAY) l.push(isoDay(t)); return l; };
-let night = null, hour = 'all', data = null, state = 'load', want = 0, spot = null;
+let night = null, hour = 'all', data = null, state = 'load', want = 0, spot = null; let seen = '', nowT = 0; // con qué datos se armó el puntaje y cuándo se pidió lo de "ahora mismo"
+// nubes promediadas en unos 30 km: el modelo ubica mal cada claro. Contra nubes medidas, el error baja de 35 a 26 puntos (229 casos)
+function smooth(a, R = 11) {
+  const o = new Int16Array(a.length), b = new Float32Array(a.length);
+  for (let y = 0; y < H; y++) { let s = 0, n = 0; const r = y * W; for (let x = 0; x < R; x++) { s += a[r + x]; n++; } for (let x = 0; x < W; x++) { if (x + R < W) { s += a[r + x + R]; n++; } if (x - R > 0) { s -= a[r + x - R - 1]; n--; } b[r + x] = s / n; } }
+  for (let x = 0; x < W; x++) { let s = 0, n = 0; for (let y = 0; y < R; y++) { s += b[y * W + x]; n++; } for (let y = 0; y < H; y++) { if (y + R < H) { s += b[(y + R) * W + x]; n++; } if (y - R > 0) { s -= b[(y - R - 1) * W + x]; n--; } o[y * W + x] = s / n; } }
+  return o;
+}
+// chance en un punto con una nubosidad dada, de 0 a 1
+const chance = (p, t, c) => { const k = kpAt(t); return Math.max(0, 1 - c / 100) * (k ? strength(k.kp) * oval(p.lat, k.kp) : 1) * dark(p.lat, p.lon, sunAlt(t)); };
 // un mapa de chance por hora, en centésimos de 0 a 1
 function score(f, t) {
-  const o = new Int16Array(W * H), k = kpAt(t), s = sun(t), c = f.a[0], A = new Float32Array(H), D = new Float32Array(40);
+  f = f.soft ? f : { ...f, a: [smooth(f.a[0])], soft: true };
+  const o = new Int16Array(W * H), k = kpAt(t), s = sunAlt(t), c = f.a[0], A = new Float32Array(H), D = new Float32Array(40);
   for (let y = 0; y < H; y++) A[y] = k ? strength(k.kp) * oval(latAt(y), k.kp) : 1;
   for (let y = 0; y < H; y++) {
     const la = latAt(y); for (let i = 0; i < 40; i++) D[i] = dark(la, lonAt(i / 39 * (W - 1)), s);
@@ -62,21 +82,23 @@ async function load() {
     await Promise.all([runs.length || loadRuns(), loadSun(night === tonight())]); if (k !== want) return;
     const T = hours(night), got = await Promise.allSettled(T.map(t => frame('sky', t).then(f => score(f, t)))), l = got.filter(x => x.value).map(x => x.value);
     if (k !== want) return; if (!l.length) throw new Error('sin nubes');
-    data = { l, all: whole(l), miss: T.length - l.length }; state = 'ok'; paint(); render();
+    data = { l, all: whole(l), miss: T.length - l.length }; state = 'ok'; seen = mark(); nowT = Date.now(); paint(); render();
   } catch { if (k === want) { state = 'fail'; render(); } }
 }
 const shown = () => data && (hour === 'all' ? data.all : data.l.find(x => x.t === hour)) || null;
 const pct = v => Math.round(v * 100);
 function paint() {
   const f = shown(); if (!f || current().name !== 'auroras') return;
-  M.paintField(f); M.drawNums(M.TOWNS.map(p => ({ p, v: valueAt(f, p) })).filter(x => x.v).map(({ p, v }) => ({ ...p, l: String(pct(v[0])) })));
-  M.drawPin(spot ? { ...spot, l: String(pct(valueAt(f, spot)?.[0] ?? 0)) } : null);
+  M.paintField(f); M.drawNums(M.TOWNS.map(p => ({ ...p, l: String(pct(best(p).all)) })));
+  M.drawPin(spot ? { ...spot, l: String(pct(best(spot).all)) } : null);
 }
-// mejor hora de un lugar y las nubes que tiene a esa hora
+// mejor hora de un lugar y las nubes que tiene a esa hora: las de Veður si hay una estación a menos de 15 km (v), si no las del modelo (m)
 function best(p) {
-  const l = data.l.map(f => ({ t: f.t, s: valueAt(f, p)?.[0] ?? 0, c: valueAt(f.cloud, p)?.[0] ?? 100 })), b = l.reduce((a, x) => x.s > a.s ? x : a);
-  return { ...b, l, all: valueAt(shown(), p)?.[0] ?? 0 };
+  const l = data.l.map(f => { const m = valueAt(f.cloud, p)?.[0] ?? 100, w = fcAt(p, 'c', hourIdx(f.t)), v = w && w.d < 15 ? w.v : null; return { t: f.t, s: chance(p, f.t, v ?? m), c: v ?? m, m, v }; }), b = l.reduce((a, x) => x.s > a.s ? x : a);
+  // la noche entera vale lo que su mejor tramo de dos horas, igual que en el mapa
+  return { ...b, l, all: hour !== 'all' ? l.find(x => x.t === hour)?.s ?? 0 : l.length < 2 ? b.s : Math.max(...l.slice(1).map((x, i) => (x.s + l[i].s) / 2)) };
 }
+const clouds = x => `${Math.round(x.c)}% de nubes${x.v == null ? '' : ' según Veður'}${x.v != null && Math.abs(x.v - x.m) >= 50 ? `, pero ${Math.round(x.m)}% según el modelo: dudoso` : ''}`;
 const nightName = n => n === tonight() ? 'Esta noche' : DIAS[new Date(n).getUTCDay()] + ' ' + new Date(n).getUTCDate();
 function kpText() {
   const k = data.l.map(f => f.kp).filter(Boolean); if (!k.length) return null;
@@ -86,17 +108,17 @@ const num = v => v.toFixed(1).replace('.', ',').replace(',0', '');
 function body() {
   if (state === 'load') return '<p class="note">Bajando nubes y actividad magnética…</p>';
   if (state === 'fail') return `<p class="note old">${navigator.onLine === false ? 'Sin señal: no hay datos guardados de esta noche.' : 'No se pudo armar el mapa de auroras.'}</p><button class="btn alt" data-act="aurretry">Probar de nuevo</button>`;
-  const k = kpText(), h = here(), at = hour === 'all' ? null : hour, F = shown();
+  const k = kpText(), h = here(), at = hour === 'all' ? null : hour;
   const cand = [...M.TOWNS.map(t => ({ ...t, k: 'Pueblo' })), ...ISL.winterCamps.filter(c => !campShut(c, Date.parse(night) + 22 * HOUR)).map(c => ({ ...c, k: 'Camping' }))].map(p => ({ p, b: best(p) })).sort((a, b) => b.b.all - a.b.all);
   const top = []; for (const x of cand) if (top.length < 8 && !top.some(y => km(y.p, x.p) < 12)) top.push(x);
-  const max = top[0]?.b.all ?? 0, one = spot && best(spot), bz = night === tonight() && live.bz && Date.now() - live.bz.t < 2 * HOUR ? live.bz : null, ov = night === tonight() && live.oval && Date.now() - live.oval.t < 2 * HOUR && live.oval.by.get(`${Math.round(360 + (spot || h || M.TOWNS[0]).lon)},${Math.round((spot || h || M.TOWNS[0]).lat)}`);
-  if (!data.l.some(f => dark(65, -19, sun(f.t)) > 0)) return '<p class="lead">No oscurece lo suficiente</p><p>En esta época la noche islandesa es demasiado clara para ver auroras.</p>';
+  const max = top[0]?.b.all ?? 0, one = spot && best(spot), bz = night === tonight() && live.bz && Date.now() - live.bz.t < 2 * HOUR ? live.bz : null, P0 = spot || h || M.TOWNS[0], ov = night === tonight() && live.oval && Date.now() - live.oval.t < 2 * HOUR ? Math.max(0, ...[0, 1, 2, 3, 4, 5].map(i => live.oval.by.get(`${Math.round(360 + P0.lon)},${Math.round(P0.lat) + i}`) ?? 0)) : null;
+  if (!data.l.some(f => dark(65, -19, sunAlt(f.t)) > 0)) return '<p class="lead">No oscurece lo suficiente</p><p>En esta época la noche islandesa es demasiado clara para ver auroras.</p>';
   return `<p class="lead">${max < .15 ? 'Noche muy difícil en toda Islandia' : `Mejor zona: ${esc(top[0].p.n)}`}</p>
-    <p>${LABEL(max)}${max < .15 ? '' : `, sobre todo cerca de las ${hUTC(top[0].b.t)}, con ${Math.round(top[0].b.c)}% de nubes`}. ${k ? `Actividad magnética ${k.w}: Kp ${num(k.kp)}${k.far ? ', el máximo que NOAA estima para ese día' : ''}.` : 'Todavía no hay pronóstico de actividad magnética: el mapa muestra solo cielo despejado y oscuro.'} Luna iluminada ${moon(Date.parse(night) + DAY)}%${moon(Date.parse(night) + DAY) > 70 ? ': cuando está alta, tapa las auroras débiles' : ''}.</p>
+    <p>${LABEL(max)}${max < .15 ? '' : `, sobre todo cerca de las ${hUTC(top[0].b.t)}, con ${clouds(top[0].b)}`}. ${k ? `Actividad magnética ${k.w}: Kp ${num(k.kp)}${k.far ? ', la media que NOAA estima para ese día' : ''}.` : 'Todavía no hay pronóstico de actividad magnética: el mapa muestra solo cielo despejado y oscuro.'} ${moonText(night, spot || h || M.TOWNS[0])}</p>
     ${one ? `<h3>${esc(spot.n)}</h3><div class="aurh">${one.l.map(x => `<div><small>${hUTC(x.t).slice(0, 2)} h</small><i style="--v:${x.s}"></i><b>${pct(x.s)}</b><small>nubes ${Math.round(x.c)}%</small></div>`).join('')}</div><div class="row wrap"><button class="btn alt" data-act="check:${spot.lat}:${spot.lon}:${encodeURIComponent(spot.n)}">¿Cómo está el camino?</button></div>` : '<p class="note">Tocá cualquier punto del mapa para ver su noche hora por hora.</p>'}
-    <h3>Dónde conviene ir</h3><ul class="list">${top.map(({ p, b }, i) => `<li><button data-act="aurspot:${p.lat}:${p.lon}:${encodeURIComponent(p.n)}"><i class="sc" style="--v:${b.all}">${pct(b.all)}</i><span><b>${esc(p.n)}</b><small>${p.k}. ${at ? `A las ${hUTC(at)}` : `Mejor cerca de las ${hUTC(b.t)}`}, nubes ${Math.round(at ? valueAt(F.cloud, p)?.[0] ?? 0 : b.c)}%</small></span><em>${h ? fmtKm(km(h, p)) : ''}</em></button></li>`).join('')}</ul>
-    ${ov != null && ov !== false || bz ? `<h3>Ahora mismo, según NOAA</h3><ul class="plain">${ov != null && ov !== false ? `<li><span><b>${ov}% de probabilidad de aurora arriba de las nubes</b><small>${esc((spot || (h ? { n: 'Donde estás' } : M.TOWNS[0])).n)}. No tiene en cuenta si está nublado ni si es de noche.</small></span></li>` : ''}${bz ? `<li><span><b>Viento solar: Bz ${num(bz.v)} nT, ${bz.v <= -5 ? 'muy favorable' : bz.v < 0 ? 'favorable' : 'poco favorable'}</b><small>Negativo ayuda. Si baja de -5, salí a mirar en la próxima hora.</small></span></li>` : ''}</ul>` : ''}
-    <details><summary>Cómo se calcula el puntaje</summary><p>Va de 0 a 100 y es un cálculo de esta app para comparar lugares y noches, no una probabilidad medida. Multiplica cuatro cosas:</p><ul class="plain"><li><span><b>Cielo despejado</b><small>Es lo que más cambia de un lugar a otro. Mapa de nubes de 2 km (DMI) los primeros dos días y ECMWF después.</small></span></li><li><span><b>Actividad magnética (Kp)</b><small>Pronóstico de NOAA por 3 horas; más lejos, su panorama de 27 días. Casi igual para toda Islandia.</small></span></li><li><span><b>Cercanía al óvalo de auroras</b><small>Con actividad baja, el norte tiene algo de ventaja. Es una aproximación.</small></span></li><li><span><b>Oscuridad</b><small>Cuenta desde que el sol está 6 grados bajo el horizonte.</small></span></li></ul><p>No cuenta la luz de los pueblos ni la luna: alejate de las luces y mirá hacia el norte.</p></details>
+    <h3>Dónde conviene ir</h3><ul class="list">${top.map(({ p, b }, i) => `<li><button data-act="aurspot:${p.lat}:${p.lon}:${encodeURIComponent(p.n)}"><i class="sc" style="--v:${b.all}">${pct(b.all)}</i><span><b>${esc(p.n)}</b><small>${p.k}. ${at ? `A las ${hUTC(at)}` : `Mejor cerca de las ${hUTC(b.t)}`}, ${clouds(at ? b.l.find(x => x.t === at) || b : b)}</small></span><em>${h ? fmtKm(km(h, p)) : ''}</em></button></li>`).join('')}</ul>
+    ${ov != null || bz ? `<h3>Ahora mismo, según NOAA</h3><ul class="plain">${ov != null ? `<li><span><b>${ov}% de probabilidad de aurora hacia el norte</b><small>Desde ${esc((spot || (h ? { n: 'donde estás' } : M.TOWNS[0])).n)}, previsto para las ${hUTC(live.oval.to || live.oval.t)}. No tiene en cuenta si está nublado ni si es de noche.</small></span></li>` : ''}${bz ? `<li><span><b>Viento solar: Bz ${num(bz.v)} nT, ${bz.v <= -5 ? 'muy favorable' : bz.v <= -3 ? 'favorable' : bz.v < 3 ? 'neutro' : 'poco favorable'}</b><small>Media de 30 minutos, hasta las ${hUTC(bz.t)}. Negativo ayuda: si baja de -5, salí a mirar en la próxima hora.</small></span></li>` : ''}</ul>` : ''}
+    <details><summary>Cómo se calcula el puntaje</summary><p>Va de 0 a 100 y es un cálculo de esta app para comparar lugares y noches, no una probabilidad medida. Multiplica cuatro cosas:</p><ul class="plain"><li><span><b>Cielo despejado</b><small>Es lo que más cambia de un lugar a otro. En pueblos, campings y el punto que elijas, las nubes que prevé Veður si tiene una estación a menos de 15 km. En el color del mapa y en el resto, el modelo de 2 km (DMI) los primeros dos días y ECMWF después. Veður y el modelo a veces no coinciden: cuando pasa, se avisa.</small></span></li><li><span><b>Actividad magnética (Kp)</b><small>Pronóstico de NOAA por 3 horas; más lejos, su media diaria. Casi igual para toda Islandia.</small></span></li><li><span><b>Cercanía al óvalo de auroras</b><small>Con actividad baja, el norte tiene algo de ventaja. Es una aproximación.</small></span></li><li><span><b>Oscuridad</b><small>Cuenta desde que el sol está 6 grados bajo el horizonte.</small></span></li></ul><p>No cuenta la luz de los pueblos ni la luna: alejate de las luces y mirá hacia el norte.</p></details>
     <div class="row wrap"><a class="btn alt" href="https://en.vedur.is/weather/forecasts/aurora/" target="_blank" rel="noopener">Pronóstico oficial de Veður</a></div>`;
 }
 view('auroras', {
@@ -117,3 +139,10 @@ act('aurretry', load);
 export function pickAurora(p) { if (!data || !inIceland(p)) return; const t = nearest(M.TOWNS, p); spot = { lat: p.lat, lon: p.lon, n: p.n || (t && t.d < 8 ? t.x.n : t ? `A ${fmtKm(t.d)} de ${t.x.n}` : 'Este punto') }; paint(); render(); }
 act('aurspot', (la, lo, n) => { const p = { lat: +la, lon: +lo, n: decodeURIComponent(n) }; pickAurora(p); M.flyTo(p, 7); $('#body').scrollTop = 0; });
 on('mapstyle', paint);
+// con la pantalla abierta: si llega otro Kp u otro pronóstico de Veður se rehace el puntaje sin borrar el mapa, y lo de "ahora mismo" se vuelve a pedir
+const mark = () => (live.grid?.t || 0) + '|' + (live.kp || []).map(k => k.kp).join(); 
+on('wx', () => {
+  if (!data || current().name !== 'auroras') return;
+  if (Date.now() - nowT > 4 * 6e4 && night === tonight()) { nowT = Date.now(); loadSun(true).then(() => { if (data && current().name === 'auroras') render(); }); }
+  if (mark() === seen) return; seen = mark(); const l = data.l.map(f => score(f.cloud, f.t)); data = { ...data, l, all: whole(l) }; paint(); render();
+});
