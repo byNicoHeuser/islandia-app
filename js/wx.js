@@ -1,7 +1,7 @@
 // Clima: elegir lugar, día y hora una sola vez, y verlo igual en el mapa y en el panel.
-import { $, $$, esc, on, emit, km, fmtKm, hUTC, hm, isoDay, dayLabel, ago, setUnit, unit, U, spd, windLvl, meanLvl, WIND_TXT, dirTxt, sunTimes, DIAS, pad2 } from './core.js';
+import { $, $$, esc, on, emit, km, fmtKm, hUTC, hm, isoDay, dayLabel, ago, setUnit, unit, U, spd, windLvl, meanLvl, WIND_TXT, dirTxt, sunTimes, DIAS, pad2, sources } from './core.js';
 import { live, nearest, pointForecast, placeGusts, loadVedur, hourIdx, ALERT } from './feeds.js';
-import { frame, valueAt, loadRuns, runs, MODEL } from './grid.js';
+import { frame, forget, fresh, asked, valueAt, runs, MODEL } from './grid.js';
 import { flow, still } from './flow.js';
 import * as M from './map.js';
 import { here, view, act, onInput, open, render, aim, current, relayer, setSnap, seg, chips, lv, lvm, SIGN, wxIcon, arrow } from './ui.js';
@@ -54,7 +54,7 @@ act('wxhour', h => { stop(); hour = +h; if (current().name === 'clima') { drawFi
 /* ---------- mapa del clima ---------- */
 // cada mapa es una hora de un modelo; `shown` es el que se ve y `state`, si el pedido está bajando o falló
 let obsTemp = false, painted = 0; // de qué copia de Veður son los números dibujados
-let shown = null, state = 'load', want = 0, soon = 0;
+let shown = null, state = 'load', want = 0, soon = 0, late = false; // late: se ve uno guardado y todavía no se sabe si hay otro más nuevo
 const val = (f, v) => f.mode === 'wind' ? Math.hypot(v[0], v[1]) : v[0];
 const write = { wind: v => `${spd(v)}`, gust: v => `${spd(v)}`, temp: v => `${Math.round(v)}°`, rain: v => v < .05 ? '' : mm(v), sky: v => `${Math.round(v)}%` };
 const from = v => (Math.atan2(-v[0], -v[1]) * 180 / Math.PI + 360) % 360; // de dónde viene
@@ -76,22 +76,23 @@ function paint(f) {
   M.drawNums((arrows ? GRID : M.TOWNS).map(p => ({ p, v: valueAt(f, p) })).filter(x => x.v).map(({ p, v }) => ({ ...p, l: write[mode](val(f, v)), f: arrows ? val(f, v) : 0, d: arrows ? from(f.mode === 'gust' ? v.slice(1) : v) : null })));
 }
 function wipe() { shown = null; M.clearField(); flow(null); M.drawNums([]); drawPin(); }
-const status = () => state === 'fail' ? navigator.onLine === false ? 'Sin señal: esta hora no quedó guardada' : 'No se pudo bajar este mapa' : state === 'load' ? 'Bajando el mapa…' : '';
+const status = () => state === 'fail' ? navigator.onLine === false ? 'Sin señal: esta hora no quedó guardada' : 'No se pudo bajar este mapa' : state === 'load' ? 'Bajando el mapa…' : shown && late ? 'Buscando un cálculo más nuevo…' : '';
 function showStatus() { const e = $('#wxst'); if (e) e.textContent = status(); }
 export async function drawField() {
-  settle(); const k = ++want, m = mode, t = when();
+  settle(); const k = ++want, m = mode, t = when(); clearTimeout(soon); forget(); // lo que se bajaba para otra hora u otra capa ya no hace falta
   if (m === 'obs') { state = 'ok'; wipe(); return; }
   // otra capa no puede quedar pintada con la escala nueva; otra hora sí espera sobre la anterior
   const slow = setTimeout(() => { if (k !== want) return; state = 'load'; if (shown && shown.mode !== m) wipe(); showStatus(); }, 120);
   try {
-    if (!runs.length) await loadRuns();
     const f = await frame(m, t); if (k !== want || current().name !== 'clima') return;
-    paint(f); foot();
-    // las horas que siguen, para que mover la barra sea inmediato
-    clearTimeout(soon); if (!playing) soon = setTimeout(() => { if (k === want) for (const n of [1, 2]) frame(m, t + n * HOUR).catch(() => {}); }, 700);
+    late = !asked && !fresh(f); paint(f); foot();
+    // las horas que siguen, para que mover la barra sea inmediato; recién después, el relieve
+    if (!playing) soon = setTimeout(() => { if (k === want) next(m, t).then(M.relief); }, 300);
   } catch { if (k === want) { state = 'fail'; wipe(); } }
   finally { clearTimeout(slow); if (k === want) showStatus(); }
 }
+// la hora siguiente sale primero. Se piden de nuevo en cada cambio: `frame` no baja dos veces lo mismo
+const next = (m, t) => Promise.allSettled(navigator.connection?.saveData ? [] : [1, 2].map(n => frame(m, t + n * HOUR, n)));
 const credit = () => {
   if (!shown) return ''; const own = !(still() && uv(shown)) && vedurNums().length;
   return `${own ? `<b>Números: Veður</b>, pronóstico en sus estaciones, calculado ${ago(live.grid.run)}. <b>Color de fondo:</b>` : `${mode === 'gust' ? 'Veður no publica ráfagas previstas. ' : ''}<b>Números y color:</b>`} modelo ${MODEL[shown.m]}, calculado ${ago(shown.ref)}${Math.abs(shown.t - when()) >= HOUR ? `, dato de las ${hUTC(shown.t)}` : ''}. Al tocar un punto ves el valor de Veður si hay una estación a menos de 10 km; si no, el del modelo.`;
@@ -129,7 +130,7 @@ view('clima', {
   title: 'Clima', snap: 'peek', peek: 290, layers, legend: () => scale() + `<em id="wxst" role="status">${status()}</em>`,
   extra: () => `<select data-change="spot" aria-label="Lugar del pronóstico">${places().map((x, i) => `<option value="${i}" ${spot && x.n === spot.n ? 'selected' : ''}>${esc(x.n)}</option>`).join('')}</select>`,
   enter() { const h = here(); if (!spot || spot.me) spot = h ? { n: 'Donde estás', lat: h.lat, lon: h.lon, me: 1 } : places()[0]; drawPin(); drawField(); M.fitIceland(); render(true); },
-  leave() { stop(); want++; flow(null); M.drawPin(null); M.drawNums([]); },
+  leave() { stop(); want++; clearTimeout(soon); forget(); flow(null); M.drawPin(null); M.drawNums([]); },
   html() {
     if (!spot) return ''; settle();
     const f = pointForecast(spot), min = day === isoDay() ? nowHour() : 0;
@@ -161,10 +162,9 @@ act('play', async () => {
   const me = playing = {}; render();
   // avanza cuando el mapa siguiente ya está listo: con poca señal va más lento, pero no saltea horas
   while (playing === me && current().name === 'clima' && !document.hidden) {
-    for (const n of [2, 3]) frame(mode, when() + n * HOUR).catch(() => {});
-    if (hour < 23) { const wait = moveTo(hour + 1), r = range(); if (r) r.value = hour; await Promise.all([wait, new Promise(ok => setTimeout(ok, 500))]); if (state === 'fail') break; continue; }
+    if (hour < 23) { const wait = moveTo(hour + 1), r = range(); next(mode, when()); if (r) r.value = hour; await Promise.all([wait, new Promise(ok => setTimeout(ok, 500))]); if (state === 'fail') break; continue; }
     if (!setDay(isoDay(Date.parse(day) + DAY))) { setDay(isoDay()); break; }
-    hour = 0; const wait = drawField(); render(); aim('.dstrip'); aim('.hours'); await wait;
+    hour = 0; const wait = drawField(); next(mode, when()); render(); aim('.dstrip'); aim('.hours'); await wait;
   }
   if (playing === me) { stop(); drawField(); render(); }
 });
@@ -180,5 +180,21 @@ export function warnHtml() {
 act('alerts', async b => { if (b) b.disabled = true; await loadVedur(); });
 const auroraHtml = () => '<h3>Auroras</h3><button class="btn alt" data-act="auroras">Ver dónde hay más chance esta noche</button>';
 on('wx', () => { M.drawStations(obsTemp && mode === 'obs'); M.drawAlerts(live.warnings || []); if (shown && current().name === 'clima' && live.grid && painted !== live.grid.t) paint(shown); });
-on('runs', () => { if (current().name === 'clima' && !playing && mode !== 'obs' && runs[0] && shown?.ref !== runs[0].ref) drawField(); });
+on('runs', () => { if (current().name !== 'clima' || playing || mode === 'obs' || !runs[0]) return; if (!shown || !fresh(shown)) drawField(); else { late = false; showStatus(); } });
 on('mapstyle', () => { if (shown && current().name === 'clima') paint(shown); });
+
+/* ---------- adelantar el primer mapa ---------- */
+// Con la app ya abierta y rutas, alertas y pronóstico en pantalla, se deja listo el mapa de viento de esta hora (unos 200 KB): así Clima abre al
+// instante. Una vez por uso, sin apuro, y nunca sin señal, con señal muy mala o con el ahorro de datos prendido
+let ready = false, quiet = 0;
+const arrived = () => live.roads && live.alertsTried && live.gridTried && runs.length && (performance.now() > 15e3 || Object.keys(sources).some(k => /rutas en vivo/i.test(k)));
+function prepare(ms = 2000) { // espera a que pasen unos segundos sin que llegue nada
+  clearTimeout(quiet); if (ready) return;
+  quiet = setTimeout(() => {
+    const c = navigator.connection; if (ready || document.hidden || navigator.onLine === false || c?.saveData || /2g/.test(c?.effectiveType) || ['clima', 'auroras'].includes(current().name)) return;
+    if (!arrived() || !M.map.areTilesLoaded()) return prepare(Math.min(ms * 1.5, 3e4));
+    ready = true; frame('wind', Math.floor(Date.now() / HOUR) * HOUR, 5).catch(() => {});
+  }, ms);
+}
+for (const e of ['roads', 'wx', 'runs', 'sources']) on(e, () => prepare());
+document.addEventListener('visibilitychange', () => { if (document.hidden) ready = false; else prepare(); });

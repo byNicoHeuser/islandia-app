@@ -15,7 +15,7 @@ const readRun = (m, d) => ({ m, ref: Date.parse(d.reference_time), base: path(m,
 const done = d => d && d.completed && d.valid_times?.length, half = r => new Date(r.ref).getUTCHours() % 12;
 // al abrir se usan las corridas conocidas de la vez pasada, así el mapa no espera la respuesta de S3. `old`: por su edad ya tiene que haber
 // otra (DMI publica cada 3 h con unas 3 de demora; ECMWF, cada 6 con 6), y entonces con ella no se baja nada nuevo
-let asked = false, asking = null; const LIFE = { dmi: 5.75 * HOUR, ec: 12 * HOUR }, waits = [];
+export let asked = false; let asking = null; const LIFE = { dmi: 5.75 * HOUR, ec: 12 * HOUR }, waits = [];
 try {
   const get = (m, k) => { const d = store.get(k)?.d; return done(d) ? readRun(m, d) : null; }, a = get('dmi', 'c.run.dmi'), b = get('ec', 'c.run.ec'), c = b && half(b) ? get('ec', 'c.run.ec2') : null;
   for (const r of [a, b, c]) if (r) runs.push({ ...r, old: Date.now() - (r === c ? b : r).ref > LIFE[r.m] });
@@ -139,7 +139,7 @@ function split(f, d) { const n = f.length, u = new Float32Array(n), v = new Floa
 const VARS = { gust: ['wind_gusts_10m'], rain: ['precipitation', 'snowfall_water_equivalent'], temp: ['temperature_2m'], sky: ['cloud_cover'] };
 async function build(mode, s, job) {
   const { r, t, gap } = s, src = file(s), names = VARS[mode] || (r.m === 'dmi' ? ['wind_speed_10m', 'wind_direction_10m'] : ['wind_u_component_10m', 'wind_v_component_10m']), opened = src.open(job, names);
-  if (!job.p) for (const n of [1, 2, 3]) peek(t + n * HOUR);
+  if (!job.p && [...mem.values()].filter(e => !e.job.p && !e.job.done).length === 1) for (const n of [1, 2, 3]) peek(t + n * HOUR); // no si se piden muchas horas juntas, como en Auroras
   // las ráfagas se ven con las flechas del viento: es el mapa de viento de esa misma corrida y hora
   const uv = mode === 'gust' ? exact('wind', s, job.p) : null; if (uv) { job.kid = uv.job; uv.f.catch(() => {}); }
   const P = plan(r.m), f = await opened, a = await Promise.all(names.map(n => read(f, n, P.ranges, job)));
@@ -159,7 +159,8 @@ function exact(mode, s, p) {
   const k = [mode, s.r.m, s.r.ref, s.t].join(); let e = mem.get(k);
   if (e) { mem.delete(k); mem.set(k, e); raise(e.job, p); return e; }
   const job = { p }; e = { job, f: (async () => {
-    const old = await kept(mode, s.t); if (old && old.m === s.r.m && old.ref === s.r.ref) return old;
+    if (!p) { om().catch(() => {}); file(s).length(job).catch(() => {}); } // mientras se mira si ya está en el teléfono, se adelanta lo que no pesa
+    const old = await kept(mode, s.t); if (old && old.m === s.r.m && old.ref === s.r.ref) { job.done = true; return old; }
     for (;;) try { const f = { mode, t: s.t, m: s.r.m, ref: s.r.ref, a: await build(mode, s, job) }; keep(f); return f; } catch (e) { if (e !== GONE || job.p === Infinity) throw e; } // lo soltaron y lo volvieron a pedir
   })() };
   mem.set(k, e); e.f.catch(() => { if (mem.get(k) === e) mem.delete(k); }); if (mem.size > 30) mem.delete(mem.keys().next().value);
@@ -168,8 +169,8 @@ function exact(mode, s, p) {
 // p: 0 si alguien lo está esperando; más alto, si se adelanta. Con algo en `forget` de por medio, un pedido viejo no vuelve a empezar
 export async function frame(mode, when, p = 0) {
   const e = era, still = () => { if (e !== era) throw GONE; }; let s;
-  if (!asked) loadRuns();
-  while ((!(s = slot(when)) || doubt(s.r)) && !asked) { // lo guardado se ve mientras tanto; al llegar la corrida nueva, el aviso 'runs' hace dibujar otra vez
+  if (!asked || !runs.length) loadRuns();
+  while ((!(s = slot(when)) || doubt(s.r)) && asking) { // lo guardado se ve mientras tanto; al llegar la corrida nueva, el aviso 'runs' hace dibujar otra vez
     const news = new Promise(ok => waits.push(ok)), old = s && await kept(mode, s.t); if (old) return old;
     await news; still();
   }
