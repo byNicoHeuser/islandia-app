@@ -10,6 +10,7 @@ import { trip, dayStops } from './trip.js';
 import { campOf, campNight, people, ahead } from './trip.js';
 import { tonight } from './feeds.js';
 import { nightHtml, setDay } from './wx.js';
+import { brief } from './hours.js';
 
 const from = () => here() || M.center();
 const dist = p => { const h = here(); return h ? fmtKm(km(h, p)) : ''; };
@@ -196,12 +197,14 @@ view('cerca', {
   html() {
     const f = from(), all = mine().map(x => ({ ...x, d: km(f, x.s), v: x.s.gas ? x.s.gas[fuel] : null })).sort((a, b) => a.d - b.d), F = kind === 'fuel' && live.gas;
     const best = F && pickFuel(all), cheap = F && order === 'cheap', zone = cheap ? all.filter(x => x.v != null && x.d < 40 && !sea(x.s)) : all; // "más barata" compara solo lo que queda a 40 km
-    const l = (cheap ? zone.sort((a, b) => a.v - b.v || a.d - b.d) : all.sort((a, b) => sea(a.s) - sea(b.s) || a.d - b.d)).slice(0, 25), ready = kind === 'fuel' ? live.services && all.length : live.osm;
+    const l = (cheap ? zone.sort((a, b) => a.v - b.v || a.d - b.d) : all.sort((a, b) => sea(a.s) - sea(b.s) || a.d - b.d)).slice(0, kind === 'fuel' ? 25 : 40).map(x => ({ ...x, h: kind === 'fuel' ? null : brief(x.s.h) }));
+    const ready = kind === 'fuel' ? live.services && all.length : live.osm, on = l.filter(x => !x.h?.shut).slice(0, 25), off = l.filter(x => x.h?.shut).slice(0, 12);
+    const row = ({ s, i, d, v, h }) => `<li><button data-act="serv:${i}"><svg class="pic" viewBox="0 0 28 28"><rect width="28" height="28" rx="6" fill="${kind === 'health' ? '#c4152b' : '#1457a8'}"/>${M.PICTO[kind]}</svg><span><b>${esc(s.n || SERV[kind])}</b>${s.x ? `<small>${esc(s.x)}</small>` : ''}${h && (s.h || kind !== 'toilets') ? `<small class="hr ${h.c}">${esc(h.t)}</small>` : ''}</span><em>${v != null ? `<b class="price">${kr(v)}</b><small>${far(s, d)}</small>` : far(s, d)}</em></button></li>`;
     return `${chips('kind', Object.entries(SERV), kind)}
       ${F ? `${seg('fuel', [['d', 'Diésel'], ['b', 'Nafta 95']], fuel)}${seg('order', [['near', 'Más cerca'], ['cheap', 'Más barata']], order)}
         ${best ? `<button class="best" data-act="serv:${best.b.i}"><span><small>${best.t}</small><b>${esc(best.b.s.n)}</b><small>${best.say}</small></span><b class="price">${kr(best.b.v)}</b></button>` : ''}` : kind === 'fuel' && live.gasTried ? '<p class="note old">No se pudieron bajar los precios de Gasvaktin.</p>' : ''}
-      ${ready ? l.length ? `<ul class="list">${l.map(({ s, i, d, v }) => `<li><button data-act="serv:${i}"><svg class="pic" viewBox="0 0 28 28"><rect width="28" height="28" rx="6" fill="${kind === 'health' ? '#c4152b' : '#1457a8'}"/>${M.PICTO[kind]}</svg><span><b>${esc(s.n || SERV[kind])}</b><small>${esc([s.x, s.h].filter(Boolean).join(', '))}</small></span><em>${v != null ? `<b class="price">${kr(v)}</b><small>${far(s, d)}</small>` : far(s, d)}</em></button></li>`).join('')}</ul>${cheap && l.length < 2 ? '<p class="note">No hay otra a menos de 40 km.</p>' : ''}` : cheap ? '<p class="lead">No hay ninguna con precio a menos de 40 km.</p>' : '<p class="lead">No hay ninguno cargado.</p>' : live.servTried ? '<p class="lead">No se pudo bajar la lista.</p><button class="btn" data-act="servload">Probar de nuevo</button>' : '<p class="lead">Bajando la lista de toda Islandia. Queda guardada para usarla sin señal.</p>'}
-      <p class="note">${here() ? 'Distancia en línea recta desde donde estás.' : 'Distancia desde el centro del mapa.'} ${F ? `Precios por litro de <a href="https://gasvaktin.is/" target="_blank" rel="noopener">Gasvaktin</a>, sin descuentos, bajados ${ago(live.gasT)}.` : 'Datos de OpenStreetMap; en invierno confirmá los horarios.'}</p>`;
+      ${ready ? l.length ? `${on.length ? `<ul class="list">${on.map(row).join('')}</ul>` : ''}${off.length ? `<h3>Cerrados ahora</h3><ul class="list">${off.map(row).join('')}</ul>` : ''}${cheap && l.length < 2 ? '<p class="note">No hay otra a menos de 40 km.</p>' : ''}` : cheap ? '<p class="lead">No hay ninguna con precio a menos de 40 km.</p>' : '<p class="lead">No hay ninguno cargado.</p>' : live.servTried ? '<p class="lead">No se pudo bajar la lista.</p><button class="btn" data-act="servload">Probar de nuevo</button>' : '<p class="lead">Bajando la lista de toda Islandia. Queda guardada para usarla sin señal.</p>'}
+      <p class="note">${here() ? 'Distancia en línea recta desde donde estás.' : 'Distancia desde el centro del mapa.'} ${F ? `Precios por litro de <a href="https://gasvaktin.is/" target="_blank" rel="noopener">Gasvaktin</a>, sin descuentos, bajados ${ago(live.gasT)}.` : 'Horarios de OpenStreetMap: en invierno y en feriados pueden cambiar.'}</p>`;
   }
 });
 act('kind', k => { if (k === 'camp') return open('campings'); kind = k; store.set('kind', k); drawServ(); render(true); fitServ(); });
