@@ -15,6 +15,9 @@ const go = (p, via = []) => `<a class="btn" href="${navUrl(p)}${via.length ? '&w
 // encuadra donde estás y lo más cercano, para ver opciones sin mover el mapa
 const fitNear = list => { const h = here(); if (h) M.fit([h, ...list.slice().sort((a, b) => km(h, a) - km(h, b)).slice(0, 4)].map(p => [p.lon, p.lat])); };
 const place = p => { open('lugar', p); };
+// distancia de un punto a la línea de un tramo, en km
+const toLine = (p, r) => { const k = 111.19 * Math.cos(p.lat * Math.PI / 180); let b = 1e9; for (const l of r.geo || []) for (let i = 1; i < l.length; i++) {
+  const x = (l[i - 1][1] - p.lon) * k, y = (l[i - 1][0] - p.lat) * 111.19, u = (l[i][1] - p.lon) * k - x, v = (l[i][0] - p.lat) * 111.19 - y, q = u * u + v * v, t = q ? Math.max(0, Math.min(1, -(x * u + y * v) / q)) : 0; b = Math.min(b, Math.hypot(x + t * u, y + t * v)); } return b; };
 
 /* ================= RUTAS ================= */
 // la marca cambia cada 5 minutos: sin ella el navegador repite la imagen vieja mientras la app sigue abierta
@@ -304,19 +307,53 @@ onInput('search', async f => {
 });
 act('res', i => { const r = results[i]; $('#q').value = ''; q = ''; M.flyTo(r, 11); open('lugar', { n: r.n, lat: r.lat, lon: r.lon }, { replace: true }); });
 
+// Emergencia: lo que se lee por teléfono tiene que ser de ahora. Una ubicación vieja o imprecisa se dice como tal
+const sharp = p => p && Date.now() - p.t < 5 * 6e4 && (p.acc || 0) <= 200;
+const north = p => `${Math.abs(p.lat).toFixed(5)} ${p.lat < 0 ? 'S' : 'N'}`, west = p => `${Math.abs(p.lon).toFixed(5)} ${p.lon < 0 ? 'O' : 'E'}`;
+const since = t => (isoDay(t) === isoDay() ? 'de las ' : `del ${+isoDay(t).slice(8)}/${+isoDay(t).slice(5, 7)} a las `) + hUTC(t);
+const WAYS = ['north', 'north-east', 'east', 'south-east', 'south', 'south-west', 'west', 'north-west'];
+// la frase en inglés para leerle al 112: ruta si está a menos de 200 m, y el pueblo más cercano
+function spoken(p) {
+  const r = (live.roads || []).map(x => ({ x, d: toLine(p, x) })).filter(x => x.d < .2).sort((a, b) => a.d - b.d)[0]?.x, nr = r && (r.nr || RING.has(r.id) && '1'), t = inIceland(p) && nearest(M.TOWNS, p);
+  const way = t && WAYS[Math.round(Math.atan2((p.lon - t.x.lon) * Math.cos(p.lat * Math.PI / 180), p.lat - t.x.lat) * 4 / Math.PI + 8) % 8], at = t && (t.d < 6 ? 'near ' : `about ${Math.round(t.d)} km ${way} of `) + t.x.n.split(' (')[0];
+  const coords = `Coordinates${p.acc > 200 ? `, accurate to about ${p.acc < 1000 ? Math.round(p.acc) + ' m' : Math.round(p.acc / 1000) + ' km'}` : ''}: ${Math.abs(p.lat).toFixed(5)} ${p.lat < 0 ? 'south' : 'north'}, ${Math.abs(p.lon).toFixed(5)} ${p.lon < 0 ? 'west' : 'east'}.`, place = [nr && `on Road ${nr}`, at].filter(Boolean).join(', '), h = Math.round((Date.now() - p.t) / 36e5);
+  return `${sharp(p) ? place ? `We are ${place}. ` : '' : `Our last known position${h ? `, ${h} hour${h > 1 ? 's' : ''} ago,` : ''} was ${place || 'here'}. `}${coords}`;
+}
+const mapsAt = p => `https://maps.google.com/?q=${p.lat.toFixed(5)},${p.lon.toFixed(5)}`;
+const GEO_NO = 'El teléfono no deja ver tu ubicación. Activala en Ajustes, Privacidad, Localización, Safari.';
+function whereHtml() {
+  const p = state.pos, ok = sharp(p), err = state.geoErr;
+  const wait = ok ? '' : err === 1 ? `<p class="ko"><b>${GEO_NO}</b></p>` : `<p class="lead" role="status">${err ? 'No llega la señal de GPS. Se vuelve a probar solo cada 15 segundos.' : 'Buscando GPS…'}</p>`;
+  if (!p) return `<h3>Dónde estás</h3>${wait}<p><b>No hay ubicación.</b> Decile al 112 el número de ruta y el último pueblo o cartel que viste.</p>${err === 1 ? '<button class="btn" data-act="geo">Probar de nuevo</button>' : ''}`;
+  const old = Date.now() - p.t > 5 * 6e4 ? `De ${ago(p.t)}. Puede que ya no estés ahí.` : '', wide = p.acc > 200 ? `Puede estar corrida hasta ${p.acc < 1000 ? Math.round(p.acc) + ' m' : Math.round(p.acc / 1000) + ' km'}.` : '';
+  return `<h3>${ok ? 'Dónde estás' : 'Última ubicación conocida'}</h3>${ok ? '' : `<p class="ko"><b>${[old, wide].filter(Boolean).join(' ')}</b></p>`}
+    <p class="coords ${ok ? '' : 'old'}">${north(p)}<br>${west(p)}</p>${ok ? `<p class="note">Precisión ${Math.round(p.acc || 0)} m, ${ago(p.t)}.</p>` : ''}
+    <div class="row wrap"><button class="btn" data-act="share">Mandar mi ubicación</button><button class="btn alt" data-act="coords">Copiar</button></div>${wait}
+    <h3>Para decir por teléfono</h3><p class="speak" lang="en">${esc(spoken(p))}</p>
+    <a class="btn alt" href="sms:112?&body=${encodeURIComponent('We need help. ' + spoken(p) + ' ' + mapsAt(p))}">Mensaje al 112</a><p class="note">Solo si no podés hablar. No está comprobado que ande con un chip de otro país: primero llamá.</p>`;
+}
+let sosWait = 0, sosHere = false, said = '';
 view('sos', {
   title: 'Emergencia', snap: 'full',
+  enter() { emit('locate', 15e3); clearInterval(sosWait); sosWait = setInterval(() => { emit('locate', 45e3); where(); }, 15e3); }, pause: () => clearInterval(sosWait), leave: () => clearInterval(sosWait),
   html() {
-    const p = state.pos, h = nearest((live.services || []).filter(s => s.k === 'health' && /Hospital|Centro/.test(s.x)), from());
+    // sin una ubicación de hoy no se puede decir qué hospital queda cerca
+    sosHere = !!here(); said = whereHtml(); const h = here() && nearest((live.services || []).filter(s => s.k === 'health' && /Hospital|Centro/.test(s.x)), here());
     return `<a class="call" href="tel:112">Llamar al 112</a><p>Policía, ambulancia y rescate. Atienden en inglés.</p>
-      <h3>Dónde estás</h3>${p ? `<p class="coords">${p.lat.toFixed(5)}<br>${p.lon.toFixed(5)}</p><p class="note">Precisión ${Math.round(p.acc || 0)} m, ${ago(p.t)}.</p><button class="btn" data-act="share">Mandar mi ubicación</button>` : '<p>Todavía no hay ubicación.</p><button class="btn" data-act="locate">Activar ubicación</button>'}
+      <div id="where">${said}</div>
       ${h ? `<h3>Atención médica más cercana</h3><ul class="list"><li><button data-act="serv:${live.services.indexOf(h.x)}"><svg class="pic" viewBox="0 0 28 28"><rect width="28" height="28" rx="6" fill="#c4152b"/>${M.PICTO.health}</svg><span><b>${esc(h.x.n || h.x.x)}</b><small>${esc(h.x.x)}</small></span><em>${fmtKm(h.d)}</em></button></li></ul>` : ''}
-      <h3>También sirve</h3><div class="row wrap"><a class="btn alt" href="tel:1777">Rutas: 1777</a><a class="btn alt" href="https://safetravel.is/" target="_blank" rel="noopener">SafeTravel</a></div>`;
+      <h3>También sirve</h3><div class="row wrap"><a class="btn alt" href="tel:1777">Rutas: 1777</a><a class="btn alt" href="https://safetravel.is/" target="_blank" rel="noopener">SafeTravel</a><a class="btn alt" href="https://www.112.is/en" target="_blank" rel="noopener">112.is</a></div><p class="note">El 1777 atiende de 6:30 a 22.</p>`;
   }
 });
+// solo se cambia el texto de la ubicación, y nunca mientras el dedo está apoyado ahí: el botón de llamar no se mueve
+function where() { const e = $('#where'); if (!e || current().name !== 'sos' || e.matches(':active')) return; if (!!here() !== sosHere) return render(); const h = whereHtml(); if (said !== h) e.innerHTML = said = h; }
+on('geo', where);
 act('sos', () => open('sos'));
+act('geo', () => { state.geoErr = null; where(); emit('locate', 0); });
+act('coords', () => { const p = state.pos; if (p) copy(`${p.lat.toFixed(5)}, ${p.lon.toFixed(5)}`, 'Coordenadas copiadas'); });
 act('share', async () => {
-  const p = state.pos; if (!p) return; const text = `Estoy acá: ${p.lat.toFixed(5)}, ${p.lon.toFixed(5)} https://maps.google.com/?q=${p.lat.toFixed(5)},${p.lon.toFixed(5)}`;
+  const p = state.pos; if (!p) return;
+  const at = `${p.lat.toFixed(5)}, ${p.lon.toFixed(5)} (precisión ${Math.round(p.acc || 0)} m`, text = sharp(p) ? `Estoy acá: ${at}, ${hUTC(p.t)} hora de Islandia) ${mapsAt(p)}` : `Mi última ubicación, ${since(p.t)}, hora de Islandia: ${at}) ${mapsAt(p)}`;
   if (navigator.share) { try { await navigator.share({ text }); return; } catch (e) { if (e.name === 'AbortError') return; } } copy(text, 'Ubicación copiada');
 });
 

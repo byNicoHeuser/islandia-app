@@ -8,22 +8,26 @@ import { parkChanged, tick, focusSearch } from './tools.js';
 import './trip.js';
 
 /* ---------- ubicación ---------- */
-let watch = null, wantCenter = false;
-function locate(center) {
-  if (!navigator.geolocation) return toast('Este teléfono no da ubicación');
+let watch = null, wantCenter = false, heard = 0; // heard: cuándo se empezó a escuchar o llegó algo por última vez
+// `quiet`: si el GPS lleva más de ese tiempo callado (en ms), se empieza de nuevo
+function locate(center, quiet = Infinity) {
+  if (!navigator.geolocation) { state.geoErr = 2; emit('geo'); return center && toast('Este teléfono no da ubicación'); }
   wantCenter = center;
   if (center && state.pos && Date.now() - state.pos.t < 6e4) { wantCenter = false; goMe(); }
+  if (watch != null && Date.now() - heard > quiet) { navigator.geolocation.clearWatch(watch); watch = null; }
   if (watch != null) return;
+  heard = Date.now();
   watch = navigator.geolocation.watchPosition(p => {
-    const first = !here();
+    const first = !here(); heard = Date.now(); state.geoErr = null;
     state.pos = { lat: p.coords.latitude, lon: p.coords.longitude, acc: p.coords.accuracy, t: Date.now() };
     store.set('lastpos', state.pos); M.drawMe(state.pos);
     if (wantCenter) { wantCenter = false; goMe(); }
-    if (first) { chips(); if (['rutas', 'parking', 'cerca', 'sos'].includes(current().name)) render(); }
-  }, err => { navigator.geolocation.clearWatch(watch); watch = null; if (wantCenter) toast(err.code === 1 ? 'Activá la ubicación en los permisos del navegador' : 'No llega la señal de GPS'); }, { enableHighAccuracy: true, maximumAge: 15000, timeout: 30000 });
+    if (first) { chips(); if (['rutas', 'parking', 'cerca'].includes(current().name)) render(); }
+    emit('geo');
+  }, err => { navigator.geolocation.clearWatch(watch); watch = null; state.geoErr = err.code; emit('geo'); if (wantCenter) toast(err.code === 1 ? 'Activá la ubicación en los permisos del navegador' : 'No llega la señal de GPS'); }, { enableHighAccuracy: true, maximumAge: 15000, timeout: 30000 });
 }
 function goMe() { if (inIceland(state.pos)) M.flyTo(state.pos, 11); else { toast('Todavía no estás en Islandia'); M.fitIceland(); } }
-act('locate', () => locate(true));
+act('locate', () => locate(true)); on('locate', ms => locate(false, ms)); // la pantalla de emergencia pide ubicación sin mover el mapa ni tapar nada
 
 /* ---------- barra superior ---------- */
 function chips() {
