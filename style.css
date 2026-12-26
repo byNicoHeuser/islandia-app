@@ -143,6 +143,9 @@ html[data-snap=mid] #fabs,html[data-sub] #fabs{display:none}
 /* lo gris, dicho con palabras */
 .grey{display:flex;align-items:center;gap:10px;min-height:44px;padding:6px 12px 4px 0;text-align:left;border-radius:10px;background:var(--well);overflow:hidden}.grey .sw{align-self:stretch;margin:-6px 0 -4px;border-radius:0}.grey b{flex:1;line-height:1.2}.grey span{flex:none;color:var(--lupin);font-weight:750}
 
+/* cartel amarillo con el número de ruta, como en el mapa y en el camino */
+.nr{display:inline-block;min-width:22px;margin-right:7px;padding:2px 5px 0;border:1.5px solid #17303a;border-radius:4px;background:var(--sign);color:#17303a;font-size:13px;font-style:normal;font-weight:850;line-height:1.25;text-align:center}
+
 /* Ring Road por partes: la tira tiene un pedazo por tramo, con su largo y su color */
 .parts li>button{min-height:60px}.parts li b{display:inline}.parts u{margin-left:8px;padding:3px 7px 0;border-radius:6px;background:var(--lupin);color:var(--on-lupin);font-size:12.5px;font-weight:750;text-decoration:none}
 .pbar{display:flex;gap:1px;height:10px;margin:6px 0 4px;border-radius:5px;overflow:hidden}.pbar i{background:var(--c)}.pbar .nd{background:repeating-linear-gradient(135deg,var(--c) 0 4px,var(--well) 4px 8px)}

@@ -65,7 +65,17 @@ view('parte', {
   }
 });
 act('partway', i => { const p = ISL.ringParts[i], a = townOf(p[0]), b = townOf(p[1]); openCheck([{ ...a }, { ...b }], p[1]); });
-const roadRow = r => `<li><button data-act="road:${r.id}"><i class="sw" style="--c:${r.color}"></i><span><b>${esc(r.name)}</b><small>${esc(r.code === 'OTHEKKT' ? 'Sin datos ahora' : r.label)}${r.extra ? ', ' + esc(r.extra) : ''}</small></span></button></li>`;
+// número de ruta en el cartel amarillo del mapa. "Hringvegur" es la 1: con el cartel al lado, repetirlo solo ocupa lugar
+const nrOf = r => r.nr || (RING.has(r.id) && r.id !== ISL.ringAlt ? '1' : ''), sign = r => nrOf(r) ? `<i class="nr">${esc(nrOf(r))}</i>` : '', short = r => String(nrOf(r)) === '1' ? r.name.replace(/^Hringvegur\.?:\s*/, '') : r.name;
+const roadRow = (r, side = '') => `<li><button data-act="road:${r.id}"><i class="sw" style="--c:${r.color}"></i><span><b>${sign(r)}${esc(short(r))}</b><small>${esc(r.code === 'OTHEKKT' ? 'Sin datos ahora' : r.label)}${r.extra ? ', ' + esc(r.extra) : ''}</small></span>${side ? `<em>${side}</em>` : ''}</button></li>`;
+/* Para tener en cuenta: primero la ruta del viaje. Adentro de cada grupo, por gravedad y después por distancia */
+const RANK = { shut: 1, hard: 2 }, rank = r => /prohibido/i.test(r.label) ? 0 : RANK[r.cls] || (r.risk > 4 ? 2 : 3), more = new Set();
+function heed(l) {
+  const h = here(), me = h || M.center(), own = r => String(nrOf(r)) === '1', o = l.map(r => ({ r, k: rank(r), d: toLine(me, r) })).sort((a, b) => a.k - b.k || a.d - b.d);
+  const group = (key, title, g) => { const all = more.has(key) || g.length <= 12; return g.length ? `<h3>${title}</h3><ul class="list">${(all ? g : g.slice(0, 10)).map(x => roadRow(x.r, h && x.d < 900 ? x.d < .5 ? 'acá' : 'a ' + fmtKm(x.d) : '')).join('')}</ul>${all ? '' : `<button class="btn alt" data-act="more:${key}">Ver las ${g.length}</button>`}` : ''; };
+  return group('ring', 'Para tener en cuenta en la Ring Road', o.filter(x => own(x.r))) + group('rest', `Para tener en cuenta en otras rutas${ring ? '' : ' de la zona'}`, o.filter(x => !own(x.r)));
+}
+act('more', k => { more.add(k); render(); });
 // un aviso en una lista: lo que está solo en islandés se muestra resumido o se invita a leerlo
 const notice = (p, side) => `<li><button data-act="point:${p.i}"><i class="sw" style="--c:#ffcf1f"></i><span><b>${esc(p.label)}</b><small>${esc(p.sum || (p.is ? 'En islandés: tocá para traducirlo' : p.txt))}</small></span>${side ? `<em>${side}</em>` : ''}</button></li>`;
 view('rutas', {
@@ -75,7 +85,7 @@ view('rutas', {
     const seen = live.roads.filter(ring ? r => RING.has(r.id) && r.id !== ISL.ringAlt : r => r.geo && r.geo.some(l => l.some((c, i) => i % 3 === 0 && M.inView({ lat: c[0], lon: c[1] }))));
     const of = k => seen.filter(r => r.cls === k), shut = of('shut'), hard = of('hard'), ice = of('ice'), mont = of('mont'), me = from(), near = l => l.map(x => ({ x, d: km(me, x) })).sort((a, b) => a.x.minor - b.x.minor || a.d - b.d).map(o => o.x), pts = near(live.points.filter(ring ? onRing : M.inView)), cams = live.cams.filter(c => M.inView(c) && (!ring || onRing(c)));
     cams.sort((a, b) => km(me, a) - km(me, b));
-    const list = [...shut, ...hard, ...ice], nd = of('nd'), n = (k, l, t) => `<div style="--c:${CLS[k].color}"><b>${l.length}</b> ${t}</div>`;
+    const list = [...shut, ...hard, ...ice, ...seen.filter(r => r.cls === 'ok' && r.risk > 1)], nd = of('nd'), n = (k, l, t) => `<div style="--c:${CLS[k].color}"><b>${l.length}</b> ${t}</div>`;
     // lo gris no es "todo bien": si es la mitad o más, se dice antes que la cuenta; si es todo, en lugar de la cuenta
     const none = nd.length === seen.length, grey = nd.length ? `<button class="grey" data-act="grey"><i class="sw" style="--c:${CLS.nd.color}"></i><b>${none ? `Vegagerðin no informa ninguna ruta ${ring ? 'de la Ring Road' : 'de esta zona'} ahora` : `${nd.length} de ${plural(seen.length, 'tramo', 'tramos')} sin datos ahora`}</b><span>Por qué</span></button>` : '', most = nd.length * 2 >= seen.length;
     return `${seg('ring', [['', 'Todas las rutas'], ['1', 'Solo Ring Road']], ring ? '1' : '')}
@@ -85,7 +95,7 @@ view('rutas', {
       ${Date.now() - live.roadsT > 36e5 ? `<p class="note">Vegagerðin lo actualiza cada pocos minutos y esta copia puede haber quedado vieja. Antes de salir, mirá el oficial.</p><a class="btn main" href="https://umferdin.is/en" target="_blank" rel="noopener">Ver el estado en vivo en Umferðin</a>` : ''}
       <button class="switch" role="switch" aria-checked="${onlyBad}" data-act="onlybad"><span>Ocultar rutas libres</span><i></i></button>
       ${cams.length ? `<h3>Cámaras en esta zona</h3><div class="strip cams">${cams.slice(0, 12).map(c => camPic(c)).join('')}</div>` : ''}
-      ${list.length ? `<h3>Para tener en cuenta</h3><ul class="list">${list.slice(0, 40).map(r => `<li><button data-act="road:${r.id}"><i class="sw" style="--c:${r.color}"></i><span><b>${esc(r.name)}</b><small>${esc(r.label)}${r.extra ? ', ' + esc(r.extra) : ''}</small></span></button></li>`).join('')}</ul>${list.length > 40 ? `<p class="note">Hay ${list.length - 40} más. Acercá el mapa para verlos.</p>` : ''}` : ''}
+      ${heed(list)}
       ${pts.length ? `<h3>Avisos</h3><ul class="list">${pts.slice(0, 20).map(p => notice(p, dist(p) && 'a ' + dist(p))).join('')}</ul>${pts.length > 20 ? `<p class="note">Hay ${pts.length - 20} más. Acercá el mapa para verlos.</p>` : ''}` : ''}
       <details><summary>Qué significa cada color</summary><ul class="plain">${Object.values(CLS).map(c => `<li><i class="sw" style="--c:${c.color}"></i><span><b>${c.short[0].toUpperCase() + c.short.slice(1)}</b><small>${c.long}</small></span></li>`).join('')}</ul></details>
       <div class="row wrap"><a class="btn alt" href="https://umferdin.is/en" target="_blank" rel="noopener">Umferðin</a><a class="btn alt" href="tel:1777">Llamar al 1777</a></div>`;
