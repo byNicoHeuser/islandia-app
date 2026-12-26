@@ -137,6 +137,8 @@ function obsHtml() {
 }
 act('obskind', k => { obsTemp = k === 'temp'; M.drawStations(obsTemp); render(); });
 act('obsgo', (la, lo, n) => { const p = { lat: +la, lon: +lo, n: decodeURIComponent(n) }; pickSpot(p); M.flyTo(p, 7.5); });
+// la medición más cercana a donde estás, desde la chapa de arriba
+act('measured', () => { const h = here(); mode = 'obs'; obsTemp = false; if (h) spot = { n: 'Donde estás', lat: h.lat, lon: h.lon, me: 1 }; M.drawStations(false); open('clima', {}, { to: 'mid' }); });
 const places = () => { const h = here(), a = []; if (picked) a.push(picked); if (h) a.push({ n: 'Donde estás', lat: h.lat, lon: h.lon, me: 1 }); return [...a, ...dayStops().map(s => ({ n: s.n, lat: s.lat, lon: s.lon })), ...M.TOWNS].filter((x, i, l) => l.findIndex(y => y.n === x.n) === i); };
 export function pickSpot(p) { // tocar el mapa en Clima cambia el lugar sin salir de la pantalla
   const t = nearest(M.TOWNS, p), s = live.grid && nearest(live.grid.pts, p);
@@ -146,8 +148,8 @@ onInput('spot', el => { spot = places()[+el.value]; el.blur(); drawPin(); M.flyT
 view('clima', {
   title: 'Clima', snap: 'peek', peek: 290, layers, legend: () => scale() + `<em id="wxst" role="status">${status()}</em>`,
   extra: () => `<select data-change="spot" aria-label="Lugar del pronóstico">${places().map((x, i) => `<option value="${i}" ${spot && x.n === spot.n ? 'selected' : ''}>${esc(x.n)}</option>`).join('')}</select>`,
-  enter() { const h = here(); if (!spot || spot.me) spot = h ? { n: 'Donde estás', lat: h.lat, lon: h.lon, me: 1 } : places()[0]; drawPin(); drawField(); M.fitIceland(); render(true); },
-  leave() { stop(); want++; clearTimeout(soon); forget(); flow(null); M.drawPin(null); M.drawNums([]); },
+  enter() { const h = here(); document.documentElement.toggleAttribute('data-clima', true); if (!spot || spot.me) spot = h ? { n: 'Donde estás', lat: h.lat, lon: h.lon, me: 1 } : places()[0]; drawPin(); drawField(); M.fitIceland(); render(true); },
+  leave() { document.documentElement.removeAttribute('data-clima'); stop(); want++; clearTimeout(soon); forget(); flow(null); M.drawPin(null); M.drawNums([]); },
   html() {
     if (!spot) return ''; settle();
     const f = pointForecast(spot), min = day === isoDay() ? nowHour() : 0;
