@@ -14,7 +14,7 @@ const abs = p => new URL('../' + p, import.meta.url).href;
 // MapLibre (270 KB y sus estilos) baja aparte: el estado de rutas del panel no lo espera. Con mala señal se insiste hasta que llegue
 const again = async (f, n = 0) => { try { return await f(n); } catch { await new Promise(ok => setTimeout(ok, 3000)); return again(f, n + 1); } };
 // Al volver a abrir, todo está en el teléfono: primero sale lo guardado (panel y primer dibujo) y después arranca MapLibre, que ocupa el procesador un buen rato
-const saved = navigator.serviceWorker?.controller && new Promise(ok => { on('roads', () => setTimeout(ok, 60)); setTimeout(ok, 1500); });
+const saved = navigator.serviceWorker?.controller && new Promise(ok => { on('roads', () => { if (live.roads?.some(r => r.geo)) setTimeout(ok, 60); }); setTimeout(ok, 1500); });
 const lib = Promise.all([again(async n => { await saved; return import('../vendor/maplibre-gl.mjs' + (n ? '?' + n : '')); }), again(() => new Promise((onload, onerror) => $('link[rel=stylesheet]').before(Object.assign(document.createElement('link'), { rel: 'stylesheet', href: abs('vendor/maplibre-gl.css'), onload, onerror }))))]).then(l => l[0]);
 const FC = f => ({ type: 'FeatureCollection', features: f || [] });
 const pt = (p, props) => ({ type: 'Feature', properties: props, geometry: { type: 'Point', coordinates: [p.lon, p.lat] } });
@@ -167,8 +167,8 @@ function stub() {
       x = (a + c) / 2 + (p.right - p.left) / 2 / side(); y = (b + d) / 2 + (p.bottom - p.top) / 2 / side(); box = null; sketch();
     },
     // lo que se pida antes de tiempo (avisos, el lienzo del viento) pasa al mapa de verdad
-    on: (...a) => { calls.push(a); }, getSource() {}, getLayer() {}, getCanvas: () => hold,
-    pass(to) { calls.forEach(a => to.on(...a)); while (hold.nextSibling && hold.nextSibling !== to.getCanvasContainer()) to.getCanvas().after(hold.nextSibling); hold.remove(); }
+    on: (...a) => { calls.push(['on', ...a]); }, once: (...a) => { calls.push(['once', ...a]); }, getSource() {}, getLayer() {}, isSourceLoaded: () => false, getCanvas: () => hold,
+    pass(to) { calls.forEach(([f, ...a]) => to[f](...a)); while (hold.nextSibling && hold.nextSibling !== to.getCanvasContainer()) to.getCanvas().after(hold.nextSibling); hold.remove(); }
   };
 }
 /* ---------- primer dibujo ---------- */
@@ -242,10 +242,10 @@ function pushRoads(src) {
   if (!laid.size && add.length) src.setData(FC(add)); else if (add.length + update.length + remove.length) src.updateData({ add, update, remove });
   laid = roads;
 }
-function setVis(k, v) { shown[k] = v; if (v && LATER.includes(k) && data[k]) push(k); if (ready && map.getLayer(k)) map.setLayoutProperty(k, 'visibility', v ? 'visible' : 'none'); }
+function setVis(k, v) { shown[k] = v; if (ready && map.getLayer(k)) map.setLayoutProperty(k, 'visibility', v ? 'visible' : 'none'); }
 // muestra solo las capas de la herramienta activa
 const TOOL_LAYERS = ['alerts', 'alerts-line', 'nums', 'roads-mont', 'roads', 'roads-case', 'roads-closed', 'points', 'cams', 'field', 'hill', 'glacier', 'coast', 'wind', 'stations', 'parks', 'services', 'camps', 'trip', 'stops', 'route'];
-export function showLayers(list) { TOOL_LAYERS.forEach(l => setVis(l, list.includes(l))); }
+export function showLayers(list) { TOOL_LAYERS.forEach(l => setVis(l, list.includes(l))); LATER.forEach(k => { if (shown[k] && data[k]) push(k); }); }
 
 const HIT = ['pin', 'car', 'points', 'cams', 'parks', 'services', 'camps', 'stops', 'stations', 'roads', 'roads-mont'];
 function onTap(e) {
