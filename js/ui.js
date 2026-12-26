@@ -12,7 +12,7 @@ export const act = (name, fn) => { actions[name] = fn; };
 export const onInput = (name, fn) => { inputs[name] = fn; };
 
 let stack = [{ name: 'rutas', args: {} }], snap = 'peek';
-export const current = () => stack[stack.length - 1];
+export const current = () => stack[stack.length - 1], root = () => stack[0].name;
 const TOOLS = ['rutas', 'clima', 'parking', 'cerca', 'viaje'], ONCE = ['campings', 'auroras', 'buscar', 'sos', 'fuentes', 'alertas']; // de estas hay una sola: si ya está abierta más atrás, se vuelve a ella
 
 // Cada pantalla apilada suma un paso en el historial del teléfono: así su gesto o botón de volver hace lo mismo que el de la app

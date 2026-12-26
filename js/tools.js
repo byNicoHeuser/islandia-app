@@ -2,9 +2,9 @@
 import { $, esc, store, on, km, fmtKm, fmtDur, plural, hUTC, hm, dayLabel, isoDay, ago, toast, copy, navUrl, appleUrl, U, inIceland, emit, pad2 } from './core.js';
 import { live, CLS, roadsStale, nearest, pointForecast, SERV, loadServices, loadGas, campShut, loadRoads, searchPlaces } from './feeds.js';
 import * as M from './map.js';
-import { state, here, view, act, onInput, open, back, render, current, seg, chips, lv, lvm, SIGN, wxIcon } from './ui.js';
+import { state, here, view, act, onInput, open, back, render, current, root, seg, chips, lv, lvm, SIGN, wxIcon } from './ui.js';
 import { pickAurora } from './aurora.js';
-import { forecast, stationLine, pickSpot } from './wx.js';
+import { forecast, stationLine, pickSpot, goSpot } from './wx.js';
 import { route, analyze, routeGusts } from './route.js';
 import { trip, dayStops } from './trip.js';
 import { tapAlert } from './alerts.js';
@@ -298,7 +298,7 @@ onInput('search', async f => {
   const asked = q, r = await searchPlaces(q); if (asked !== q) return; searching = false;
   if (!r) toast('Sin conexión: solo se busca en los lugares guardados'); else results = [...results, ...r.filter(x => !results.some(y => km(x, y) < .5))]; if (current().name === 'buscar') render(true);
 });
-act('res', i => { const r = results[i]; $('#q').value = ''; q = ''; M.flyTo(r, 11); open('lugar', { n: r.n, lat: r.lat, lon: r.lon }, { replace: true }); });
+act('res', i => { const r = results[i]; $('#q').value = ''; $('#q').blur(); q = ''; if (root() === 'clima') return goSpot(r); M.flyTo(r, 11); open('lugar', { n: r.n, lat: r.lat, lon: r.lon }, { replace: true }); });
 
 view('sos', {
   title: 'Emergencia', snap: 'full',
