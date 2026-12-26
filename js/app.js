@@ -1,10 +1,11 @@
 // Arranque: ubicación, barra superior y actualización de datos.
-import { TRIAL, $, esc, store, on, emit, windLvl, toast, inIceland, U } from './core.js';
-import { live, loadRoads, loadVedur, loadForecast, loadKp, gridAt, hourIdx, loadServices, loadGas, loadCamps } from './feeds.js';
+import { TRIAL, $, esc, store, on, emit, windLvl, toast, inIceland, U, hUTC } from './core.js';
+import { live, loadRoads, loadVedur, loadForecast, loadKp, gridAt, hourIdx, nearest, loadServices, loadGas, loadCamps } from './feeds.js';
 import { loadRuns, tidy } from './grid.js';
 import * as M from './map.js';
-import { state, here, open, act, render, current, setSnap, lvm } from './ui.js';
+import { state, here, open, act, render, current, setSnap, lv, lvm } from './ui.js';
 import { parkChanged, tick, focusSearch } from './tools.js';
+import { alertChip } from './alerts.js';
 import './trip.js';
 
 /* ---------- ubicación ---------- */
@@ -19,20 +20,28 @@ function locate(center) {
     state.pos = { lat: p.coords.latitude, lon: p.coords.longitude, acc: p.coords.accuracy, t: Date.now() };
     store.set('lastpos', state.pos); M.drawMe(state.pos);
     if (wantCenter) { wantCenter = false; goMe(); }
-    if (first) { chips(); if (['rutas', 'parking', 'cerca', 'sos'].includes(current().name)) render(); }
+    if (first) { chips(); emit('here'); if (['rutas', 'parking', 'cerca', 'sos'].includes(current().name)) render(); }
   }, err => { navigator.geolocation.clearWatch(watch); watch = null; if (wantCenter) toast(err.code === 1 ? 'Activá la ubicación en los permisos del navegador' : 'No llega la señal de GPS'); }, { enableHighAccuracy: true, maximumAge: 15000, timeout: 30000 });
 }
 function goMe() { if (inIceland(state.pos)) M.flyTo(state.pos, 11); else { toast('Todavía no estás en Islandia'); M.fitIceland(); } }
 act('locate', () => locate(true));
 
 /* ---------- barra superior ---------- */
+// lo medido cerca y hace menos de una hora; si no hay, el pronóstico, y se dice que lo es
+function nowHere(p) {
+  const s = nearest(live.stations, p, x => Date.now() - x.time < 36e5);
+  if (s && s.d < 15) return `<button class="here" data-act="measured">${s.x.t == null ? '' : `${Math.round(s.x.t)}°, `}${s.x.fg == null ? 'viento' : 'ráfagas'} ${lv(s.x.fg ?? s.x.f)} ${U()}<small>medido ${hUTC(s.x.time)}</small></button>`;
+  const i = hourIdx(Date.now()), f = gridAt(p, 'f', i), t = gridAt(p, 't', i);
+  return f == null || t == null ? '' : `<button class="here" data-act="chip:clima">Previsto: ${Math.round(t)}°, viento ${lvm(f)} ${U()}</button>`;
+}
 function chips() {
-  const out = TRIAL ? ['<span>Versión de prueba</span>'] : [], p = here(), i = hourIdx(Date.now());
-  if (p && live.grid && i >= 0) { const f = gridAt(p, 'f', i), t = gridAt(p, 't', i); if (f != null && t != null) out.push(`<button data-act="chip:clima">${Math.round(t)}° acá, viento ${lvm(f)} ${U()}</button>`); }
-  if (live.warnings && live.warnings.length) out.push(`<button class="w" data-act="chip:clima">${live.warnings.length === 1 ? '1 alerta' : live.warnings.length + ' alertas'} de clima</button>`);
+  const out = TRIAL ? ['<span>Versión de prueba</span>'] : [], p = here();
+  if (navigator.onLine === false) out.push('<span>Sin señal</span>');
+  const [al, mine] = alertChip(); if (mine) out.push(al);
+  if (p) out.push(nowHere(p));
+  if (!mine) out.push(al);
   const k = store.get('park', null);
   if (k) { const m = Math.ceil((k.start + k.mins * 6e4 - Date.now()) / 6e4); out.push(`<button class="${m <= 0 ? 'x' : m <= 10 ? 'w' : ''}" data-act="chip:parking">${m <= 0 ? 'Parking vencido' : `Parking: ${m < 60 ? m + ' min' : Math.floor(m / 60) + ' h ' + m % 60 + ' min'}`}</button>`); }
-  if (navigator.onLine === false) out.push('<span>Sin señal, datos guardados</span>');
   const h = out.join(''); if ($('#chips').innerHTML !== h) $('#chips').innerHTML = h;
 }
 act('chip', v => open(v, {}, { to: 'mid' }));

@@ -15,6 +15,7 @@
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="preload" href="assets/overpass-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="modulepreload" href="js/app.js">
+<link rel="modulepreload" href="js/alerts.js">
 <link rel="modulepreload" href="js/aurora.js">
 <link rel="modulepreload" href="js/core.js">
 <link rel="modulepreload" href="js/feeds.js">
@@ -50,7 +51,8 @@
 
   <div id="low"><div id="lowrow"><div id="fabs"><button id="camps" data-act="campings" aria-label="Campings abiertos en invierno"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 19.500 12 4.500l9 15zM12 12l-4 7.500M12 12l4 7.500"/></svg>Campings</button><button id="aur" data-act="auroras" aria-label="Auroras: dónde hay más chance"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19C4 11 7 14 7 5M10 20c0-8 3.500-6 3.500-15M16.500 19c0-6 3.500-6 3.500-12"/></svg>Auroras</button></div>
     <button id="loc" data-act="locate" aria-label="Ir a mi ubicación"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="6.500"/><circle cx="12" cy="12" r="2" fill="currentColor"/><path d="M12 2.500v3M12 18.500v3M2.500 12h3M18.500 12h3"/></svg></button></div>
-    <div id="legend" role="note" aria-label="Qué significan los colores" hidden></div></div>
+    <div id="legend" role="note" aria-label="Qué significan los colores" hidden></div>
+    <button id="alert" hidden></button></div>
 
   <section id="sheet" aria-labelledby="title">
     <div id="head"><button id="grab" aria-label="Agrandar o achicar el panel"></button><button id="back" aria-label="Volver" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button><h2 id="title" tabindex="-1"></h2><div id="extra"></div></div>

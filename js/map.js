@@ -1,6 +1,6 @@
 // Mapa: estilo propio sobre teselas vectoriales de OpenFreeMap, con una base mínima incluida en la app.
 import { $, emit, on, km, rad, windLvl, spd, store } from './core.js';
-import { live, SERV, alertAt } from './feeds.js';
+import { live, SERV } from './feeds.js';
 import { BOX, W, H } from './grid.js';
 
 const dark = matchMedia('(prefers-color-scheme: dark)');
@@ -10,6 +10,8 @@ const PAL = {
 };
 export let C = PAL[dark.matches ? 'dark' : 'light'];
 const FONT = ['Overpass Semi'], BOLD = ['Overpass Heavy'];
+// número y, debajo, de quién es. Con el país entero a la vista, solo ocho nombres; más cerca, los pueblos y las paradas; desde zoom 7, todas las estaciones
+const withName = k => ['format', ['get', 'l'], {}, ['case', ['<=', ['get', 'r'], k], ['concat', '\n', ['get', 'n']], ''], { 'font-scale': .7, 'text-font': ['literal', FONT] }], NAMED = ['step', ['zoom'], withName(0), 6, withName(1), 7, withName(2)];
 const abs = p => new URL('../' + p, import.meta.url).href;
 // MapLibre (270 KB y sus estilos) baja aparte: el estado de rutas del panel no lo espera. Con mala señal se insiste hasta que llegue
 const again = async (f, n = 0) => { try { return await f(n); } catch { await new Promise(ok => setTimeout(ok, 3000)); return again(f, n + 1); } };
@@ -62,8 +64,12 @@ function style() {
       omt('road-case', 'line', 'transportation', { filter: ['in', ['get', 'class'], ['literal', ['motorway', 'trunk', 'primary', 'secondary']]], layout: { 'line-cap': 'round' }, paint: { 'line-color': C.roadCase, 'line-width': z(5, 1.4, 10, 5, 16, 18) } }),
       omt('road', 'line', 'transportation', { filter: ['in', ['get', 'class'], ['literal', ['motorway', 'trunk', 'primary', 'secondary']]], layout: { 'line-cap': 'round' }, paint: { 'line-color': C.road, 'line-width': z(5, .6, 10, 3, 16, 14) } }),
       omt('building', 'fill', 'building', { minzoom: 14, paint: { 'fill-color': C.roadCase, 'fill-opacity': .6 } }),
-      { id: 'alerts', type: 'fill', source: 'alerts', layout: vis(false), paint: { 'fill-color': ['get', 'c'], 'fill-opacity': .14 } },
-      { id: 'alerts-line', type: 'line', source: 'alerts', layout: vis(false), paint: { 'line-color': ['get', 'c'], 'line-width': 2.5 } },
+      // llenas las que rigen a la hora elegida; las de otra hora, solo el borde punteado
+      { id: 'alerts', type: 'fill', source: 'alerts', filter: ['get', 'on'], layout: vis(false), paint: { 'fill-color': ['get', 'c'], 'fill-opacity': .24 } },
+      { id: 'alerts-case', type: 'line', source: 'alerts', filter: ['get', 'on'], layout: vis(false), paint: { 'line-color': '#17303a', 'line-width': 5.5, 'line-opacity': .8 } },
+      { id: 'alerts-line', type: 'line', source: 'alerts', filter: ['get', 'on'], layout: vis(false), paint: { 'line-color': ['get', 'c'], 'line-width': 3 } },
+      { id: 'alerts-off-case', type: 'line', source: 'alerts', filter: ['!', ['get', 'on']], layout: vis(false), paint: { 'line-color': '#17303a', 'line-width': 4.5, 'line-dasharray': [1.11, .89], 'line-opacity': .6 } },
+      { id: 'alerts-off', type: 'line', source: 'alerts', filter: ['!', ['get', 'on']], layout: vis(false), paint: { 'line-color': ['get', 'c'], 'line-width': 2.5, 'line-dasharray': [2, 1.6] } },
       { id: 'trip', type: 'line', source: 'trip', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': C.me, 'line-width': ['case', ['get', 'on'], 5, 2.5], 'line-opacity': ['case', ['get', 'on'], .95, .45] } },
       { id: 'route', type: 'line', source: 'route', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': C.ink, 'line-width': z(5, 7, 12, 14), 'line-opacity': .9 } },
       { id: 'roads-mont', type: 'line', source: 'roads', minzoom: 5.2, filter: ['get', 'mont'], paint: { 'line-color': ['get', 'color'], 'line-width': z(5, .8, 12, 3), 'line-dasharray': [3, 2], 'line-opacity': .75 } },
@@ -83,9 +89,11 @@ function style() {
       { id: 'parks', type: 'symbol', source: 'parks', layout: { ...vis(false), 'icon-image': 'parking', 'icon-size': z(6, .65, 10, 1), 'icon-allow-overlap': true, 'text-field': ['step', ['zoom'], '', 9, ['get', 'n']], 'text-font': FONT, 'text-size': 12, 'text-offset': [0, 1.5], 'text-anchor': 'top', 'text-optional': true }, paint: halo() },
       { id: 'cams', type: 'symbol', source: 'cams', minzoom: 6.8, layout: { ...vis(false), 'icon-image': 'cam', 'icon-size': z(6, .55, 11, 1), 'icon-padding': 1 } },
       { id: 'points', type: 'symbol', source: 'points', layout: { ...vis(false), 'icon-image': ['step', ['zoom'], ['case', ['get', 'ban'], 'closed', ''], 6.3, ['case', ['get', 'ban'], 'closed', 'warn']], 'icon-size': z(5, .45, 11, 1), 'icon-allow-overlap': true } },
-      { id: 'wind', type: 'symbol', source: 'wind', filter: ['!', ['get', 'calm']], layout: { ...vis(false), 'icon-image': 'arrow', 'icon-rotate': ['+', ['get', 'd'], 180], 'icon-size': ['interpolate', ['linear'], ['get', 'f'], 0, .55, 20, 1.05], 'icon-padding': 9, 'text-field': ['get', 'l'], 'text-font': BOLD, 'text-size': 13, 'text-offset': [0, 1.25], 'text-anchor': 'top', 'symbol-sort-key': ['-', 0, ['get', 'f']] }, paint: { ...halo(), 'icon-color': C.ink } },
-      { id: 'nums', type: 'symbol', source: 'wind', layout: { ...vis(false), 'text-field': ['get', 'l'], 'text-font': BOLD, 'text-size': 15, 'text-anchor': 'top', 'text-offset': [0, .55], 'text-padding': 5, 'symbol-sort-key': ['get', 'o'] }, paint: halo() },
-      { id: 'stations', type: 'symbol', source: 'stations', minzoom: 4, layout: { ...vis(false), 'icon-image': ['concat', 'st', ['get', 'lv']], 'text-field': ['get', 'l'], 'text-font': BOLD, 'text-size': 12, 'icon-padding': 1 }, paint: { 'text-color': ['match', ['get', 'lv'], 1, '#17303a', '#fff'] } },
+      { id: 'wind', type: 'symbol', source: 'wind', filter: ['!', ['get', 'calm']], layout: { ...vis(false), 'icon-image': 'arrow', 'icon-rotate': ['+', ['get', 'd'], 180], 'icon-size': ['interpolate', ['linear'], ['get', 'f'], 0, .55, 20, 1.05], 'icon-padding': 9, 'text-field': NAMED, 'text-font': BOLD, 'text-size': 13, 'text-offset': [0, 1.25], 'text-anchor': 'top', 'symbol-sort-key': ['case', ['==', ['get', 'r'], 0], -999, ['-', 0, ['get', 'f']]] }, paint: { ...halo(), 'icon-color': C.ink } },
+      { id: 'nums', type: 'symbol', source: 'wind', filter: ['!=', ['get', 'r'], 0], layout: { ...vis(false), 'text-field': NAMED, 'text-font': BOLD, 'text-size': 15, 'text-line-height': 1.05, 'text-anchor': 'top', 'text-offset': [0, .55], 'text-padding': 5, 'symbol-sort-key': ['get', 'o'] }, paint: halo() },
+      // los ocho lugares de referencia, en su propia capa, arriba: el orden de llegada solo vale dentro de cada pedazo del mapa
+      { id: 'nums-top', type: 'symbol', source: 'wind', filter: ['==', ['get', 'r'], 0], layout: { ...vis(false), 'text-field': NAMED, 'text-font': BOLD, 'text-size': 15, 'text-line-height': 1.05, 'text-anchor': 'top', 'text-offset': [0, .55], 'text-padding': 5, 'symbol-sort-key': ['get', 'o'] }, paint: halo() },
+      { id: 'stations', type: 'symbol', source: 'stations', minzoom: 3, layout: { ...vis(false), 'icon-image': ['concat', 'st', ['get', 'lv'], ['case', ['get', 'on'], 'on', '']], 'icon-size': ['case', ['get', 'on'], 1.3, 1], 'icon-offset': ['case', ['get', 'up'], ['literal', [0, -19]], ['literal', [0, 0]]], 'text-offset': ['case', ['get', 'up'], ['literal', [0, -1.65]], ['literal', [0, 0]]], 'text-field': ['get', 'l'], 'text-font': BOLD, 'text-size': ['case', ['get', 'on'], 15, 12], 'icon-padding': 1, 'symbol-sort-key': ['case', ['get', 'on'], 0, 1] }, paint: { 'text-color': ['match', ['get', 'lv'], 1, '#17303a', '#fff'] } },
       { id: 'stops', type: 'symbol', source: 'stops', layout: { 'icon-image': ['case', ['get', 'opt'], 'stopopt', 'stop'], 'icon-allow-overlap': true, 'text-allow-overlap': true, 'text-field': ['get', 'l'], 'text-font': BOLD, 'text-size': 13 }, paint: { 'text-color': ['case', ['get', 'opt'], '#4a3ba6', '#fff'] } },
       { id: 'car', type: 'symbol', source: 'car', layout: { 'icon-image': 'car', 'icon-allow-overlap': true } },
       { id: 'pin', type: 'symbol', source: 'pin', layout: { 'icon-image': 'pin', 'icon-anchor': 'bottom', 'icon-allow-overlap': true, 'text-field': ['get', 'l'], 'text-font': BOLD, 'text-size': 17, 'text-anchor': 'bottom', 'text-offset': [0, -2.5], 'text-allow-overlap': true }, paint: { ...halo(), 'text-halo-width': 2.2 } },
@@ -117,7 +125,7 @@ const IMGS = {
   car: sq('#4a3ba6', `<path ${st} d="M7.500 18.500v-4l2-5h9l2 5v4zM7.500 14.500h13M9.500 18.500v2M18.500 18.500v2"/>`),
   pin: svg(30, 40, '<path d="M15 38.500C15 38.500 27 24 27 14.500a12 12 0 0 0-24 0C3 24 15 38.500 15 38.500z" fill="#ffcf1f" stroke="#17303a" stroke-width="2.500"/><circle cx="15" cy="14.500" r="4.500" fill="#17303a"/>'),
   me: svg(26, 26, '<circle cx="13" cy="13" r="11" fill="#fff"/><circle cx="13" cy="13" r="8" fill="#4a3ba6"/>'),
-  ...Object.fromEntries(['#2f9e6e', '#ffcf1f', '#e0671c', '#d3172f', '#2368c9', '#8a5a2b'].map((c, i) => ['st' + i, svg(28, 22, `<rect x="1.500" y="1.500" width="25" height="19" rx="9.500" fill="${c}" stroke="#fff" stroke-width="2"/>`)])),
+  ...Object.fromEntries(['#2f9e6e', '#ffcf1f', '#e0671c', '#d3172f', '#2368c9', '#8a5a2b'].flatMap((c, i) => [['', '#fff', 2], ['on', '#4a3ba6', 3]].map(([k, b, w]) => ['st' + i + k, svg(28, 22, `<rect x="1.500" y="1.500" width="25" height="19" rx="9.500" fill="${c}" stroke="${b}" stroke-width="${w}"/>`)]))),
   ...Object.fromEntries(Object.keys(PICTO).map(k => ['s-' + k, sq(k === 'health' ? '#c4152b' : BLUE, PICTO[k])]))
 };
 const toImg = s => new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = no; i.src = 'data:image/svg+xml,' + encodeURIComponent(s); });
@@ -252,7 +260,7 @@ function setVis(k, v) {
   if (k === 'hill' && v && hill < 0) map.once('idle', () => { if (hill < 0 && shown.hill && map.isSourceLoaded('terrain')) store.set('hill', hill = 1); });
 }
 // muestra solo las capas de la herramienta activa
-const TOOL_LAYERS = ['alerts', 'alerts-line', 'nums', 'roads-mont', 'roads', 'roads-case', 'roads-closed', 'points', 'cams', 'field', 'hill', 'glacier', 'coast', 'wind', 'stations', 'parks', 'services', 'camps', 'trip', 'stops', 'route'];
+const TOOL_LAYERS = ['alerts', 'alerts-case', 'alerts-line', 'alerts-off-case', 'alerts-off', 'nums', 'nums-top', 'roads-mont', 'roads', 'roads-case', 'roads-closed', 'points', 'cams', 'field', 'hill', 'glacier', 'coast', 'wind', 'stations', 'parks', 'services', 'camps', 'trip', 'stops', 'route'];
 export function showLayers(list) { TOOL_LAYERS.forEach(l => setVis(l, list.includes(l))); LATER.forEach(k => { if (shown[k] && data[k]) push(k); }); }
 
 const HIT = ['pin', 'car', 'points', 'cams', 'parks', 'services', 'camps', 'stops', 'stations', 'roads', 'roads-mont'];
@@ -268,12 +276,16 @@ export function drawRoads(only, ok = () => true) {
   setData('points', live.points.map((p, i) => ({ p, i })).filter(x => ok(x.p)).map(({ p, i }) => pt(p, { id: i, ban: p.ban })));
   setData('cams', live.cams.filter(ok).map(c => pt(c, { id: c.id })));
 }
-// lo medido: la ráfaga, o la temperatura con azul bajo cero
 // con más de una hora, una medición ya no es "ahora": con temporal, a los 40 minutos el nivel de peligro cambió 3 de cada 10 veces
 export const isNow = s => Date.now() - s.time < 36e5;
-export function drawStations(temp) { setData('stations', live.stations.map((s, i) => ({ s, i })).filter(x => isNow(x.s) && (!temp || x.s.t != null)).map(({ s, i }) => pt(s, temp ? { id: i, l: Math.round(s.t) + '°', lv: s.t <= 0 ? 4 : 5 } : { id: i, l: String(spd(s.fg ?? s.f)), lv: windLvl(s.fg ?? s.f) }))); }
-// solo las vigentes a la hora que muestra el mapa; las más graves se dibujan últimas, para que ninguna quede tapada
-export const drawAlerts = (list, t) => setData('alerts', list.filter(a => a.poly.length > 2 && alertAt(a, t)).sort((a, b) => a.color - b.color).map(a => ({ type: 'Feature', properties: { c: ['', '#e0b400', '#e0671c', '#d3172f'][a.color] }, geometry: { type: 'Polygon', coordinates: [a.poly.map(p => [p[1], p[0]])] } })));
+// lo medido: la ráfaga, o la temperatura con azul bajo cero. `sel`: la estación elegida, que va más grande, con borde violeta y, si estás al lado, corrida para que tu punto no la tape. Sin datos nuevos de quién pide, queda como estaba
+let how = [false, null];
+export function drawStations(temp = how[0], sel = how[1]) {
+  how = [temp, sel]; const on = s => !!sel && s.lat === sel.lat && s.lon === sel.lon, tag = (s, i) => ({ id: i, on: on(s), up: on(s) && !!sel.up });
+  setData('stations', live.stations.map((s, i) => ({ s, i })).filter(x => isNow(x.s) && (!temp || x.s.t != null)).map(({ s, i }) => pt(s, temp ? { ...tag(s, i), l: Math.round(s.t) + '°', lv: s.t <= 0 ? 4 : 5 } : { ...tag(s, i), l: String(spd(s.fg ?? s.f)), lv: windLvl(s.fg ?? s.f) })));
+}
+// `on`: rige a la hora que muestra el mapa. Las más graves se dibujan últimas, para que ninguna quede tapada
+export const drawAlerts = list => setData('alerts', list.filter(a => a.poly.length > 2).sort((a, b) => a.color - b.color).map(a => ({ type: 'Feature', properties: { on: !!a.on, c: ['', '#e0b400', '#e0671c', '#d3172f'][a.color] }, geometry: { type: 'Polygon', coordinates: [a.poly.map(p => [p[1], p[0]])] } })));
 export const drawParks = list => setData('parks', list.map((p, i) => pt(p, { id: i, n: p.n })));
 // fuel: 'd' o 'b' escribe el precio debajo de cada estación; si no entran todos, ganan los más baratos
 export const drawServices = (k, fuel) => setData('services', (live.services || []).map((s, i) => ({ s, i, v: fuel && s.gas ? s.gas[fuel] : null })).filter(x => x.s.k === k).map(x => pt(x.s, { id: x.i, k: x.s.k, o: x.v ?? (x.s.n ? 998 : 999), l: x.v == null ? '' : x.v.toFixed(1).replace('.', ',') })));
@@ -328,11 +340,13 @@ export function paintField(f) {
   for (const [x, y] of [[W, 0], [0, H]]) { const d = g.createLinearGradient(0, 0, x, y); d.addColorStop(0, '#0000'); d.addColorStop(.09, '#000'); d.addColorStop(.91, '#000'); d.addColorStop(1, '#0000'); g.fillStyle = d; g.fillRect(0, 0, W, H); }
   g.globalCompositeOperation = 'source-over'; upload();
 }
+// el color de otra hora queda apagado mientras baja el que corresponde
+export const dim = on => { if (ready && map.getLayer('field')) map.setPaintProperty('field', 'raster-opacity', on ? .35 : .92); };
 export function clearField() { cv.getContext('2d').clearRect(0, 0, W, H); upload(); }
 // MapLibre copia el lienzo a la placa solo mientras "se reproduce": se prende un instante y se apaga
 function upload() { const s = map.getSource('field'); if (!s) return; s.play(); clearTimeout(hold); hold = setTimeout(() => map.getSource('field')?.pause(), 150); }
 on('mapstyle', upload);
-export const drawNums = list => setData('wind', list.map(p => pt(p, { l: p.l, o: p.o ?? 0, d: p.d ?? 0, f: p.f ?? 0, calm: p.d == null })));
+export const drawNums = list => setData('wind', list.map(p => pt(p, { l: p.l, n: p.n, r: p.r, o: p.o ?? 0, d: p.d ?? 0, f: p.f ?? 0, calm: p.d == null })));
 
 /* ---------- cámara ---------- */
 // lo que tapa el panel: `padBottom`, ahora; `padLow`, con el panel en lo más bajo. "Lo que se ve" se cuenta siempre con esta última:
