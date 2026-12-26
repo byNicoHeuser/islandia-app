@@ -151,6 +151,7 @@ function dia() {
   return `<div class="daynav"><button class="ic" data-act="day:-1" aria-label="Día anterior" ${i ? '' : 'disabled'}><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button>
       <div><h2>${esc(d.title || 'Día ' + (i + 1))}</h2><small>Día ${i + 1} de ${T.days.length}${dateOf(i) ? ', ' + dateOf(i) : ''}${today ? ', hoy' : ''}</small>${d.risk === 'ALTO' ? '<span class="risk">Riesgo alto</span>' : ''}</div>
       <button class="ic" data-act="day:1" aria-label="Día siguiente" ${i < T.days.length - 1 ? '' : 'disabled'}><svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></button></div>
+    ${r != null && i === clamp(r) ? `<div id="offl">${mapCard()}</div>` : ''}
     ${r != null && r < 0 && i === 0 ? `<p class="lead">${r === -1 ? 'Falta 1 día' : `Faltan ${-r} días`} para salir.</p>` : ''}${r != null && seen != null && r >= 0 && r < T.days.length && !today ? '<button class="btn alt" data-act="today">Volver a hoy</button>' : ''}
     ${today && s.length > 1 ? nextCard(i, P) : ''}
     ${s.length > 1 && !(k >= s.length) ? `<button class="btn main" data-act="checkday">${today ? '¿Cómo está el camino hoy?' : '¿Cómo está este camino?'}</button>` : ''}
@@ -305,8 +306,36 @@ onInput('tnew', f => { const v = f.elements.t.value.trim(); if (!v) return; cons
   const n = $('[data-submit=tnew]'), b = $('#body'); n.elements.t.focus({ preventScroll: true }); b.scrollTop += Math.max(0, n.getBoundingClientRect().bottom - b.getBoundingClientRect().bottom + 16);
 });
 
-/* ---------- ajustes ---------- */
+/* ---------- mapa sin señal ---------- */
+// avance de la descarga en %, y null si no se está guardando
 let dl = null;
+export const mapPart = () => dl;
+const mapBox = first => {
+  const part = store.get('offpart', 0), saved = store.get('offline', 0);
+  if (dl != null) return `<b>Guardando ${dl}%, podés seguir usando la app</b><progress max="100" value="${dl}" aria-label="Mapa guardado"></progress>`;
+  if (part) return `<p><b>Quedó en ${part}%.</b> Lo que ya bajó no se vuelve a bajar.</p><button class="btn" data-act="offline">Seguir</button>`;
+  return first ? '<b>Guardá el mapa antes de salir: en la ruta vas a quedarte sin señal</b><button class="btn" data-act="offline">Guardar ahora</button>'
+    : `<p>${saved ? `Mapa de Islandia guardado ${ago(saved)}.` : 'Guardá el mapa de toda Islandia y los servicios en el teléfono. Hacelo con wifi antes de salir.'}</p><button class="btn ${saved ? 'alt' : ''}" data-act="offline">${saved ? 'Actualizar' : 'Guardar mapa (unos 35 MB)'}</button>`;
+};
+// arriba en Día, desde una semana antes y hasta que esté guardado. Sin señal no se puede hacer nada, así que no aparece
+const mapCard = () => { const r = realDay(); return r == null || r < -7 || r >= T.days.length || dl == null && (store.get('offline', 0) && !store.get('offpart', 0) || navigator.onLine === false) ? '' : `<div class="say s1 keep">${mapBox(true)}</div>`; };
+const drawMap = () => { const e = $('#offl'); if (e) e.innerHTML = tab === 'dia' ? mapCard() : mapBox(); emit('chips'); };
+act('mapa', () => { tab = 'ajustes'; open('viaje', {}, { to: 'mid' }); });
+act('offline', async () => {
+  if (dl != null) return; const had = store.get('offpart', 0), saved = store.get('offline', 0); dl = had; drawMap();
+  try {
+    loadServices(!live.services);
+    // el avance se anota mientras baja, por si se cierra la app. Al seguir, lo ya guardado se repasa rápido y no cuenta como retroceso
+    await M.downloadOffline((_, good) => { const n = Math.floor(good * 100); if (n <= dl) return; dl = n; if (!saved) store.set('offpart', n); drawMap(); });
+    store.set('offline', Date.now()); store.del('offpart'); toast('Mapa guardado en el teléfono');
+  } catch (e) {
+    const n = e.part == null ? had : Math.floor(e.part * 100); if (n) store.set('offpart', n); else store.del('offpart');
+    toast(n ? `El mapa quedó en ${n}%. Con wifi, seguí desde ahí` : 'No se pudo guardar el mapa. Probá de nuevo con wifi');
+  }
+  dl = null; drawMap();
+});
+
+/* ---------- ajustes ---------- */
 const IS = 1; // fuente oficial islandesa
 const SRC = [
   ['Estado de rutas y avisos', 'Vegagerðin', 'https://umferdin.is/en', IS, 'En vivo; si falla, una copia que puede atrasar horas', () => live.roadsT],
@@ -332,20 +361,13 @@ const fuentes = () => `<ul class="plain src">${SRC.map(([w, who, url, is, how, t
 view('fuentes', { title: 'De dónde sale cada dato', snap: 'full', html: () => fuentes() + '<button class="btn alt" data-act="reload">Actualizar todo</button>' });
 act('fuentes', () => open('fuentes'));
 function ajustes() {
-  const saved = store.get('offline', 0), S = Object.entries(sources).sort();
-  return `<h3>Usar sin señal</h3><p>${saved ? `Mapa de Islandia guardado ${ago(saved)}.` : 'Guardá el mapa de toda Islandia y los servicios en el teléfono. Hacelo con wifi antes de salir.'}</p>
-    ${dl != null ? `<progress id="dl" max="1" value="${dl}">Descargando</progress>` : `<button class="btn ${saved ? 'alt' : ''}" data-act="offline">${saved ? 'Actualizar' : 'Guardar mapa'}</button>`}
+  const S = Object.entries(sources).sort();
+  return `<h3>Usar sin señal</h3><div id="offl">${mapBox()}</div>
     <h3>Itinerario</h3><label class="fld side">Primer día<input type="date" value="${esc(T.start || '')}" data-change="start"></label>
     <details><summary>Copiar o pegar el itinerario</summary><textarea id="json" rows="6" aria-label="Itinerario en texto">${esc(JSON.stringify(T))}</textarea><div class="row wrap"><button class="btn alt" data-act="jcopy">Copiar</button><button class="btn alt" data-act="jload">Cargar este texto</button><button class="btn alt danger" data-act="jreset">Volver al original</button></div></details>
     <h3>Unidad del viento</h3>${seg('unit', [['kmh', 'km/h'], ['ms', 'm/s, como los carteles']], unit())}
     <h3>De dónde sale cada dato</h3>${fuentes()}<details><summary>Estado de cada conexión</summary><ul class="plain">${S.map(([n, s]) => `<li><span>${esc(n)}</span><b class="${s.ok ? '' : 'ko'}">${s.ok ? ago(s.t) : esc(s.msg)}</b></li>`).join('') || '<li>Todavía no se pidió nada.</li>'}</ul></details><button class="btn alt" data-act="reload">Actualizar todo</button>`;
 }
-act('offline', async () => {
-  if (dl != null) return; dl = 0; render();
-  try { loadServices(!live.services); await M.downloadOffline(p => { dl = p; const e = $('#dl'); if (e) e.value = p; }); store.set('offline', Date.now()); toast('Mapa guardado en el teléfono'); }
-  catch { toast('La descarga quedó incompleta. Probá de nuevo con wifi: sigue desde donde quedó.'); }
-  dl = null; if (current().name === 'viaje') render(true);
-});
 onInput('start', el => { T.start = el.value; seen = null; save(); drawTrip(false); });
 act('jcopy', () => copy($('#json').value, 'Itinerario copiado'));
 act('jload', () => { try { const t = JSON.parse($('#json').value); if (!t.days.length || !t.days.every(d => Array.isArray(d.stops) && d.stops.every(s => inIceland(s)))) throw 0; T = { v: ISL.TRIP_VERSION, ...t }; seen = null; lines = {}; save(); toast('Itinerario cargado'); drawTrip(true); } catch { toast('Ese texto no es un itinerario válido'); } });

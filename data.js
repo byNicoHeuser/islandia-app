@@ -214,7 +214,7 @@ ISL.winterCamps = [
 ISL.checklist = [
   'Microcrampones (5)', 'Linterna frontal', 'Tarjeta con PIN para cargar combustible', 'Seguro de viaje',
   'Reservar cueva de hielo (Icelandia, 17/2 13:30)', 'Reservar Camping Skeið (SMS el 19/2 al +354 866 7036)', 'Confirmar campings abiertos (una semana antes)',
-  'Instalar la app 112 Iceland', 'Descargar mapa offline de Islandia en Google Maps', 'Cargar plan de viaje en safetravel.is'
+  'Instalar la app 112 Iceland', 'Guardar el mapa de la app (Viaje, Ajustes)', 'Descargar mapa offline de Islandia en Google Maps', 'Cargar plan de viaje en safetravel.is'
 ];
 
 ISL.flights = [

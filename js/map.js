@@ -311,11 +311,11 @@ export async function downloadOffline(progress) {
     while (q.length && bytes < 48e6) {
       const u = q.shift(), k = tileKey(u);
       try { const hit = await cache.match(k); if (!hit) { const r = await fetch(u); if (!r.ok) throw 0; const b = await r.blob(); bytes += b.size; await cache.put(k, new Response(b, { headers: { "Content-Type": "application/x-protobuf" } })); } } catch { bad++; }
-      progress(++done / list.length);
+      progress(++done / list.length, (done - bad) / list.length);
     }
   }));
   navigator.storage?.persist?.();
-  if (bad + q.length > list.length * .03) throw new Error('incompleto');
+  if (bad + q.length > list.length * .03) throw Object.assign(new Error('incompleto'), { part: (done - bad) / list.length });
   return bytes;
 }
 export { km, SERV };
