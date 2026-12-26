@@ -1,5 +1,5 @@
 // Viaje: día a día, gastos, pendientes y ajustes. Usa las mismas claves guardadas que la versión anterior.
-import { $, $$, esc, store, on, emit, getData, km, fmtKm, fmtDur, hm, DIAS, sunTimes, toast, copy, sources, ago, plural, inIceland, unit } from './core.js';
+import { $, $$, esc, store, on, emit, getData, km, fmtKm, fmtDur, hm, DIAS, sunTimes, toast, copy, navUrl, sources, ago, plural, inIceland, unit } from './core.js';
 import { live, loadServices, pointForecast, nearest } from './feeds.js';
 import * as M from './map.js';
 import { here, view, act, onInput, open, render, current, seg, chips, lvm } from './ui.js';
@@ -46,9 +46,9 @@ function track(i) {
   if (tracks.has(l)) return tracks.get(l);
   const pts = [{ lat: l[0][1], lon: l[0][0], cum: 0 }];
   for (const [lon, lat] of l.slice(1)) { const a = pts.at(-1), d = km(a, { lat, lon }), n = Math.max(1, Math.ceil(d / .2)); for (let k = 1; k <= n; k++) pts.push({ lat: a.lat + (lat - a.lat) * k / n, lon: a.lon + (lon - a.lon) * k / n, cum: a.cum + d * k / n }); }
-  const at = []; let from = 0;
-  for (const p of way(stops)) { from = at.length ? at.length === stops.length - 1 ? pts.length - 1 : pass(pts, p, from).i : 0; at.push(pts[from].cum); }
-  const t = { pts, total: pts.at(-1).cum, at: at.filter((_, k) => !stops[k].via) }; tracks.set(l, t); return t;
+  const at = [], idx = []; let from = 0;
+  for (const p of way(stops)) { from = at.length ? at.length === stops.length - 1 ? pts.length - 1 : pass(pts, p, from).i : 0; at.push(pts[from].cum); idx.push(from); }
+  const t = { pts, total: pts.at(-1).cum, at: at.filter((_, k) => !stops[k].via), idx: idx.filter((_, k) => !stops[k].via) }; tracks.set(l, t); return t;
 }
 // punto de la línea más cercano a un lugar desde el índice `from`. Si la ruta va y vuelve por el mismo camino, vale la primera pasada
 function pass(pts, p, from = 0) {
@@ -87,61 +87,130 @@ export function ahead() {
 }
 
 /* ---------- mapa del viaje ---------- */
+// la línea lleva también las horas de manejo; `noWay`, los días en que no se pudo bajar
+const noWay = new Set(), keep = (i, r) => { if (!r) return noWay.add(i); noWay.delete(i); (lines[i] ||= r.line).h = r.h; };
 async function drawTrip(fit) {
   const i = dayIndex(), mine = d => d.stops.map(s => [s.lon, s.lat]);
   // los otros días se dibujan solo con su recorrido real: una recta cruzando el mar confunde
   const paint = () => M.drawTrip(T.days.map((d, k) => ({ c: (lines[k] ||= savedLine(way(d.stops))) || (k === i ? mine(d) : []), on: k === i })).filter(l => l.c.length > 1).sort((a, b) => a.on - b.on), dayStops(i));
   paint(); if (fit) M.fit(mine(T.days[i]));
-  if (T.days[i].stops.length > 1) { const r = await route(way(T.days[i].stops)); if (r) { lines[i] = r.line; if (i === dayIndex()) paint(); } }
-  for (let k = 0; k < T.days.length && navigator.onLine !== false; k++) { if (current().name !== 'viaje' || i !== dayIndex()) return; if (!lines[k] && T.days[k].stops.length > 1) { const r = await route(way(T.days[k].stops)); if (!r) return; lines[k] = r.line; paint(); } }
+  if (T.days[i].stops.length > 1) { const r = await route(way(T.days[i].stops)); keep(i, r); if (i === dayIndex()) { if (r) paint(); if (current().name === 'viaje' && tab === 'dia') render(); } }
+  for (let k = 0; k < T.days.length && navigator.onLine !== false; k++) { if (current().name !== 'viaje' || i !== dayIndex()) return; if (!lines[k] && T.days[k].stops.length > 1) { const r = await route(way(T.days[k].stops)); if (!r) return; keep(k, r); paint(); } }
 }
-const stopWx = x => { const m = midnight(dayIndex()), f = m != null && pointForecast(x), d = f && f.days.find(y => y.day === new Date(m).toISOString().slice(0, 10)); return d ? `${Math.round(d.max)}° ${lvm(d.f)}` : ''; };
-
+const wxAt = (x, t) => { const f = pointForecast(x), n = f && f.steps.reduce((a, b) => Math.abs(b.t - t) < Math.abs(a.t - t) ? b : a); return n && Math.abs(n.t - t) < 3 * 36e5 ? `${Math.round(n.c)}° ${lvm(n.f)}` : ''; };
+const stopWx = x => { const f = midnight(dayIndex()) != null && pointForecast(x), d = f && f.days.find(y => y.day === isoOf(dayIndex())); return d ? `${Math.round(d.max)}° ${lvm(d.f)}` : ''; };
 // volante más visitas contra las horas de luz: el itinerario es una lista de deseos, no entra todo
 const effort = (d, s, sun) => { const v = s.reduce((a, x) => a + (x.min || 0), 0) / 60; if (!v || !d.h) return ''; const all = v + d.h, day = sun && sun.set - sun.rise;
   return `<p class="note">Son lugares que les gustaría ver, no hace falta ir a todos. Con todos serían unas ${Math.round(all)} h entre volante y visitas${day ? `, y hay ${fmtDur(day)} de luz` : ''}.</p>`; };
+const short = n => n.replace(/ \([^)]*\)$/, '');
+const listY = l => l.length < 2 ? l.join('') : l.slice(0, -1).join(', ') + (/^(i|í|hi)/i.test(l.at(-1)) ? ' e ' : ' y ') + l.at(-1);
+// qué sigue, cuánta luz queda y si entra todo
+function nextCard(i, P) {
+  const s = dayStops(i), h = here(), last = s.at(-1), sun = sunTimes(isoOf(i), last.lat, last.lon), c = clock(), k = P ? P.k : h ? nextStop(i) : null;
+  const light = !sun ? '' : c < sun.rise ? `Amanece ${hm(sun.rise)} y hay luz hasta las ${hm(sun.set)}.` : c < sun.set ? `Luz hasta las ${hm(sun.set)}, quedan ${fmtDur(sun.set - c)}.` : `Es de noche desde las ${hm(sun.set)}.`;
+  if (k >= s.length) return `<div class="next"><b>Ya llegaron a ${esc(short(last.n))}</b><p>${light}</p></div>`;
+  if (k == null) return `<div class="next"><p>${light}</p>${h ? `<p>${noWay.has(i) ? 'Hace falta señal una vez para calcular qué sigue y a qué hora.' : 'Calculando el recorrido…'}</p>` : `<p>Sin tu ubicación no sé por qué parada van.</p><button class="btn alt" data-act="locate">Usar mi ubicación</button>`}</div>`;
+  const n = P ? P.next : s.slice(k).find(x => !skips(i).includes(x.n) || x === last), d = P?.d ?? (h ? km(h, n) : null), dark = P && sun && P.arrive > sun.set, end = esc(short(last.n));
+  const fit = !P || !sun ? '' : !dark ? n === P.last || n.id === last.id ? '' : `Entra todo: llegan a ${end} a las ${hm(P.arrive)}.` : P.drop?.length ? `Con todo lo que falta llegan a ${end} a las ${hm(P.arrive)}, de noche. Para llegar con luz, salteen: ${esc(listY(P.drop.map(x => short(x.n))))} (${fmtDur(P.drop.reduce((a, x) => a + (x.min || 0), 0) / 60)}). Así llegan a las ${hm(P.then)}.` : c > sun.set ? `Llegan a ${end} a las ${hm(P.arrive)}.` : `Aun sin parar llegan de noche, a las ${hm(P.late ?? P.arrive)}.`;
+  return `<div class="next ${dark ? 's1' : ''}"><div class="row"><div><small>Sigue</small><b>${esc(short(n.n))}</b><p>${[d == null ? '' : `A ${fmtKm(d)}${P && !P.lost ? '' : ' en línea recta'}`, P ? `cerca de las ${hm(P.at[n.id])}${P.idle ? ` si salen a las ${hm(P.begin)}` : ''}` : ''].filter(Boolean).join(', ')}</p></div><a class="btn" href="${navUrl(n)}" target="_blank" rel="noopener">Navegar</a></div>
+    <p>${light} ${fit}</p>${!P && noWay.has(i) ? '<p class="note">Hace falta señal una vez para calcular las horas.</p>' : ''}</div>`;
+}
+// lo que se cobra al llegar, si hay un estacionamiento pago a menos de 1 km
+function fare(x) {
+  const p = nearest(ISL.parkings, x), m = p && p.d < 1 && !(x.id === 0 && dayIndex()) && !(campOf(dayIndex()) && x.id === dayStops().length - 1) && /([\d.]+) kr/.exec(p.x.price); if (!m) return '';
+  return `<small class="fare">${/gratis/i.test(p.x.price) ? 'Entrada' : 'P'} ${/desde|·/.test(p.x.price.replace(/.*gratis · /, '')) ? 'desde ' : ''}${m[1]} kr</small>`;
+}
 const about = x => [x.min ? fmtDur(x.min / 60) : '', x.w || (x.opt ? 'Opcional, se recorta primero' : '')].filter(Boolean).join('. ');
 
 /* ---------- vista ---------- */
-view('viaje', {
-  title: 'Viaje', snap: 'mid', layers: () => ['trip', 'stops'],
+// con el panel en lo más bajo, el título dice qué sigue
+const low = () => document.documentElement.dataset.snap === 'peek';
+const nextLine = () => { const P = plan(tripDay()); return P?.next && P.d ? `Sigue ${short(P.next.n)}, ${fmtKm(P.d)}` : ''; };
+new MutationObserver(() => { const c = current(); if (c.name === 'viaje') $('#title').textContent = viaje.title(); }).observe(document.documentElement, { attributeFilter: ['data-snap'] });
+const viaje = {
+  title: () => { const s = low() && tab === 'dia' && dayIndex() === tripDay() && nextLine(); return s || 'Viaje'; }, snap: 'mid', layers: () => ['trip', 'stops'],
   enter() { drawTrip(true); },
   html: () => seg('vtab', [['dia', 'Día'], ['gastos', 'Gastos'], ['listas', 'Listas'], ['ajustes', 'Ajustes']], tab) + { dia, gastos, listas, ajustes }[tab]()
-});
+};
+view('viaje', viaje);
 act('vtab', t => { tab = t; render(true); });
 
 function dia() {
   const i = dayIndex(), d = T.days[i], r = realDay(), today = r === i, s = dayStops(i), last = s[s.length - 1], iso = isoOf(i), bed = campOf(i);
-  const sun = iso && last && sunTimes(iso, last.lat, last.lon), now = (Date.now() % 864e5) / 36e5;
-  const light = !sun ? '' : today && now > sun.rise && now < sun.set ? `Quedan ${fmtDur(sun.set - now)} de luz. Anochece ${hm(sun.set)}.` : `Amanece ${hm(sun.rise)} y anochece ${hm(sun.set)}.`;
+  const sun = iso && last && sunTimes(iso, last.lat, last.lon), P = !(r > i) && plan(i), sk = skips(i), k = today ? P ? P.k : nextStop(i) : null;
+  const row = x => {
+    const t = P && P.at?.[x.id], cut = sk.includes(x.n) && x.id && x.id < s.length - 1, dark = t && sun && (t > sun.set || t < sun.rise);
+    const side = t ? `<b class="price ${dark ? 'ko' : ''}">${hm(t)}</b>${dark ? '<small class="ko">de noche</small>' : ''}<small>${wxAt(x, midnight(i) + t * 36e5)}</small>` : cut || k > x.id || P ? '' : stopWx(x) || (here() ? fmtKm(km(here(), x)) : '');
+    return `<li class="two ${cut ? 'cut' : ''}"><button data-act="stop:${x.id}"><span class="pp n ${x.opt ? 'o' : ''}">${x.num}</span><span><b>${esc(x.n)}</b>${about(x) ? `<small>${esc(about(x))}</small>` : ''}${fare(x)}</span><em>${side}</em></button>${!x.id || x.id === s.length - 1 || k > x.id || r > i ? '' : `<button class="skip" data-act="skip:${x.id}" aria-label="${cut ? 'Volver a sumar' : 'Saltear'} ${esc(x.n)}">${cut ? 'Volver a sumar' : 'Saltear'}</button>`}</li>`;
+  };
+  // mientras faltan lugares, primero las paradas; camino al camping, o planeando otro día, primero dónde duermen
+  const going = today && k != null && k < s.length - 1, sleep = (bed ? campCard(bed, today ? 'Esta noche' : 'Dónde duermen', iso) : '') + nightWarn(i);
+  const gone = k == null ? [] : s.filter(x => x.id < k), was = gone.filter(x => !sk.includes(x.n)).length;
   const ms = ISL.milestones.map(m => ({ ...m, ms: new Date(m.t) - Date.now() })).filter(m => m.ms > -18e5 && m.ms < 36 * 36e5);
   return `<div class="daynav"><button class="ic" data-act="day:-1" aria-label="Día anterior" ${i ? '' : 'disabled'}><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button>
-      <div><h2>${esc(d.title || 'Día ' + (i + 1))}</h2><small>Día ${i + 1} de ${T.days.length}${dateOf(i) ? ', ' + dateOf(i) : ''}${today ? ', hoy' : ''}</small></div>
+      <div><h2>${esc(d.title || 'Día ' + (i + 1))}</h2><small>Día ${i + 1} de ${T.days.length}${dateOf(i) ? ', ' + dateOf(i) : ''}${today ? ', hoy' : ''}</small>${d.risk === 'ALTO' ? '<span class="risk">Riesgo alto</span>' : ''}</div>
       <button class="ic" data-act="day:1" aria-label="Día siguiente" ${i < T.days.length - 1 ? '' : 'disabled'}><svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></button></div>
     ${r != null && r < 0 && i === 0 ? `<p class="lead">${r === -1 ? 'Falta 1 día' : `Faltan ${-r} días`} para salir.</p>` : ''}${r != null && seen != null && r >= 0 && r < T.days.length && !today ? '<button class="btn alt" data-act="today">Volver a hoy</button>' : ''}
+    ${today ? nextCard(i, P) : ''}
+    ${s.length > 1 && !(k >= s.length) ? `<button class="btn main" data-act="checkday">${today ? '¿Cómo está el camino hoy?' : '¿Cómo está este camino?'}</button>` : ''}
     ${ms.map(m => `<p class="lead">${esc(m.n)}: ${m.ms > 0 ? 'en ' + fmtDur(m.ms / 36e5) : 'ahora'}</p>`).join('')}
     ${r != null && i === clamp(r) ? smsWarn(r + 1) : ''}${today ? warnHtml() : ''}
-    <p>${d.km ? `${esc(d.km)} km${d.h ? `, unas ${String(d.h).replace('.', ',')} h al volante` : ''}. ` : ''}${light}${!bed && d.sleep && d.sleep !== '—' ? ` Duermen en ${esc(d.sleep)}.` : ''}</p>
-    ${bed ? campCard(bed, today ? 'Esta noche' : 'Dónde duermen', iso) : ''}${nightWarn(i)}
+    ${d.planB ? `<details ${d.risk === 'ALTO' ? 'open' : ''}><summary>Plan B</summary><p>${esc(d.planB)}</p></details>` : ''}
+    ${today && P?.at ? '' : `<p>${d.km ? `${esc(d.km)} km${d.h ? `, unas ${String(d.h).replace('.', ',')} h al volante` : ''}. ` : ''}${today || !sun ? '' : `Amanece ${hm(sun.rise)} y anochece ${hm(sun.set)}.`}${!bed && d.sleep && d.sleep !== '—' ? ` Duermen en ${esc(d.sleep)}.` : ''}</p>`}
+    ${going ? '' : sleep}
     ${(d.events || []).map(e => `<p class="ev"><b>${esc(e.t)}</b> ${esc(e.n)}</p>`).join('')}
-    ${s.length > 1 && !(today && nextStop(i) >= s.length) ? `<button class="btn main" data-act="checkday">${today ? '¿Cómo está el camino hoy?' : '¿Cómo está este camino?'}</button>` : ''}
-    ${effort(d, s, sun)}<ul class="list">${s.map(x => `<li><button data-act="stop:${x.id}"><span class="pp n ${x.opt ? 'o' : ''}">${x.num}</span><span><b>${esc(x.n)}</b>${about(x) ? `<small>${esc(about(x))}</small>` : ''}</span><em>${stopWx(x) || (here() ? fmtKm(km(here(), x)) : '')}</em></button></li>`).join('')}</ul>
-    ${d.planB ? `<h3>Plan B${d.risk === 'ALTO' ? ', día de riesgo alto' : ''}</h3><p>${esc(d.planB)}</p>` : ''}
+    ${today ? '' : effort(d, s, sun)}${gone.length ? `<details><summary>${was ? plural(was, 'hecha', 'hechas') : 'Salteadas'}</summary><ul class="list">${gone.map(row).join('')}</ul></details>` : ''}<ul class="list">${s.filter(x => !gone.includes(x)).map(row).join('')}</ul>
+    ${P?.at ? `<p class="note">Horas aproximadas${k != null && !P.idle ? '' : `, saliendo a las ${hm(P.begin)}`}, sin contar nieve ni comidas.</p>` : noWay.has(i) && !today ? '<p class="note">Hace falta señal una vez para calcular las horas.</p>' : ''}
+    ${going ? sleep : ''}
     <button class="btn alt" data-act="edit">Editar este día</button>`;
 }
+act('skip', id => { const i = dayIndex(), { n } = dayStops(i)[id], all = store.get('skip', {}), l = all[dayKey(i)] || []; store.set('skip', { ...all, [dayKey(i)]: l.includes(n) ? l.filter(x => x !== n) : [...l, n] }); render(); });
 act('day', n => { seen = clamp(dayIndex() + +n); if (!T.start) store.set('dayManual', seen); drawTrip(true); render(true); });
 act('today', () => { seen = null; drawTrip(true); render(true); });
 act('stop', i => { const s = dayStops()[i], c = s && stopCamp(dayIndex(), +i); if (c) return openCamp(c, +i ? isoOf(dayIndex()) : undefined); if (s) { const m = midnight(dayIndex()); if (m != null) setDay(new Date(m).toISOString().slice(0, 10)); M.flyTo(s, 11); open('lugar', { lat: s.lat, lon: s.lon, n: s.n }); } });
+const skips = i => store.get('skip', {})[dayKey(i)] || [];
+// km entre dos puntos de la línea. Con `cut`, sin los desvíos que vuelven por el mismo camino: son los de las paradas salteadas
+function leg(pts, a, b, cut) {
+  if (!cut) return pts[b].cum - pts[a].cum;
+  const cell = p => p.lat.toFixed(3) + p.lon.toFixed(3), lastAt = new Map(); for (let k = a; k <= b; k++) lastAt.set(cell(pts[k]), k);
+  let d = 0; for (let k = a; k < b;) { const j = lastAt.get(cell(pts[k])); d += j > k ? flat(pts[k], pts[j]) : pts[k + 1].cum - pts[k].cum; k = j > k ? j : k + 1; }
+  return d;
+}
+// hora de salida de un día que todavía no arrancó: las 9, o el último horario del día de llegada
+const leave = i => { const m = !i && /^(\d+):(\d+)/.exec(T.days[0].events?.at(-1)?.t || ''); return m ? +m[1] + m[2] / 60 : 9; };
+const clock = () => (Date.now() % 864e5) / 36e5;
+// horas estimadas del día sobre el recorrido guardado: hoy, desde donde estás y con lo que falta; otro día, desde la salida. null sin recorrido
+function plan(i) {
+  const t = track(i), h = lines[i]?.h, s = dayStops(i), last = s.length - 1; if (!t || !h || last < 1) return null;
+  const k = tripDay() === i ? nextStop(i) : null, me = k != null && where(i), sk = skips(i), out0 = new Set(s.filter(x => sk.includes(x.n) && x.id && x.id < last).map(x => x.id));
+  if (k > last) return { k, over: true };
+  const from = k ?? 1, idle = k == null || k === 1 && clock() < leave(i), begin = idle ? leave(i) : clock(), lost = me && me.off > 5;
+  const run = out => {
+    const at = {}; let c = begin, p = me ? me.k : t.idx[from - 1], prev = from - 1;
+    for (let j = from; j <= last; j++) if (!out.has(j)) { const first = prev < from; c += (first && lost ? km(here(), s[j]) * 1.3 : leg(t.pts, Math.min(p, t.idx[j]), t.idx[j], j - prev > 1) + (first && me ? me.off : 0)) * h / t.total; at[j] = c; c += (s[j].min || 0) / 60; p = t.idx[j]; prev = j; }
+    return at;
+  };
+  const at = run(out0), sun = isoOf(i) && sunTimes(isoOf(i), s[last].lat, s[last].lon), next = s.find(x => x.id >= from && !out0.has(x.id)), P = { k, at, sun, idle, begin, last: s[last], next, arrive: at[last] };
+  P.d = me && (lost ? km(here(), next) : leg(t.pts, Math.min(me.k, t.idx[next.id]), t.idx[next.id], next.id > from) + me.off); P.lost = lost;
+  // para llegar con luz: primero se sacan las opcionales, después las visitas más largas, y vuelve lo que no hacía falta sacar
+  if (k != null && sun && P.arrive > sun.set) {
+    const arr = l => run(new Set([...out0, ...l.map(x => x.id)]))[last]; let l = [];
+    for (const x of s.filter(x => x.id >= from && x.id < last && !out0.has(x.id)).sort((a, b) => !!b.opt - !!a.opt || (b.min || 0) - (a.min || 0))) { if (arr(l) <= sun.set) break; l.push(x); }
+    if (arr(l) <= sun.set) { for (const x of l.slice().reverse()) { const r = l.filter(y => y !== x); if (arr(r) <= sun.set) l = r; } P.drop = l.sort((a, b) => a.id - b.id); P.then = arr(l); } else P.late = arr(l);
+  }
+  return P;
+}
 // el camino del día: si es hoy y ya arrancaron, desde donde estás y solo con lo que falta
 function dayRoad(i) {
   const s = dayStops(i), k = tripDay() === i ? nextStop(i) : null, h = k != null && here(), last = s.at(-1);
   let rest = s.slice(k ?? 0); if (h && rest.length > 1 && byStop(rest[0], h) < .7) rest = rest.slice(1);
   const from = k == null ? [] : h ? [{ n: 'Donde estás', lat: h.lat, lon: h.lon }] : way([s[k - 1]]);
-  const go = rest.filter(x => !x.opt || x === last), use = go.length + from.length > 1 ? go : rest, all = T.days[i].stops.slice(rest[0]?.raw ?? 1e9).filter((x, j) => x.via || use.some(y => y.raw === j + rest[0].raw));
+  const sk = skips(i), go = rest.filter(x => !x.opt && !sk.includes(x.n) || x === last), use = go.length + from.length > 1 ? go : rest, all = T.days[i].stops.slice(rest[0]?.raw ?? 1e9).filter((x, j) => x.via || use.some(y => y.raw === j + rest[0].raw));
   return { pts: [...from, ...way(all)], title: k > 1 ? `Lo que queda del día ${i + 1}` : `Camino del día ${i + 1}`, skip: rest.filter(x => !use.includes(x)).map(x => x.n) };
 }
 act('checkday', () => { const i = dayIndex(), r = dayRoad(i); openCheck(r.pts, r.title, i, r.skip, isoOf(i)); });
-on('pos', () => { if (markDone() && current().name === 'viaje' && tab === 'dia') render(); });
+let drawn = 0; // la posición llega a cada rato: la pantalla se rehace al llegar a una parada, o cada medio minuto
+on('pos', () => { if ((markDone() || Date.now() - drawn > 3e4) && current().name === 'viaje' && tab === 'dia') { drawn = Date.now(); render(); } });
 
 /* ---------- editar ---------- */
 act('edit', () => open('editar', { i: dayIndex() }));

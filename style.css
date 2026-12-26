@@ -189,6 +189,13 @@ progress{width:100%;height:12px;accent-color:var(--lupin)}
 /* dónde duermen */
 .nite{display:grid;gap:10px;padding:12px 14px;border-radius:14px;background:var(--well)}.nite>button{display:flex;gap:12px;text-align:left}.nite .pic{width:32px;height:32px;margin-top:3px}
 .nite b{line-height:1.25}.nite button>span>b{display:block;font-size:18px}.nite button>span>span{display:block;margin-top:5px}.nite .alt{background:var(--paper)}
+/* el día: qué sigue y las paradas con su hora */
+.next{display:grid;gap:6px;padding:14px 16px;border-radius:16px;background:light-dark(#e6e2f8,#2c2a55)}.next.s1{background:light-dark(#fff3c0,#453c13)}.next b{display:block;font-size:22px;font-weight:800;line-height:1.15}.next small{color:inherit}.next .row>div{flex:1}.next .btn{flex:none;align-self:center}.next .alt{background:var(--paper);justify-self:start}
+.risk{display:inline-block;margin-top:5px;padding:4px 9px 1px;border-radius:7px;background:var(--red);color:#fff;font-size:13.5px;font-weight:750}
+.list .two{display:flex;align-items:center;gap:6px}.list .two>button:first-child{flex:1}.list .two em small{margin-top:2px}.list em .ko,.list em.ko{color:light-dark(#a81226,#ff9aa5)}
+.list .two>.skip{flex:none;width:62px;min-height:44px;padding:4px 0 0;justify-content:center;text-align:center;border-radius:11px;background:var(--well);font-size:13.5px;line-height:1.15;font-weight:700}
+.fare{margin-top:3px;font-weight:700;color:light-dark(#1457a8,#8cc4ff)}
+.cut b,.cut small{text-decoration:line-through;color:var(--soft)}.cut .pp{opacity:.45}
 
 #toast button{margin:-11px -16px -8px 10px;padding:11px 16px 8px 8px;min-height:44px;font-weight:800;text-decoration:underline;text-underline-offset:3px}
 #toast{position:fixed;z-index:9;left:50%;top:calc(var(--safe-t) + 112px);transform:translateX(-50%);width:max-content;max-width:88vw;padding:11px 16px 8px;border-radius:12px;background:var(--ink);color:var(--paper);font-weight:650;text-align:center}
