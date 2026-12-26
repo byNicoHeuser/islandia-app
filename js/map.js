@@ -1,7 +1,7 @@
 // Mapa: estilo propio sobre teselas vectoriales de OpenFreeMap, con una base mínima incluida en la app.
 import * as ml from '../vendor/maplibre-gl.mjs';
 import { emit, on, km, rad, windLvl, spd } from './core.js';
-import { live, SERV } from './feeds.js';
+import { live, SERV, alertAt } from './feeds.js';
 import { BOX, W, H } from './grid.js';
 ml.setWorkerUrl(new URL('../vendor/maplibre-gl-worker.mjs', import.meta.url).href);
 
@@ -191,8 +191,11 @@ export function drawRoads(only, ok = () => true) {
   setData('cams', live.cams.filter(ok).map(c => pt(c, { id: c.id })));
 }
 // lo medido: la ráfaga, o la temperatura con azul bajo cero
-export function drawStations(temp) { setData('stations', live.stations.map((s, i) => ({ s, i })).filter(x => !temp || x.s.t != null).map(({ s, i }) => pt(s, temp ? { id: i, l: Math.round(s.t) + '°', lv: s.t <= 0 ? 4 : 5 } : { id: i, l: String(spd(s.fg ?? s.f)), lv: windLvl(s.fg ?? s.f) }))); }
-export const drawAlerts = list => setData('alerts', list.filter(a => a.poly.length > 2).map(a => ({ type: 'Feature', properties: { c: ['', '#e0b400', '#e0671c', '#d3172f'][a.color] }, geometry: { type: 'Polygon', coordinates: [a.poly.map(p => [p[1], p[0]])] } })));
+// con más de una hora, una medición ya no es "ahora": con temporal, a los 40 minutos el nivel de peligro cambió 3 de cada 10 veces
+export const isNow = s => Date.now() - s.time < 36e5;
+export function drawStations(temp) { setData('stations', live.stations.map((s, i) => ({ s, i })).filter(x => isNow(x.s) && (!temp || x.s.t != null)).map(({ s, i }) => pt(s, temp ? { id: i, l: Math.round(s.t) + '°', lv: s.t <= 0 ? 4 : 5 } : { id: i, l: String(spd(s.fg ?? s.f)), lv: windLvl(s.fg ?? s.f) }))); }
+// solo las vigentes a la hora que muestra el mapa; las más graves se dibujan últimas, para que ninguna quede tapada
+export const drawAlerts = (list, t) => setData('alerts', list.filter(a => a.poly.length > 2 && alertAt(a, t)).sort((a, b) => a.color - b.color).map(a => ({ type: 'Feature', properties: { c: ['', '#e0b400', '#e0671c', '#d3172f'][a.color] }, geometry: { type: 'Polygon', coordinates: [a.poly.map(p => [p[1], p[0]])] } })));
 export const drawParks = list => setData('parks', list.map((p, i) => pt(p, { id: i, n: p.n })));
 // fuel: 'd' o 'b' escribe el precio debajo de cada estación; si no entran todos, ganan los más baratos
 export const drawServices = (k, fuel) => setData('services', (live.services || []).map((s, i) => ({ s, i, v: fuel && s.gas ? s.gas[fuel] : null })).filter(x => x.s.k === k).map(x => pt(x.s, { id: x.i, k: x.s.k, o: x.v ?? (x.s.n ? 998 : 999), l: x.v == null ? '' : x.v.toFixed(1).replace('.', ',') })));

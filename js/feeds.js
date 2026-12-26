@@ -84,7 +84,7 @@ function useRoads(m, geo) {
     sites.get(k).shots.push({ url, txt: pick(c, 'Skyring') || '' });
   }
   live.cams = [...sites.values()];
-  live.roadStations = (m.stations || []).map(s => ({ n: pick(s, 'Nafn'), lat: +pick(s, 'Breidd'), lon: +pick(s, 'Lengd'), f: num(pick(s, 'Vindhradi')), fg: num(pick(s, 'Vindhvida')),
+  live.roadStations = (m.stations || []).map(s => ({ id: pick(s, 'Nr_Vedurstofa'), n: pick(s, 'Nafn'), lat: +pick(s, 'Breidd'), lon: +pick(s, 'Lengd'), f: num(pick(s, 'Vindhradi')), fg: num(pick(s, 'Vindhvida')),
     d: num(pick(s, 'Vindatt')), t: num(pick(s, 'Hiti')), road: num(pick(s, 'Veghiti')), time: isDate(pick(s, 'Dags')) })).filter(s => s.lat && s.lon && s.f != null);
   mergeStations(); emit('roads');
 }
@@ -96,11 +96,8 @@ function isDate(s) { // "12.12.2026 11:50:00" u hora ISO
 }
 
 /* ---------- Veðurstofa: estaciones y alertas ---------- */
-// cada 10 minutos; si ese pedido falla, la medición de cada hora
-async function getObs() {
-  const u = 'https://api.vedur.is/weather/observations/aws/', o = { cacheKey: 'c.vobs', valid: Array.isArray }, r = await getData('Mediciones (Veður)', u + '10min/latest?parameters=basic', o);
-  return r && !r.stale ? r : await getData('Mediciones (Veður)', u + 'hour/latest?parameters=basic', o);
-}
+// cada 10 minutos. No se usa el resumen por hora como respaldo: viene sellado con el fin de la hora, o sea con una hora futura
+const getObs = () => getData('Mediciones (Veður)', 'https://api.vedur.is/weather/observations/aws/10min/latest?parameters=basic', { cacheKey: 'c.vobs', valid: Array.isArray });
 export async function loadVedur() {
   // las alertas van por su lado: sus reintentos no frenan las mediciones
   loadAlerts().then(useAlerts);
@@ -110,42 +107,56 @@ export async function loadVedur() {
   ]);
   if (st && ob) {
     const by = new Map(st.d.map(s => [s.station, s]));
-    live.vedur = ob.d.map(o => { const s = by.get(o.station); return s && { n: o.name || s.name, lat: +s.lat, lon: +s.lon, f: num(o.f), fg: num(o.fg), d: num(o.d), t: num(o.t), time: isDate(o.time) }; }).filter(o => o && o.lat && o.f != null);
+    live.vedur = ob.d.map(o => { const s = by.get(o.station); return s && { id: o.station, n: o.name || s.name, lat: +s.lat, lon: +s.lon, f: num(o.f), fg: num(o.fg), d: num(o.d), t: num(o.t), time: isDate(o.time) }; }).filter(o => o && o.lat && o.f != null);
   }
   live.wxTried = true; mergeStations(); emit('wx');
 }
 function useAlerts(wr) {
-  // una falla suelta no borra lo que ya se sabía; pasadas 2 horas sin respuesta, ya no se da por bueno
-  if (wr) { live.warnings = wr; live.alertsT = Date.now(); live.alertsBad = false; } else { live.alertsBad = true; if (!live.alertsT || Date.now() - live.alertsT > 2 * 3600e3) live.warnings = null; }
+  // una falla no borra las alertas ya conocidas: siguen hasta que vencen. Pero sin respuesta en 2 horas ya no se da por bueno que no haya otras
+  if (wr) { live.warnings = wr; live.alertsT = Date.now(); live.alertsBad = false; store.set('c.alerts', { t: live.alertsT, d: wr }); }
+  else {
+    const old = live.warnings ? null : store.get('c.alerts', null); if (old) { live.warnings = old.d; live.alertsT = old.t; }
+    live.alertsBad = true; live.warnings = (live.warnings || []).filter(a => !a.to || a.to > Date.now()); if (alertsOld() && !live.warnings.length) live.warnings = null;
+  }
   live.alertsTried = true; emit('wx');
 }
+export const alertsOld = () => !live.alertsT || Date.now() - live.alertsT > 2 * 3600e3;
+// vigente en algún momento de la hora que empieza en t
+export const alertAt = (a, t) => a.from < t + HOUR && (!a.to || a.to > t);
+// medición usable: de hace menos de 3 horas y no del futuro (Veður tiene una estación rota con fecha del año 6998)
+const usable = s => { const a = Date.now() - s.time; return a > -5 * 6e4 && a < 3 * HOUR; };
 function mergeStations() {
-  // solo mediciones de las últimas 3 horas; si dos estaciones coinciden gana la de ruta (trae temperatura del asfalto), salvo que esté más de 40 min atrasada
-  const fresh = s => Date.now() - s.time < 3 * 3600e3;
-  const near = (r, s) => Math.abs(r.lat - s.lat) < .01 && Math.abs(r.lon - s.lon) < .02;
-  const v = (live.vedur || []).filter(fresh), road = (live.roadStations || []).filter(r => fresh(r) && !v.some(s => near(r, s) && s.time - r.time > 40 * 6e4));
-  live.stations = road.concat(v.filter(s => !road.some(r => near(r, s))));
+  // la misma estación llega por los dos lados: se reconoce por su número de Veður o, si no lo trae, por estar a menos de 300 m.
+  // gana la medición más nueva y la temperatura del asfalto queda siempre
+  const V = (live.vedur || []).filter(usable), R = (live.roadStations || []).filter(usable), ids = new Set(V.map(s => s.id)), used = new Set();
+  const both = V.map(s => {
+    const r = R.find(r => r.id === s.id) || R.find(r => !ids.has(r.id) && !used.has(r) && Math.abs(r.lat - s.lat) < .003 && Math.abs(r.lon - s.lon) < .006);
+    if (!r) return s; used.add(r); return r.time >= s.time ? { ...r, t: r.t ?? s.t } : { ...s, road: r.road };
+  });
+  live.stations = both.concat(R.filter(r => !used.has(r)));
 }
 // La lista trae solo identificadores: el detalle de cada alerta se pide aparte.
 const CAP = 'https://api.vedur.is/cap/v1/capbroker/', capSeen = store.get('c.caps', {});
 // si Veður no contesta se prueba otras dos veces; `alertsT` dice de cuándo es la última respuesta buena
 async function loadAlerts() {
-  let l = null; for (const wait of [0, 1500, 5000]) { if (wait) await new Promise(ok => setTimeout(ok, wait)); if ((l = await getData('Alertas (Veður)', CAP + 'active/category/Met', { valid: Array.isArray, timeout: 12000 }))) break; }
+  let l = null; for (const wait of [0, 1500, 5000]) { if (wait) await new Promise(ok => setTimeout(ok, wait)); if ((l = await getData('Alertas (Veður)', CAP + 'active/category/all', { valid: Array.isArray, timeout: 12000 }))) break; }
   if (!l) return null;
-  const all = await Promise.all(l.d.slice(0, 30).map(async m => {
+  const all = await Promise.all(l.d.slice(0, 120).map(async m => {
     if (!capSeen[m.identifier]) try { const r = await get(`${CAP}sender/${encodeURIComponent(m.sender)}/identifier/${encodeURIComponent(m.identifier)}/sent/${encodeURIComponent(m.sent)}/json`); if (r.ok) capSeen[m.identifier] = (await r.json()).alert; } catch {}
-    return capSeen[m.identifier] ? readCap(capSeen[m.identifier]) : { title: 'Alerta sin detalle', txt: '', area: '', color: 1, from: 0, to: 0, poly: [] };
+    return capSeen[m.identifier] ? readCap(capSeen[m.identifier]) : { title: 'Alerta sin detalle', txt: '', area: '', color: 1, from: 0, to: 0, poly: [], unread: true };
   }));
+  // una alerta actualizada nombra a la que reemplaza: si las dos vinieran en la lista, vale la nueva
+  const gone = new Set(Object.values(capSeen).flatMap(a => String(a.references || '').split(/\s+/).map(r => r.split(',')[1])));
   const ids = new Set(l.d.map(m => m.identifier)); for (const k in capSeen) if (!ids.has(k)) delete capSeen[k];
   store.set('c.caps', capSeen);
-  return all.filter(a => a && (!a.to || a.to > Date.now())).sort((a, b) => b.color - a.color || a.from - b.from);
+  return all.filter((a, i) => a && !gone.has(l.d[i].identifier) && (!a.to || a.to > Date.now())).sort((a, b) => b.color - a.color || a.from - b.from);
 }
-const EVENT = { Wind: 'Viento', Snow: 'Nieve', Rain: 'Lluvia', SnowIce: 'Nieve y hielo', 'Snow-ice': 'Nieve y hielo', Thunderstorm: 'Tormenta eléctrica', Fog: 'Niebla', Coastalevent: 'Oleaje', 'Extreme low temperature': 'Frío extremo' };
+const EVENT = { 'Snow storm': 'Tormenta de nieve', Precipitation: 'Lluvia intensa', 'Extreme thawing': 'Deshielo', Landslide: 'Deslizamientos', 'Air Quality Alert': 'Gases o mala calidad del aire', Wind: 'Viento', Snow: 'Nieve', Rain: 'Lluvia', SnowIce: 'Nieve y hielo', 'Snow-ice': 'Nieve y hielo', Thunderstorm: 'Tormenta eléctrica', Fog: 'Niebla', Coastalevent: 'Oleaje', 'Extreme low temperature': 'Frío extremo' };
 export const ALERT = ['', 'amarilla', 'naranja', 'roja'];
 function readCap(a) {
   if (a.msgType === 'Cancel') return null;
   const all = [].concat(a.info || []), i = all.find(x => /^en/i.test(x.language || '')) || all[0]; if (!i) return null;
-  const one = x => [].concat(x || [])[0] || {}, area = one(i.area), code = one(i.eventCode).value, col = String(one(i.parameter).value || '') + i.severity;
+  const one = x => [].concat(x || [])[0] || {}, area = one(i.area), code = one(i.eventCode).value, col = String([].concat(i.parameter || []).find(x => x.valueName === 'Color')?.value || i.severity); // el color que publica Veður; la gravedad CAP solo si falta
   const time = t => +new Date(String(t || '').replace(/[+-]00:00$/, 'Z')) || 0;
   return { title: EVENT[code] || String(i.event || 'Mal tiempo').replace(/^Weather Warning: /, ''), txt: i.description || i.headline || '', area: area.areaDesc || '',
     color: /red|extreme/i.test(col) ? 3 : /orange|severe/i.test(col) ? 2 : 1, from: time(i.onset), to: time(i.expires),
@@ -204,18 +215,28 @@ function useForecast(m) {
   emit('wx');
 }
 export const hourIdx = t => { const g = live.grid; if (!g) return -1; const i = Math.floor((t - g.times[0]) / HOUR); return i >= 0 && i < g.times.length ? i : -1; };
-// dato previsto en la estación más cercana que lo tenga: no se promedia ni se inventa entre estaciones
+// altura de un lugar: de la lista fija o de la respuesta de las ráfagas. null si todavía no se sabe
+const ele = store.get('c.ele', {}), eleKey = p => p.lat.toFixed(2) + ',' + p.lon.toFixed(2);
+export const heightOf = p => ISL.elev[eleKey(p)] ?? ele[eleKey(p)] ?? null;
+// estación que representa a un lugar: la más cercana, pero cada 5 m de desnivel (después de los primeros 100) pesan como 1 km más.
+// Medido en 227 estaciones, 25 y 26/12/2026: donde la más cercana está a otra altura, el error de temperatura baja de 2,5 a 1,2 grados
+export function stationFor(p, ok = () => true) {
+  const h = heightOf(p); let b = null, bs = 1e9;
+  for (const x of live.grid?.pts || []) if (ok(x)) { const d = km(p, x); if (d > FAR) continue; const s = d + (h == null ? 0 : Math.max(0, Math.abs(x.e - h) - 100) / 5); if (s < bs) { bs = s; b = { x, d }; } }
+  return b;
+}
+// dato previsto en la estación que representa al lugar: no se promedia ni se inventa entre estaciones
 export function fcAt(p, key, i) {
   if (!live.grid || i < 0) return null;
-  const s = nearest(live.grid.pts, p, x => x[key][i] != null);
-  return s && s.d < FAR ? { v: s.x[key][i], n: s.x.n, d: s.d } : null;
+  const s = stationFor(p, x => x[key][i] != null);
+  return s && { v: s.x[key][i], n: s.x.n, d: s.d };
 }
 export const gridAt = (p, key, i) => fcAt(p, key, i)?.v ?? null;
 
-/* ---------- pronóstico de un lugar: el de la estación más cercana ---------- */
+/* ---------- pronóstico de un lugar: el de la estación que mejor lo representa ---------- */
 const WET = ['rain', 'sleet', 'snow', 'storm'];
 export function pointForecast(p) {
-  const s = live.grid && nearest(live.grid.pts, p); if (!s || s.d > FAR) return null;
+  const s = stationFor(p), h = heightOf(p); if (!s) return null;
   const hour = Math.floor(Date.now() / HOUR) * HOUR, steps = s.x.steps.filter(x => x.t >= hour), by = new Map();
   if (!steps.length) return null;
   for (const x of steps) { const k = isoDay(x.t); by.set(k, [...(by.get(k) || []), x]); }
@@ -225,7 +246,7 @@ export function pointForecast(p) {
     const top = few ? pool.reduce((a, b) => Math.abs(b.t - noon) < Math.abs(a.t - noon) ? b : a) : wet.reduce((a, b) => wet.filter(y => y.w === b.w).length > wet.filter(y => y.w === a.w).length ? b : a);
     const fall = steps.filter(x => x.r && isoDay(x.t - 1) === day);
     return { day, steps: l, min: Math.min(...c), max: Math.max(...c), f: Math.max(...l.map(x => x.f)), w: top.w, k: top.k, mm: fall.reduce((a, x) => a + x.r, 0), snow: fall.some(x => x.k === 'snow' || x.k === 'sleet') }; }).filter((d, i) => !i || d.steps.length > 1);
-  return { n: s.x.n, e: s.x.e, km: s.d, now: steps[0], steps, days };
+  return { n: s.x.n, e: s.x.e, km: s.d, up: h == null ? null : s.x.e - h, now: steps[0], steps, days }; // up: metros que la estación está por encima del lugar
 }
 
 /* ---------- ráfagas previstas (Open-Meteo): Veður no las publica, así que se muestran siempre aparte y con su fuente ---------- */
@@ -235,12 +256,21 @@ const omTime = t => +new Date(t + 'Z');
 // ráfagas por hora en puntos exactos: Map de hora a m/s para cada uno, o null si no se pudo
 export async function gustsAt(pts, opt) {
   const r = await getData('Ráfagas del lugar (Open-Meteo)', `${OM}&latitude=${pts.map(p => p.lat.toFixed(3))}&longitude=${pts.map(p => p.lon.toFixed(3))}&forecast_days=10`, { valid: d => !![].concat(d)[0]?.hourly, ...opt });
+  if (r) { [].concat(r.d).forEach((x, i) => { if (x.elevation != null) ele[eleKey(pts[i])] = Math.round(x.elevation); }); const k = Object.keys(ele); k.slice(0, Math.max(0, k.length - 300)).forEach(x => delete ele[x]); store.set('c.ele', ele); }
   return r && [].concat(r.d).map(x => new Map(x.hourly.time.map((t, i) => [omTime(t), x.hourly.wind_gusts_10m_dmi_harmonie_arome_europe?.[i] ?? x.hourly.wind_gusts_10m_ecmwf_ifs?.[i] ?? null])));
 }
+// ráfaga y viento medio salen de dos modelos distintos y a veces se contradicen. Una ráfaga real es casi siempre 1,3 veces el viento medio o más
+// (medido: en 9 de cada 10 horas), así que ese es el piso. Donde se contradecían, el error bajó de 2,9 a 2,1 m/s (189 horas, 26/12/2026)
+export const gustFloor = (g, mean) => g == null || mean == null ? g : Math.max(g, 1.3 * mean);
 // para dibujar un lugar sin esperar: undefined mientras baja, null si falló (se vuelve a intentar a los 10 minutos)
 const gustMemo = new Map();
 export function placeGusts(p) {
-  const k = p.lat.toFixed(2) + ',' + p.lon.toFixed(2), m = gustMemo.get(k);
+  const v = rawGusts(p), s = v && stationFor(p); if (!s) return v;
+  if (v.of !== s.x) { v.of = s.x; v.out = new Map([...v].map(([t, g]) => { const i = hourIdx(t); return [t, gustFloor(g, i < 0 ? null : s.x.f[i])]; })); }
+  return v.out;
+}
+function rawGusts(p) {
+  const k = eleKey(p), m = gustMemo.get(k);
   if (!m || Date.now() - m.t > (m.v ? HOUR : HOUR / 6)) {
     const e = { t: Date.now(), v: m?.v || undefined }; gustMemo.set(k, e);
     gustsAt([p]).then(r => { e.v = r ? r[0] : m?.v || null; emit('wx'); });
