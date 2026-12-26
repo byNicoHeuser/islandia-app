@@ -175,6 +175,7 @@ html[data-clima] #extra{flex:1;display:flex;align-items:center;gap:8px}
 .hours [aria-pressed=true]{border-radius:9px;box-shadow:inset 0 0 0 2.5px var(--lupin)}
 .hours small{font-size:13.5px;font-weight:700;font-variant-numeric:tabular-nums}.hours button>b{font-variant-numeric:tabular-nums}.hours .wx{width:26px;height:26px}.hours .mm{color:light-dark(#1b62b3,#8cc4ff);font-size:12.5px}
 .hours .g{display:flex;align-items:center;justify-content:center;gap:1px;min-width:34px;height:22px;padding:3px 3px 0;border-radius:6px;font-size:14px;line-height:1}.hours .ar{width:11px;height:11px;margin-top:-3px}.hours .ar path{stroke-width:2.6}
+.obsf{grid-template-columns:none;grid-auto-flow:column}.obsf .g{font-size:21px;font-weight:800;line-height:1.1;padding:4px 8px 0}.obsf b{line-height:1.25}#body>div>h3:first-child{margin-top:2px}
 #wxday{display:grid;gap:12px;margin-top:4px}#wxday h3{margin:0}#body #wxcr summary{min-height:44px;font-size:14px;font-weight:500;color:var(--soft)}#wxcr u{color:var(--lupin);font-weight:700}#wxcr summary::marker{content:""}#wxcr summary::-webkit-details-marker{display:none}
 /* en pantallas bajas se ajusta todo un poco, así la tabla entra completa con el panel chico */
 @media (max-height:700px){html[data-clima] #head{padding-top:12px}html[data-clima] #body{gap:5px;padding-top:0}.lays{padding:1px}.lays button{height:42px;gap:1px}.dchips button{height:40px}.hours{--d:16px;--h:18px;--i:23px;--t:18px;--v:23px;--m:16px;padding:0}.hours .wx{width:23px;height:23px}.hours .g{height:20px}html[data-clima] #fabs{display:none}}

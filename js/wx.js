@@ -118,7 +118,8 @@ const vedurHere = p => { const i = hourIdx(at), n = live.grid && nearest(live.gr
 // ¿el color que se ve es de esta capa y esta hora? Mientras baja el que corresponde, el anterior queda apagado
 const matches = () => !!shown && shown.mode === mode && shownAt === at;
 function drawPin() {
-  if (!spot) return; const of = mode === 'obs' ? null : vedurHere(spot), v = of == null && matches() && valueAt(shown, spot), t = of != null ? write[mode](of) || '0' : v ? write[mode](val(shown, v)) || '0' : '';
+  if (!spot) return; if (mode === 'obs') return M.drawPin(null); // ahí se marca la estación, que el pin taparía
+  const of = vedurHere(spot), v = of == null && matches() && valueAt(shown, spot), t = of != null ? write[mode](of) || '0' : v ? write[mode](val(shown, v)) || '0' : '';
   M.drawPin(spot.me && !t ? null : { ...spot, l: t && t + (mode === 'wind' || mode === 'gust' ? ' ' + U() : mode === 'rain' ? ' mm' : '') });
 }
 // De quién es cada número: la estación lleva el nombre del pueblo o de la parada del viaje que tiene al lado (6 km). `r`: desde qué zoom se lee el nombre.
@@ -187,25 +188,26 @@ function scale() {
 export const legend = ([t, ...l]) => `<b>${t}</b>${l.map(([c, x]) => `<span><i style="--c:${c}"></i>${x}</span>`).join('')}`;
 
 // lo que miden las estaciones en este momento: aparte del pronóstico, para no confundirlos
+const obsNear = () => spot && nearest(live.stations, spot, s => !obsTemp || s.t != null), drawObs = () => { const n = mode === 'obs' && obsNear(); M.drawStations(mode === 'obs' && obsTemp, n ? { lat: n.x.lat, lon: n.x.lon, up: spot.me && n.d < 20 } : null); };
 function obsHtml() {
-  const l = live.stations, n = nearest(l, spot), x = n?.x, W = l.filter(s => (s.fg ?? s.f) != null).sort((a, b) => (b.fg ?? b.f) - (a.fg ?? a.f)).slice(0, 5);
+  const l = live.stations, n = obsNear(), x = n?.x, W = l.filter(s => (s.fg ?? s.f) != null).sort((a, b) => (b.fg ?? b.f) - (a.fg ?? a.f)).slice(0, 5);
   if (!l.length) return `<p class="note old">${live.wxTried ? 'No llegaron las mediciones.' : 'Bajando las mediciones…'}</p><button class="btn alt" data-act="alerts">Probar de nuevo</button>`;
-  return `<p><b>Esto no es pronóstico.</b> Cada número es lo que mide en este momento una estación meteorológica: ${obsTemp ? 'la temperatura del aire' : `la ráfaga más fuerte de los últimos minutos, en ${U()}`}. Sirve para ver si ya se puede salir.</p>
+  return `${x ? `<div><h3>${esc(x.n)}</h3><p class="note">${n.d < .05 ? 'Midió' : `A ${fmtKm(n.d)} de ${spot.me ? 'donde estás' : esc(spot.n)}, midió`} ${ago(x.time)}.</p></div>
+    <div class="facts obsf"><div><b>${x.t == null ? '-' : Math.round(x.t) + '°'}</b><small>aire</small></div><div><b>${spd(x.f)}</b><small>viento${dirTxt(x.d) ? ' del ' + dirTxt(x.d) : ''}</small></div><div>${lv(x.fg ?? x.f)}<small>ráfaga, ${U()}</small></div>${x.road == null ? '' : `<div><b>${Math.round(x.road)}°</b><small>asfalto${x.road <= 0 ? ', ojo hielo' : ''}</small></div>`}</div>` : ''}
     ${seg('obskind', [['wind', 'Viento'], ['temp', 'Temperatura']], obsTemp ? 'temp' : 'wind')}
-    ${x ? `<h3>${esc(x.n)}</h3><p class="note">La estación más cercana a ${spot.me ? 'donde estás' : esc(spot.n)}, a ${fmtKm(n.d)}. Midió ${ago(x.time)}.</p><div class="facts"><div><b>${x.t == null ? '-' : Math.round(x.t) + '°'}</b><small>aire</small></div><div><b>${spd(x.f)}</b><small>viento, ${U()}${dirTxt(x.d) ? ', del ' + dirTxt(x.d) : ''}</small></div><div><b>${spd(x.fg ?? x.f)}</b><small>ráfaga</small></div>${x.road == null ? '' : `<div><b>${Math.round(x.road)}°</b><small>asfalto${x.road <= 0 ? ', puede haber hielo' : ''}</small></div>`}</div>` : ''}
     <h3>Donde más sopla ahora</h3><ul class="list">${W.map(s => `<li><button data-act="obsgo:${s.lat}:${s.lon}:${encodeURIComponent(s.n)}"><span><b>${esc(s.n)}</b><small>${ago(s.time)}</small></span><em>${lv(s.fg ?? s.f)}</em></button></li>`).join('')}</ul>
-    <p class="note">Estaciones de Veður, cada 10 minutos, y de Vegagerðin. Tocá otra en el mapa para ver su detalle.</p>`;
+    ${warnHtml()}<p class="note">Medido ahora por las estaciones de Veður, cada 10 minutos, y de Vegagerðin. No es pronóstico. El color va por la ráfaga más fuerte. Tocá otra en el mapa para ver su detalle.</p>`;
 }
-act('obskind', k => { obsTemp = k === 'temp'; M.drawStations(obsTemp); render(); });
+act('obskind', k => { obsTemp = k === 'temp'; drawObs(); render(); });
 act('obsgo', (la, lo, n) => { const p = { lat: +la, lon: +lo, n: decodeURIComponent(n) }; pickSpot(p); M.flyTo(p, 7.5); });
 // la medición más cercana a donde estás, desde la chapa de arriba
-act('measured', () => { const h = here(); mode = 'obs'; obsTemp = false; if (h) spot = { n: 'Donde estás', lat: h.lat, lon: h.lon, me: 1 }; M.drawStations(false); open('clima', {}, { to: 'mid' }); });
+act('measured', () => { const h = here(); mode = 'obs'; obsTemp = false; if (h) spot = { n: 'Donde estás', lat: h.lat, lon: h.lon, me: 1 }; open('clima', {}, { to: 'mid' }); });
 const places = () => { const h = here(), a = []; if (picked) a.push(picked); if (h) a.push({ n: 'Donde estás', lat: h.lat, lon: h.lon, me: 1 }); return [...a, ...dayStops().map(s => ({ n: s.n, lat: s.lat, lon: s.lon })), ...M.TOWNS].filter((x, i, l) => l.findIndex(y => y.n === x.n) === i); };
 export function pickSpot(p) { // tocar el mapa en Clima cambia el lugar sin salir de la pantalla
   const t = nearest(M.TOWNS, p), s = live.grid && nearest(live.grid.pts, p);
-  picked = spot = { lat: p.lat, lon: p.lon, n: p.n || (t && t.d < 5 ? t.x.n : s ? 'Cerca de ' + s.x.n : 'Este punto') }; drawPin(); render();
+  picked = spot = { lat: p.lat, lon: p.lon, n: p.n || (t && t.d < 5 ? t.x.n : s ? 'Cerca de ' + s.x.n : 'Este punto') }; drawPin(); drawObs(); render();
 }
-onInput('spot', el => { spot = places()[+el.value]; el.blur(); drawPin(); M.flyTo(spot, 6.5); render(); });
+onInput('spot', el => { spot = places()[+el.value]; el.blur(); drawPin(); drawObs(); M.flyTo(spot, 6.5); render(); });
 const IC = {
   wind: '<path d="M3 9h11a3 3 0 1 0-3-3M3 13h15.500a2.750 2.750 0 1 1-2.750 2.750M3 17h7a2.250 2.250 0 1 1-2.250 2.250"/>', gust: '<path d="M5 3v18M5 5l14 2.500v6L5 16M10 6v9M15 6.800v7.400"/>', rain: '<path d="M7 14.500a4 4 0 0 1 .3-8A5.500 5.500 0 0 1 17.800 8a3.300 3.300 0 0 1-.3 6.500M8.500 17.500l-1 3M13 17.500l-1 3M17.500 17.500l-1 3"/>',
   temp: '<path d="M12 3a2.200 2.200 0 0 0-2.200 2.200v8.300a4.200 4.200 0 1 0 4.400 0V5.200A2.200 2.200 0 0 0 12 3zM12 9v8"/>', sky: '<path d="M7 18.500a4.500 4.500 0 0 1 .3-9 6 6 0 0 1 11.500 1.800 3.600 3.600 0 0 1-.3 7.200z"/>', obs: '<circle cx="12" cy="12" r="1.500"/><path d="M7.800 16.200a6 6 0 0 1 0-8.400M16.200 7.800a6 6 0 0 1 0 8.400M4.900 19.100a10 10 0 0 1 0-14.200M19.100 4.900a10 10 0 0 1 0 14.200"/>'
@@ -215,11 +217,11 @@ const playBtn = () => mode === 'obs' ? '' : `<button class="ic" data-act="play" 
 view('clima', {
   title: 'Clima', snap: 'peek', peek: 340, layers, legend: () => scale() + `<em id="wxst" role="status">${status()}</em>`,
   extra: () => `<select data-change="spot" aria-label="Lugar del pronóstico">${places().map((x, i) => `<option value="${i}" ${spot && x.n === spot.n ? 'selected' : ''}>${esc(x.n)}</option>`).join('')}</select><output id="when">${mode === 'obs' ? 'ahora' : label(at)}</output>${playBtn()}`,
-  enter() { const h = here(); document.documentElement.toggleAttribute('data-clima', true); if (!spot || spot.me) spot = h ? { n: 'Donde estás', lat: h.lat, lon: h.lon, me: 1 } : places()[0]; drawPin(); drawField(); M.fitIceland(); render(true); },
+  enter() { const h = here(); document.documentElement.toggleAttribute('data-clima', true); if (!spot || spot.me) spot = h ? { n: 'Donde estás', lat: h.lat, lon: h.lon, me: 1 } : places()[0]; drawPin(); drawObs(); drawField(); M.fitIceland(); render(true); },
   leave() { document.documentElement.removeAttribute('data-clima'); stop(); want++; clearTimeout(soon); forget(); flow(null); M.drawPin(null); M.drawNums([]); },
   html() {
     if (!spot) return ''; settle(); seen = null;
-    if (mode === 'obs') return modes() + warnHtml() + obsHtml();
+    if (mode === 'obs') return modes() + obsHtml();
     const f = pointForecast(spot), G = placeGusts(spot), l = axis(f); if (at > l.at(-1).t + 6 * HOUR) at = nowHour();
     if (f) seen = { p: spot, f, G };
     return `${modes()}${dayChips(l, f, G)}${table(l, G, spot)}<div id="wxday">${f ? daySum(seen) : noFc()}</div>
@@ -228,8 +230,8 @@ view('clima', {
       <div class="row wrap"><button class="btn alt" data-act="fuentes">De dónde sale cada dato</button><a class="btn alt" href="https://en.vedur.is/" target="_blank" rel="noopener">Abrir Veður</a></div>`;
   }
 });
-act('unit', u => { setUnit(u); M.drawStations(obsTemp && mode === 'obs'); drawField(); emit('chips'); render(); });
-act('wxmode', m => { if (m === 'obs') stop(); mode = m; M.drawStations(obsTemp && m === 'obs'); drawField(); relayer(); render(); });
+act('unit', u => { setUnit(u); drawObs(); drawField(); emit('chips'); render(); });
+act('wxmode', m => { if (m === 'obs') stop(); mode = m; drawObs(); drawField(); relayer(); render(); });
 function stop() { if (!playing) return; playing = null; const b = $('#extra [data-act=play]'); if (b) b.outerHTML = playBtn(); }
 act('play', async () => {
   if (playing) return stop();
@@ -253,7 +255,7 @@ export function warnHtml() {
 }
 act('alerts', async b => { if (b) b.disabled = true; await loadVedur(); });
 const auroraHtml = () => '<h3>Auroras</h3><button class="btn alt" data-act="auroras">Ver dónde hay más chance esta noche</button>';
-on('wx', () => { M.drawStations(obsTemp && mode === 'obs'); M.drawAlerts(live.warnings || []); if (current().name !== 'clima' || mode === 'obs') return; settle();
+on('wx', () => { drawObs(); M.drawAlerts(live.warnings || []); if (current().name !== 'clima' || mode === 'obs') return; settle();
   if (state === 'ok' && shown && !matches()) return void drawField(); // pasó la hora
   if (live.grid && painted !== live.grid.t) { paintNums(); drawPin(); foot(); showStatus(); } });
 on('runs', () => { if (current().name !== 'clima' || playing || mode === 'obs' || !runs[0]) return; if (!shown || !fresh(shown)) drawField(); else { late = false; showStatus(); } });

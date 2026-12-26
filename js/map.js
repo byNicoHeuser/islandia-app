@@ -86,7 +86,7 @@ function style() {
       { id: 'nums', type: 'symbol', source: 'wind', filter: ['!=', ['get', 'r'], 0], layout: { ...vis(false), 'text-field': NAMED, 'text-font': BOLD, 'text-size': 15, 'text-line-height': 1.05, 'text-anchor': 'top', 'text-offset': [0, .55], 'text-padding': 5, 'symbol-sort-key': ['get', 'o'] }, paint: halo() },
       // los ocho lugares de referencia, en su propia capa, arriba: el orden de llegada solo vale dentro de cada pedazo del mapa
       { id: 'nums-top', type: 'symbol', source: 'wind', filter: ['==', ['get', 'r'], 0], layout: { ...vis(false), 'text-field': NAMED, 'text-font': BOLD, 'text-size': 15, 'text-line-height': 1.05, 'text-anchor': 'top', 'text-offset': [0, .55], 'text-padding': 5, 'symbol-sort-key': ['get', 'o'] }, paint: halo() },
-      { id: 'stations', type: 'symbol', source: 'stations', minzoom: 4, layout: { ...vis(false), 'icon-image': ['concat', 'st', ['get', 'lv']], 'text-field': ['get', 'l'], 'text-font': BOLD, 'text-size': 12, 'icon-padding': 1 }, paint: { 'text-color': ['match', ['get', 'lv'], 1, '#17303a', '#fff'] } },
+      { id: 'stations', type: 'symbol', source: 'stations', minzoom: 3, layout: { ...vis(false), 'icon-image': ['concat', 'st', ['get', 'lv'], ['case', ['get', 'on'], 'on', '']], 'icon-size': ['case', ['get', 'on'], 1.3, 1], 'icon-offset': ['case', ['get', 'up'], ['literal', [0, -19]], ['literal', [0, 0]]], 'text-offset': ['case', ['get', 'up'], ['literal', [0, -1.65]], ['literal', [0, 0]]], 'text-field': ['get', 'l'], 'text-font': BOLD, 'text-size': ['case', ['get', 'on'], 15, 12], 'icon-padding': 1, 'symbol-sort-key': ['case', ['get', 'on'], 0, 1] }, paint: { 'text-color': ['match', ['get', 'lv'], 1, '#17303a', '#fff'] } },
       { id: 'stops', type: 'symbol', source: 'stops', layout: { 'icon-image': ['case', ['get', 'opt'], 'stopopt', 'stop'], 'icon-allow-overlap': true, 'text-allow-overlap': true, 'text-field': ['get', 'l'], 'text-font': BOLD, 'text-size': 13 }, paint: { 'text-color': ['case', ['get', 'opt'], '#4a3ba6', '#fff'] } },
       { id: 'car', type: 'symbol', source: 'car', layout: { 'icon-image': 'car', 'icon-allow-overlap': true } },
       { id: 'pin', type: 'symbol', source: 'pin', layout: { 'icon-image': 'pin', 'icon-anchor': 'bottom', 'icon-allow-overlap': true, 'text-field': ['get', 'l'], 'text-font': BOLD, 'text-size': 17, 'text-anchor': 'bottom', 'text-offset': [0, -2.5], 'text-allow-overlap': true }, paint: { ...halo(), 'text-halo-width': 2.2 } },
@@ -118,7 +118,7 @@ const IMGS = {
   car: sq('#4a3ba6', `<path ${st} d="M7.500 18.500v-4l2-5h9l2 5v4zM7.500 14.500h13M9.500 18.500v2M18.500 18.500v2"/>`),
   pin: svg(30, 40, '<path d="M15 38.500C15 38.500 27 24 27 14.500a12 12 0 0 0-24 0C3 24 15 38.500 15 38.500z" fill="#ffcf1f" stroke="#17303a" stroke-width="2.500"/><circle cx="15" cy="14.500" r="4.500" fill="#17303a"/>'),
   me: svg(26, 26, '<circle cx="13" cy="13" r="11" fill="#fff"/><circle cx="13" cy="13" r="8" fill="#4a3ba6"/>'),
-  ...Object.fromEntries(['#2f9e6e', '#ffcf1f', '#e0671c', '#d3172f', '#2368c9', '#8a5a2b'].map((c, i) => ['st' + i, svg(28, 22, `<rect x="1.500" y="1.500" width="25" height="19" rx="9.500" fill="${c}" stroke="#fff" stroke-width="2"/>`)])),
+  ...Object.fromEntries(['#2f9e6e', '#ffcf1f', '#e0671c', '#d3172f', '#2368c9', '#8a5a2b'].flatMap((c, i) => [['', '#fff', 2], ['on', '#4a3ba6', 3]].map(([k, b, w]) => ['st' + i + k, svg(28, 22, `<rect x="1.500" y="1.500" width="25" height="19" rx="9.500" fill="${c}" stroke="${b}" stroke-width="${w}"/>`)]))),
   ...Object.fromEntries(Object.keys(PICTO).map(k => ['s-' + k, sq(k === 'health' ? '#c4152b' : BLUE, PICTO[k])]))
 };
 const toImg = s => new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = no; i.src = 'data:image/svg+xml,' + encodeURIComponent(s); });
@@ -202,8 +202,12 @@ export function drawRoads(only, ok = () => true) {
   setData('points', live.points.map((p, i) => ({ p, i })).filter(x => ok(x.p)).map(({ p, i }) => pt(p, { id: i, ban: p.ban })));
   setData('cams', live.cams.filter(ok).map(c => pt(c, { id: c.id })));
 }
-// lo medido: la ráfaga, o la temperatura con azul bajo cero
-export function drawStations(temp) { setData('stations', live.stations.map((s, i) => ({ s, i })).filter(x => !temp || x.s.t != null).map(({ s, i }) => pt(s, temp ? { id: i, l: Math.round(s.t) + '°', lv: s.t <= 0 ? 4 : 5 } : { id: i, l: String(spd(s.fg ?? s.f)), lv: windLvl(s.fg ?? s.f) }))); }
+// lo medido: la ráfaga, o la temperatura con azul bajo cero. `sel`: la estación elegida, que va más grande, con borde violeta y, si estás al lado, corrida para que tu punto no la tape. Sin datos nuevos de quién pide, queda como estaba
+let how = [false, null];
+export function drawStations(temp = how[0], sel = how[1]) {
+  how = [temp, sel]; const on = s => !!sel && s.lat === sel.lat && s.lon === sel.lon, tag = (s, i) => ({ id: i, on: on(s), up: on(s) && !!sel.up });
+  setData('stations', live.stations.map((s, i) => ({ s, i })).filter(x => !temp || x.s.t != null).map(({ s, i }) => pt(s, temp ? { ...tag(s, i), l: Math.round(s.t) + '°', lv: s.t <= 0 ? 4 : 5 } : { ...tag(s, i), l: String(spd(s.fg ?? s.f)), lv: windLvl(s.fg ?? s.f) })));
+}
 export const drawAlerts = list => setData('alerts', list.filter(a => a.poly.length > 2).map(a => ({ type: 'Feature', properties: { c: ['', '#e0b400', '#e0671c', '#d3172f'][a.color] }, geometry: { type: 'Polygon', coordinates: [a.poly.map(p => [p[1], p[0]])] } })));
 export const drawParks = list => setData('parks', list.map((p, i) => pt(p, { id: i, n: p.n })));
 // fuel: 'd' o 'b' escribe el precio debajo de cada estación; si no entran todos, ganan los más baratos
