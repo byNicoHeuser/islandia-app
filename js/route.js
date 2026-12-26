@@ -1,6 +1,6 @@
 // "¿Cómo está el camino?": cruza el recorrido con estado de rutas, viento a la hora de paso, cámaras y luz.
 import { getData, store, km, sunTimes, isoDay, windLvl, meanLvl, spd, U } from './core.js';
-import { live, fcAt, gustsAt, gustFloor, hourIdx, roadsStale, openOn, inPoly, alertsOld, ALERT } from './feeds.js';
+import { live, fcAt, gustsAt, gustFloor, hourIdx, roadsStale, pointsStale, openOn, inPoly, alertsOld, ALERT } from './feeds.js';
 
 const routeKey = pts => pts.map(p => p.lat.toFixed(4) + ',' + p.lon.toFixed(4)).join(';');
 const read = x => ({ km: x.distance / 1000, h: x.duration / 3600, line: x.geometry.coordinates.map(c => [+c[0].toFixed(4), +c[1].toFixed(4)]) });
@@ -137,10 +137,10 @@ export function analyze(rt, depart) {
   const oldWind = live.grid && Date.now() - live.grid.run > 24 * 3600e3, noAlerts = live.warnings === null || alertsOld() || live.warnings.some(x => x.unread), worst = Math.max(0, ...segs.map(s => s.risk));
   // `holes`: falta algo, aunque sea poco: alcanza para no decir nunca que está despejado. Hasta 2 km sin tramo oficial son las calles de un pueblo o el acceso
   const noRoads = !live.roads || roadsStale() || blind > 5 && blind > total * .1, holes = noRoads || grey.some(s => s.km >= .5) || blind > 2 && blind > total * .03, noState = !live.roads || roadsStale();
-  const level = closed.length || ban.length || gl === 3 || al === 3 ? 'stop' : worst >= 4 || gl === 2 || al === 2 ? 'hard' : noRoads || missWind || missGust || oldWind || noAlerts ? 'unknown' : holes || bad.length || heed.length || gl === 1 || al === 1 || dark ? 'care' : 'ok';
+  const level = closed.length || ban.length || gl === 3 || al === 3 ? 'stop' : worst >= 4 || gl === 2 || al === 2 ? 'hard' : noRoads || missWind || missGust || oldWind || noAlerts || pointsStale() ? 'unknown' : holes || bad.length || heed.length || gl === 1 || al === 1 || dark ? 'care' : 'ok';
   // el título dice qué se sabe y qué falta; el fondo, lo peor que se sabe
   const unknown = !live.roads ? 'No hay estado de rutas' : roadsStale() ? 'El estado de rutas está viejo' : noRoads ? blind > total * .97 ? a.risk || missWind || missGust ? 'Ruta sin datos' : 'Viento bien, ruta sin datos' : `Falta el estado de ${Math.round(blind)} de los ${Math.round(total)} km`
-    : missWind ? wind ? 'Falta el viento de una parte' : 'Falta el viento' : missGust ? 'Faltan las ráfagas' : oldWind ? 'El pronóstico está viejo' : 'Faltan las alertas de Veður';
+    : missWind ? wind ? 'Falta el viento de una parte' : 'Falta el viento' : missGust ? 'Faltan las ráfagas' : oldWind ? 'El pronóstico está viejo' : noAlerts ? 'Faltan las alertas de Veður' : 'Faltan los avisos de ruta';
   const TITLE = { stop: closed.length || ban.length ? 'No se puede pasar' : gl === 3 ? 'No salgas: viento peligroso' : 'No salgas: alerta roja', hard: 'Mejor esperar', care: 'Se puede, con cuidado', ok: depart - Date.now() > 12 * 3600e3 ? 'Por ahora, despejado' : 'Camino despejado', unknown };
   const tone = level === 'unknown' ? bad.length || heed.length || a.risk ? 'care' : 'unknown' : level;
 
@@ -148,7 +148,7 @@ export function analyze(rt, depart) {
   const stop = [], road = [], data = [], wx = [];
   if (closed.length) stop.push(closed.length === 1 ? `${closed[0].name}: ${closed[0].label.toLowerCase()}` : `${closed.length} tramos cerrados o intransitables`);
   if (ban.length) stop.push('Prohibido circular en un punto del camino');
-  if (!live.roads) data.push('No se pudo bajar el estado de Vegagerðin'); else if (roadsStale()) data.push('La copia guardada tiene más de 3 horas'); else if (holes) road.push(missing(m, isoDay(depart)));
+  if (!live.roads) data.push('No se pudo bajar el estado de Vegagerðin'); else if (roadsStale()) data.push('La copia guardada tiene más de 3 horas'); else { if (holes) road.push(missing(m, isoDay(depart))); if (pointsStale()) data.push('No se pudieron bajar los avisos de cierres y obras'); }
   if (missWind) data.push(wind ? 'Falta el viento de una parte del viaje' : 'Falta el viento previsto'); if (missGust) data.push('Faltan las ráfagas previstas'); if (oldWind) data.push('El pronóstico guardado tiene más de un día');
   if (live.warnings === null || alertsOld()) data.push('No se pudieron ver las alertas de Veður'); else if (noAlerts) data.push('Hay una alerta de Veður que no se pudo leer');
   const ice = [...new Set(bad.flatMap(s => [s.sev >= 2 && s.label.toLowerCase(), s.extra]).filter(Boolean))].slice(0, 3);

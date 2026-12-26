@@ -371,9 +371,11 @@ export const setPad = (now, low, left = 0) => {
 };
 // la parte del mapa sin controles encima, medida en la pantalla
 function pads() {
-  const at = q => [...document.querySelectorAll(q)].map(e => e.getBoundingClientRect()).filter(b => b.height), H = innerHeight, side = innerWidth > H && H < 520, fabs = at('#fabs')[0], low = at('#legend')[0];
-  const top = Math.max(0, ...at('#search,#chips>*').map(b => b.bottom)) + 20, bottom = fabs ? H - fabs.top + 10 : (low ? H - low.top : side ? document.querySelector('#dock').offsetHeight : padBottom) + 14;
-  return { top, left: side ? at('#sheet')[0].right + 20 : 20, right: fabs ? 20 : 74, bottom: Math.min(bottom, H - top - 60) };
+  const at = q => [...document.querySelectorAll(q)].map(e => e.getBoundingClientRect()).filter(b => b.height), H = innerHeight, side = innerWidth > H && H < 520, low = at('#legend')[0];
+  const top = Math.max(0, ...at('#search,#chips>*').map(b => b.bottom)) + 20, base = (low ? H - low.top : side ? document.querySelector('#dock').offsetHeight : padBottom) + 14, left = side ? at('#sheet')[0].right + 20 : 20;
+  // el botón de ubicación ocupa una esquina: se le deja la fila o la columna, lo que achique menos la isla (es 1,55 veces más ancha que alta)
+  const w = innerWidth - left, h = H - top - base, row = Math.min(w - 20, (h - 50) * 1.55) > Math.min(w - 74, h * 1.55), bottom = base + (row ? 50 : 0);
+  return { top, left, right: row ? 20 : 74, bottom: Math.min(bottom, H - top - 60) };
 }
 const calm = matchMedia('(prefers-reduced-motion: reduce)'), ms = () => calm.matches ? 0 : 600;
 // Los movimientos esperan a que el panel tenga su altura final (un microtask). El último se repite si cambia esa altura, salvo que la persona haya movido el mapa

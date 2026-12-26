@@ -30,6 +30,7 @@
 <link rel="modulepreload" href="js/trip.js">
 <link rel="modulepreload" href="js/ui.js">
 <link rel="modulepreload" href="js/wx.js">
+<link rel="prefetch" href="js/places.js">
 <link rel="preconnect" href="https://islandia-app.nicoheuser16.workers.dev" crossorigin>
 <link rel="preconnect" href="https://tiles.openfreemap.org" crossorigin>
 <link rel="preconnect" href="https://api.vedur.is" crossorigin>
@@ -50,7 +51,7 @@
     <div id="chips" aria-live="polite"></div>
   </div>
 
-  <div id="low"><div id="lowrow"><div id="fabs"><button id="camps" data-act="campings" aria-label="Campings abiertos en invierno"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 19.500 12 4.500l9 15zM12 12l-4 7.500M12 12l4 7.500"/></svg>Campings</button><button id="aur" data-act="auroras" aria-label="Auroras: dónde hay más chance"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19C4 11 7 14 7 5M10 20c0-8 3.500-6 3.500-15M16.500 19c0-6 3.500-6 3.500-12"/></svg>Auroras</button></div>
+  <div id="low"><div id="lowrow">
     <button id="loc" data-act="locate" aria-label="Ir a mi ubicación"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="6.500"/><circle cx="12" cy="12" r="2" fill="currentColor"/><path d="M12 2.500v3M12 18.500v3M2.500 12h3M18.500 12h3"/></svg></button></div>
     <div id="legend" role="note" aria-label="Qué significan los colores" hidden></div>
     <button id="alert" hidden></button></div>
@@ -64,6 +65,8 @@
 <nav id="dock" aria-label="Herramientas">
   <button data-tool="rutas"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3 4.500 21M16 3l3.500 18M12 4v3M12 10.500v3M12 17v3"/></svg>Rutas</button>
   <button data-tool="clima"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9h11a3 3 0 1 0-3-3M3 13h15.500a2.750 2.750 0 1 1-2.750 2.750M3 17h7a2.250 2.250 0 1 1-2.250 2.250"/></svg>Clima</button>
+  <button data-tool="auroras"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19C4 11 7 14 7 5M10 20c0-8 3.500-6 3.500-15M16.500 19c0-6 3.500-6 3.500-12"/></svg>Auroras</button>
+  <button data-tool="campings"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 19.500 12 4.500l9 15zM12 12l-4 7.500M12 12l4 7.500"/></svg>Campings</button>
   <button data-tool="parking"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.500" y="3.500" width="17" height="17" rx="3.500"/><path d="M9.500 17V7.500h3.500a3 3 0 0 1 0 6H9.500"/></svg>Parking</button>
   <button data-tool="cerca"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 20V6a2 2 0 0 1 2-2h5a2 2 0 0 1 2 2v14M3.500 20h12M7.500 10.500h4M14 12h2a1.500 1.500 0 0 1 1.500 1.500V16a1.500 1.500 0 0 0 3 0V9L17.500 6"/></svg>Cerca</button>
   <button data-tool="viaje"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="18.500" r="2.500"/><circle cx="18" cy="5.500" r="2.500"/><path d="M8.500 18.500H16a3.250 3.250 0 0 0 0-6.500H8a3.250 3.250 0 0 1 0-6.500h7.500"/></svg>Viaje</button>

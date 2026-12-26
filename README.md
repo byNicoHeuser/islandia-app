@@ -6,9 +6,10 @@ App web instalable (PWA) para moverse por Islandia: un solo mapa con las herrami
 - **Clima**: elegís lugar, día y hora (9 o 10 días) y se ven igual en el mapa y en el panel: viento, lluvia, nieve, temperatura y nubes por estación, mediciones y alertas (todo de Veðurstofa Íslands). Las ráfagas van aparte (Open-Meteo).
 - **Parking**: precios, pago con la patente ya copiada y recordatorio.
 - **Cerca**: precios de nafta y diésel por estación (Gasvaktin), baños, súper, piletas y salud (OpenStreetMap).
-- **Campings**: botón en el mapa con los que abren en invierno. La lista (`ISL.winterCamps` en `data.js`) está revisada a mano, con fuente, link y fecha; `scripts/fetch-camps.mjs` agrega el estado abierto/cerrado de Parka.
+- **Campings**: en el mapa, los que abren en invierno. La lista (`ISL.winterCamps` en `data.js`) está revisada a mano, con fuente, link y fecha; `scripts/fetch-camps.mjs` agrega el estado abierto/cerrado de Parka.
 - **Auroras** (`js/aurora.js`): puntaje propio de 0 a 100 por lugar y hora: cielo despejado × actividad magnética (Kp de NOAA) × cercanía al óvalo × oscuridad. No es una probabilidad medida.
 - **Viaje**: el día con lo que sigue y a qué hora llegan, gastos, pendientes y ajustes.
+- **Buscar**: unos 210.000 lugares de Islandia guardados en el teléfono, con o sin señal: nombres oficiales, granjas, calles, atracciones, alojamientos y comida.
 - **112**: llamar, SMS con la ubicación, hospital y centro de salud más cercanos, y enfermería por teléfono (1700).
 - **¿Cómo está el camino?**: cruza un recorrido (OSRM) con rutas, viento a la hora de paso, cámaras y luz.
 
@@ -25,6 +26,8 @@ El mapa del clima (`js/grid.js`) lee directo desde el teléfono los archivos abi
 `scripts/fetch-roads.mjs` corre en GitHub Actions y publica `data/roads.json` (estado), `data/roads-geo.json` (trazado) y `data/roads-svc.json` (número de ruta y horario de servicio de cada tramo; si falta, la app omite esos textos), porque Vegagerðin no acepta pedidos desde el navegador. La tarea se pide cada 15 minutos, pero GitHub saltea muchas: en diciembre de 2026 corría una vez cada 4 a 7 horas.
 
 `scripts/fetch-services.mjs` copia los servicios de OpenStreetMap a `data/services.json` (se renueva cada 3 días).
+
+El buscador usa `assets/places.txt` (1,4 MB comprimido). Lo arma a mano `scripts/build-places.py`, que explica fuentes y formato: nombres de lugares de IS 50V (Landmælingar Íslands, CC BY 4.0), calles y granjas de Staðfangaskrá, y OpenStreetMap (ODbL) y Overture Maps para el resto. Los comercios entran solo si su dirección coincide con el registro oficial, porque muchos vienen mal ubicados. `js/places.js` y la lista se cargan al tocar el buscador: en `index.html` va como `prefetch`, no como `modulepreload`. Se instalan con el resto de la app, al final. Por internet (Nominatim) se busca solo si la persona lo pide.
 
 La app se abre desde el teléfono (`sw.js`) y pide los datos nuevos mientras tanto. Si se agrega un archivo, sumarlo a `SHELL` en `sw.js` y a los `modulepreload` de `index.html`. Al publicar, `scripts/stamp.mjs` escribe en `sw.js` la huella de cada archivo y la versión: el teléfono baja solo lo que cambió. También agrega esa huella a la dirección de los scripts y del estilo en `index.html`, porque Safari reusa los scripts que tiene en memoria y mezclaba dos versiones. MapLibre arranca después del panel; hasta entonces `js/map.js` dibuja la base y las rutas en un lienzo común.
 

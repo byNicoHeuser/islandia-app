@@ -377,7 +377,10 @@ const SRC = [
   ['Campings de invierno', 'Revisados a mano, con link en cada uno', '', 0, `Revisión del ${ISL.CAMPS_CHECKED.split('-').reverse().join('/')}`],
   ['Camping abierto o cerrado hoy', 'Parka', 'https://parka.is/camping/', 0, 'Copia automática', () => live.camps?.t],
   ['Precios de parking', 'icelandtours.is y reykjavik.is', '', 0, 'A mano, fines de 2026'],
-  ['Baños, súper, piletas, salud y buscador', 'OpenStreetMap', 'https://www.openstreetmap.org/', 0, 'Guardado en el teléfono'],
+  ['Baños, súper, piletas y salud', 'OpenStreetMap', 'https://www.openstreetmap.org/', 0, 'Guardado en el teléfono'],
+  ['Buscador: nombres de lugares', 'Landmælingar Íslands (IS 50V, CC BY 4.0)', 'https://www.natt.is/is/midlun/opin-gogn', IS, 'Guardado en el teléfono'],
+  ['Buscador: calles y granjas', 'Staðfangaskrá, el registro de direcciones', 'https://opingogn.is/dataset/stadfangaskra', IS, 'Guardado en el teléfono'],
+  ['Buscador: atracciones y comercios', 'OpenStreetMap y Overture Maps', 'https://overturemaps.org/', 0, 'Guardado en el teléfono'],
   ['Mapa y recorridos', 'OpenFreeMap y OSRM, con datos de OpenStreetMap', 'https://openfreemap.org/', 0, 'Directo'],
   ['Relieve del mapa', 'Terrain Tiles, en AWS', 'https://registry.opendata.aws/terrain-tiles/', 0, 'Guardado en el teléfono'],
   ['Amanecer y atardecer', 'Cálculo de la app', '', 0, 'Fórmula de NOAA']
