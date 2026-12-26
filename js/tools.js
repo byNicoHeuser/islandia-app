@@ -140,6 +140,15 @@ export function parkChanged() {
 export function tick() { if (current().name === 'parking' && store.get('park', null)) { const c = $('#clock'); if (c) { const d = document.createElement('div'); d.innerHTML = timer(); c.textContent = $('#clock', d).textContent; } } }
 
 /* ================= CERCA ================= */
+// sin ubicación se dice arriba de todo, con el botón para arreglarlo; se va solo al llegar la primera posición
+let denied = false, had = !!here();
+const again = () => { if (['campings', 'auroras', 'parking', 'cerca', 'viaje'].includes(current().name)) render(); };
+navigator.permissions?.query({ name: 'geolocation' }).then(p => { denied = p.state === 'denied'; p.onchange = () => { denied = p.state === 'denied'; again(); }; }).catch(() => {});
+on('pos', () => { if (!had && here()) { had = true; again(); } });
+export function askPos(but = 'las distancias son desde el centro del mapa') {
+  if (here()) return ''; const away = state.pos && Date.now() - state.pos.t < 2 * 3600e3;
+  return `<div class="say ask"><span><b>${away ? 'Todavía no estás en Islandia' : 'No tengo tu ubicación'}:</b> ${but}.${!away && denied ? ` Activala en ${/iPhone|iPad/.test(navigator.userAgent) ? 'Ajustes del iPhone, Privacidad, Localización' : 'los permisos del navegador'}.` : ''}</span>${away || denied ? '' : '<button class="btn" data-act="locate">Usar mi ubicación</button>'}</div>`;
+}
 let kind = store.get('kind', 'fuel'), fuel = store.get('fuel', 'd'), order = 'near'; if (kind === 'camp') kind = 'fuel';
 const kr = v => v == null ? 'sin dato' : v.toFixed(1).replace('.', ',') + ' kr';
 const drawServ = () => M.drawServices(kind, kind === 'fuel' ? fuel : null);

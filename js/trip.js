@@ -7,7 +7,7 @@ import { route, savedLine } from './route.js';
 import { setDay } from './wx.js';
 import { openCheck, nightWarn } from './tools.js';
 import { warnHtml } from './wx.js';
-import { campCard, smsWarn, openCamp } from './tools.js';
+import { campCard, smsWarn, openCamp, askPos } from './tools.js';
 
 let T = store.get('trip', null);
 if (!T || !T.days || (T.v || 0) < ISL.TRIP_VERSION) { T = structuredClone(ISL.sampleTrip); store.set('trip', T);
@@ -29,6 +29,7 @@ export const dayStops = (i = dayIndex()) => T.days[i].stops.map((s, raw) => ({ .
 const isoOf = i => { const t = midnight(i); return t == null ? null : new Date(t).toISOString().slice(0, 10); };
 // camping donde termina un día: el de la lista de invierno a menos de 1 km de la última parada
 export const campOf = i => { const s = T.days[i]?.stops.at(-1), n = s && nearest(ISL.winterCamps, s); return n && n.d < 1 ? n.x : null; };
+export const campOn = iso => campOf(T.days.findIndex((d, k) => isoOf(k) === iso)); // el de la noche que empieza ese día
 // la próxima noche del viaje en ese camping, como fecha
 export const campNight = id => { const now = new Date().toISOString().slice(0, 10), i = T.days.findIndex((d, k) => campOf(k)?.id === id && isoOf(k) >= now); return i < 0 ? null : isoOf(i); };
 // una parada del día abre la ficha del camping si es donde duermen, o donde durmieron la noche anterior
@@ -109,7 +110,7 @@ function nextCard(i, P) {
   const s = dayStops(i), h = here(), last = s.at(-1), sun = sunTimes(isoOf(i), last.lat, last.lon), c = clock(), k = P ? P.k : h ? nextStop(i) : null;
   const light = !sun ? '' : c < sun.rise ? `Amanece ${hm(sun.rise)} y hay luz hasta las ${hm(sun.set)}.` : c < sun.set ? `Luz hasta las ${hm(sun.set)}, quedan ${fmtDur(sun.set - c)}.` : `Es de noche desde las ${hm(sun.set)}.`;
   if (k >= s.length) return `<div class="next"><b>Ya llegaron a ${esc(short(last.n))}</b><p>${light}</p></div>`;
-  if (k == null) return `<div class="next"><p>${light}</p>${h ? `<p>${noWay.has(i) ? 'Hace falta señal una vez para calcular qué sigue y a qué hora.' : 'Calculando el recorrido…'}</p>` : `<p>Sin tu ubicación no sé por qué parada van.</p><button class="btn alt" data-act="locate">Usar mi ubicación</button>`}</div>`;
+  if (k == null) return `<div class="next"><p>${light}</p>${h ? `<p>${noWay.has(i) ? 'Hace falta señal una vez para calcular qué sigue y a qué hora.' : 'Calculando el recorrido…'}</p>` : askPos('no sé por qué parada van')}</div>`;
   const n = P ? P.next : s.slice(k).find(x => !skips(i).includes(x.n) || x === last), d = P?.d ?? (h ? km(h, n) : null), dark = P && sun && P.arrive > sun.set, end = esc(short(last.n));
   const fit = !P || !sun ? '' : !dark ? n === P.last || n.id === last.id ? '' : `Entra todo: llegan a ${end} a las ${hm(P.arrive)}.` : P.drop?.length ? `Con todo lo que falta llegan a ${end} a las ${hm(P.arrive)}, de noche. Para llegar con luz, salteen: ${esc(listY(P.drop.map(x => short(x.n))))} (${fmtDur(P.drop.reduce((a, x) => a + (x.min || 0), 0) / 60)}). Así llegan a las ${hm(P.then)}.` : c > sun.set ? `Llegan a ${end} a las ${hm(P.arrive)}.` : `Aun sin parar llegan de noche, a las ${hm(P.late ?? P.arrive)}.`;
   return `<div class="next ${dark ? 's1' : ''}"><div class="row"><div><small>Sigue</small><b>${esc(short(n.n))}</b><p>${[d == null ? '' : `A ${fmtKm(d)}${P && !P.lost ? '' : ' en línea recta'}`, P ? `cerca de las ${hm(P.at[n.id])}${P.idle ? ` si salen a las ${hm(P.begin)}` : ''}` : ''].filter(Boolean).join(', ')}</p></div><a class="btn" href="${navUrl(n)}" target="_blank" rel="noopener">Navegar</a></div>
@@ -151,7 +152,7 @@ function dia() {
       <div><h2>${esc(d.title || 'Día ' + (i + 1))}</h2><small>Día ${i + 1} de ${T.days.length}${dateOf(i) ? ', ' + dateOf(i) : ''}${today ? ', hoy' : ''}</small>${d.risk === 'ALTO' ? '<span class="risk">Riesgo alto</span>' : ''}</div>
       <button class="ic" data-act="day:1" aria-label="Día siguiente" ${i < T.days.length - 1 ? '' : 'disabled'}><svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></button></div>
     ${r != null && r < 0 && i === 0 ? `<p class="lead">${r === -1 ? 'Falta 1 día' : `Faltan ${-r} días`} para salir.</p>` : ''}${r != null && seen != null && r >= 0 && r < T.days.length && !today ? '<button class="btn alt" data-act="today">Volver a hoy</button>' : ''}
-    ${today ? nextCard(i, P) : ''}
+    ${today && s.length > 1 ? nextCard(i, P) : ''}
     ${s.length > 1 && !(k >= s.length) ? `<button class="btn main" data-act="checkday">${today ? '¿Cómo está el camino hoy?' : '¿Cómo está este camino?'}</button>` : ''}
     ${ms.map(m => `<p class="lead">${esc(m.n)}: ${m.ms > 0 ? 'en ' + fmtDur(m.ms / 36e5) : 'ahora'}</p>`).join('')}
     ${r != null && i === clamp(r) ? smsWarn(r + 1) : ''}${today ? warnHtml() : ''}
