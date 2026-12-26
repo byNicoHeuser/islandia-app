@@ -47,7 +47,7 @@ function chips() {
   const mp = mapPart(); if (mp != null) out.push(`<button data-act="mapa">Mapa: ${mp}%</button>`);
   const k = store.get('park', null);
   if (k && !k.day) { const m = Math.ceil((k.start + k.mins * 6e4 - Date.now()) / 6e4); out.push(`<button class="${m <= 0 ? 'x' : m <= 10 ? 'w' : ''}" data-act="chip:parking">${m <= 0 ? 'Parking vencido' : `Parking: ${m < 60 ? m + ' min' : Math.floor(m / 60) + ' h ' + m % 60 + ' min'}`}</button>`); }
-  const h = out.join(''); if ($('#chips').innerHTML !== h) $('#chips').innerHTML = h;
+  const h = out.join(''), was = $('#chips').innerHTML; if (was !== h) { $('#chips').innerHTML = h; if (!was !== !h) M.refit(); } // la fila aparece o se va: cambia el lugar que queda para el mapa
 }
 act('chip', v => open(v, {}, { to: 'mid' }));
 $('#q').addEventListener('focus', focusSearch);
