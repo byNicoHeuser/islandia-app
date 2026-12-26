@@ -13,7 +13,7 @@ export const onInput = (name, fn) => { inputs[name] = fn; };
 
 let stack = [{ name: 'rutas', args: {} }], snap = 'peek';
 export const current = () => stack[stack.length - 1], root = () => stack[0].name;
-const TOOLS = ['rutas', 'clima', 'parking', 'cerca', 'viaje'], ONCE = ['campings', 'auroras', 'buscar', 'sos', 'fuentes', 'alertas']; // de estas hay una sola: si ya está abierta más atrás, se vuelve a ella
+const TOOLS = ['rutas', 'clima', 'auroras', 'campings', 'parking', 'cerca', 'viaje'], ONCE = ['buscar', 'sos', 'fuentes', 'alertas']; // de estas hay una sola: si ya está abierta más atrás, se vuelve a ella
 
 // Cada pantalla apilada suma un paso en el historial del teléfono: así su gesto o botón de volver hace lo mismo que el de la app
 let skip = 0; // hasta cuándo ignorar el aviso de un paso que dio la propia app
@@ -47,10 +47,8 @@ function pop(show) {
 }
 export const back = () => { if (depth()) history.back(); };
 function enter(to) {
-  const c = current(), v = views[c.name], tool = stack[0].name, own = /^camping|^auroras$/.test(c.name);
-  $$('#dock button').forEach(b => { const on = b.dataset.tool === tool && !own; b.classList.toggle('on', on); if (on) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
-  $('#camps').setAttribute('aria-pressed', /^camping/.test(c.name)); $('#aur').setAttribute('aria-pressed', c.name === 'auroras');
-  document.documentElement.toggleAttribute('data-sub', stack.length > 1 && !['campings', 'auroras'].includes(c.name));
+  const c = current(), v = views[c.name], tool = stack[0].name;
+  $$('#dock button').forEach(b => { const on = b.dataset.tool === tool; b.classList.toggle('on', on); if (on) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
   showLayers(v.layers ? v.layers(c.args) : views[tool].layers ? views[tool].layers(stack[0].args) : []);
   $('#back').hidden = stack.length < 2;
   setSnap(to); v.enter?.(c.args); render(true);

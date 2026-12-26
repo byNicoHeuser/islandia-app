@@ -306,7 +306,7 @@ view('cerca', {
       const name = servName(s), bare = name === ONE[kind], hr = h && (s.h || !ONE[kind]) ? `<small class="hr ${h.c}">${esc(h.t)}</small>` : '', sub = [s.n || s.dud ? s.x : '', feeTxt(s.fee), bare ? 'sin nombre en el mapa' : ''].filter(Boolean).join(', ');
       return `<li class="two"><button data-act="serv:${i}"><svg class="pic" viewBox="0 0 28 28"><rect width="28" height="28" rx="6" fill="${kind === 'health' ? '#c4152b' : '#1457a8'}"/>${M.PICTO[kind]}</svg><span><b>${esc(name)}</b>${sub ? `<small>${esc(sub)}</small>` : ''}${hr}</span><em>${v != null ? `<b class="price">${kr(v)}</b><small>${far(s, d)}</small>` : far(s, d)}</em></button><a class="ic go" href="${navUrl(s, here() && d < 1.5 ? 'walking' : 'driving')}" target="_blank" rel="noopener" aria-label="Navegar a ${esc(name)}">${GO}</a></li>`;
     };
-    return `${chips('kind', Object.entries(SERV), kind).replace('class=', 'data-aim class=')}${askPos()}
+    return `${chips('kind', Object.entries(SERV).filter(([k]) => k !== 'camp'), kind).replace('class=', 'data-aim class=')}${askPos()}
       ${F ? `${seg('fuel', [['d', 'Diésel'], ['b', 'Nafta 95']], fuel)}${seg('order', [['near', 'Más cerca'], ['cheap', 'Más barata']], order)}
         ${best ? `<button class="best" data-act="serv:${best.b.i}"><span><small>${best.t}</small><b>${esc(best.b.s.n)}</b><small>${best.say}</small></span><b class="price">${kr(best.b.v)}</b></button>` : ''}` : kind === 'fuel' && live.gasTried ? '<p class="note old">No se pudieron bajar los precios de Gasvaktin.</p>' : ''}
       ${ready ? l.length ? `${on.length ? `<ul class="list">${on.map(row).join('')}</ul>` : ''}${off.length ? `<h3>Cerrados ahora</h3><ul class="list">${off.map(row).join('')}</ul>` : ''}${cheap && l.length < 2 ? '<p class="note">No hay otra a menos de 40 km.</p>' : ''}` : cheap ? '<p class="lead">No hay ninguna con precio a menos de 40 km.</p>' : '<p class="lead">No hay ninguno cargado.</p>' : live.servTried ? '<p class="lead">No se pudo bajar la lista.</p><button class="btn" data-act="servload">Probar de nuevo</button>' : '<p class="lead">Bajando la lista de toda Islandia. Queda guardada para usarla sin señal.</p>'}
@@ -361,7 +361,7 @@ view('campings', {
       <p class="note">Apertura revisada a mano el ${CHECKED}. ${live.camps ? `Los que usan Parka se comparan además con su estado allí, copiado ${ago(live.camps.t)}.` : 'No se pudo bajar el estado del día de Parka.'} No hay una fuente en vivo para todos: llamá antes de contar con uno.</p>`;
   }
 });
-act('campings', () => current().name === 'campings' ? back() : open('campings'));
+act('campings', () => open('campings'));
 view('camping', {
   title: a => a.n, snap: 'mid', layers: () => ['camps'], enter(a) { M.drawPin(a); }, leave: () => M.drawPin(null),
   html(c) {

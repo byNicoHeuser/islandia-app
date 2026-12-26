@@ -60,7 +60,7 @@ on('refresh', refresh);
 
 ['c.gustmap2', 'c.grid2', 'c.here', ...Array.from({ length: 20 }, (_, i) => 'c.day' + i)].forEach(store.del); // copias del pronóstico anterior
 M.initMap();
-const tab = { rutas: 'rutas', clima: 'clima', parking: 'parking', cerca: 'cerca', viaje: 'viaje', grupo: 'viaje' }[location.hash.slice(1)] || 'rutas';
+const tab = { rutas: 'rutas', clima: 'clima', parking: 'parking', cerca: 'cerca', viaje: 'viaje', auroras: 'auroras', campings: 'campings', grupo: 'viaje' }[location.hash.slice(1)] || 'rutas';
 M.drawParks(ISL.parkings); open(tab); if (tab !== 'viaje') { if (here() && tab !== 'clima') M.flyTo(here(), 7.5); else M.fitIceland(); } M.drawMe(here()); parkChanged(); chips();
 setTimeout(() => { loadServices(); loadGas(); }, store.get('c.osm', null) ? 0 : 3000); // nafta y hospitales también sirven en otras pantallas
 const first = refresh(); locate(false); tidy();

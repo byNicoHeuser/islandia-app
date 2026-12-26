@@ -6,7 +6,7 @@ App web instalable (PWA) para moverse por Islandia: un solo mapa con las herrami
 - **Clima**: elegís lugar, día y hora (9 o 10 días) y se ven igual en el mapa y en el panel: viento, lluvia, nieve, temperatura y nubes por estación, mediciones y alertas (todo de Veðurstofa Íslands). Las ráfagas van aparte (Open-Meteo).
 - **Parking**: precios, pago con la patente ya copiada y recordatorio.
 - **Cerca**: precios de nafta y diésel por estación (Gasvaktin), baños, súper, piletas y salud (OpenStreetMap).
-- **Campings**: botón en el mapa con los que abren en invierno. La lista (`ISL.winterCamps` en `data.js`) está revisada a mano, con fuente, link y fecha; `scripts/fetch-camps.mjs` agrega el estado abierto/cerrado de Parka.
+- **Campings**: en el mapa, los que abren en invierno. La lista (`ISL.winterCamps` en `data.js`) está revisada a mano, con fuente, link y fecha; `scripts/fetch-camps.mjs` agrega el estado abierto/cerrado de Parka.
 - **Auroras** (`js/aurora.js`): puntaje propio de 0 a 100 por lugar y hora: cielo despejado × actividad magnética (Kp de NOAA) × cercanía al óvalo × oscuridad. No es una probabilidad medida.
 - **Viaje**: el día con lo que sigue y a qué hora llegan, gastos, pendientes y ajustes.
 - **Buscar**: unos 210.000 lugares de Islandia guardados en el teléfono, con o sin señal: nombres oficiales, granjas, calles, atracciones, alojamientos y comida.
