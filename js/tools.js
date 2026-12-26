@@ -106,7 +106,7 @@ view('parking', {
   html() {
     const f = from(), l = ISL.parkings.map(p => ({ p, d: km(f, p) })).sort((a, b) => a.d - b.d);
     const rows = l => `<ul class="list">${l.map(({ p, d }) => `<li><button data-act="park:${parkIdx(p)}"><span class="pp">P</span><span><b>${esc(p.n)}</b><small>${esc(p.price)}</small></span><em>${fmtKm(d)}</em></button></li>`).join('')}</ul>`;
-    return `${timer()}<h3>${here() ? 'Más cerca tuyo' : 'Más cerca del centro del mapa'}</h3>${rows(l.slice(0, 5))}
+    return `${timer()}${askPos()}<h3>${here() ? 'Más cerca tuyo' : 'Más cerca del centro del mapa'}</h3>${rows(l.slice(0, 5))}
       ${plateBox()}<p class="note">Al pagar, la app copia la patente para que solo tengas que pegarla.</p>
       <h3>Los demás</h3>${rows(l.slice(5))}
       <p class="note">Precios de fines de 2026. Si el cartel dice otra cosa, vale el cartel.</p>`;
@@ -172,6 +172,25 @@ const drawServ = () => M.drawServices(kind, kind === 'fuel' ? fuel : null);
 const mine = () => (live.services || []).map((s, i) => ({ s, i })).filter(x => x.s.k === kind);
 // Vestmannaeyjar queda cerca en línea recta, pero se va en ferry: al final de las listas y nunca recomendada, salvo estando ahí
 const onIsle = p => p.lat > 63.38 && p.lat < 63.47 && p.lon > -20.36 && p.lon < -20.18, sea = p => onIsle(p) && !(here() && onIsle(here()));
+// baños y piletas: lo que está a menos de 80 m es lo mismo, y una pileta sin nombre a menos de 200 m de una con nombre es parte de ella
+let uniq = { of: null };
+function tidyServ() {
+  if (uniq.of !== live.services || uniq.kind !== kind) {
+    const l = []; for (const x of mine().sort((a, b) => !a.s.n - !b.s.n)) {
+      const near = l.find(y => Math.abs(y.s.lat - x.s.lat) < .002 && km(y.s, x.s) < (kind === 'pool' && y.s.n && !x.s.n ? .2 : .08));
+      if (near) near.s = { ...near.s, h: near.s.h || x.s.h, fee: near.s.fee || x.s.fee }; else l.push({ ...x });
+    } uniq = { of: live.services, kind, l };
+  }
+  return uniq.l;
+}
+// la mayoría no tiene nombre: se la reconoce por lo que tiene al lado
+const ONE = { toilets: 'Baños', pool: 'Pileta' };
+function servName(s) {
+  if (s.n || !ONE[s.k]) return s.n || s.x || SERV[s.k];
+  const r = nearest([...live.services.filter(x => x.n && !ONE[x.k] && Math.abs(x.lat - s.lat) < .003), ...ISL.parkings, ...trip().days.flatMap(d => d.stops)], s); return ONE[s.k] + (r && r.d < .3 ? `, junto a ${r.x.n}` : '');
+}
+const feeTxt = f => !f ? '' : f === 'no' ? 'Gratis' : f === 'yes' ? 'Pago' : `Pago: ${f}`;
+const GO = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11.500 20 4l-7.500 16-2-6.500z"/></svg>';
 const fitServ = () => fitNear(mine().map(x => x.s).filter(s => !sea(s)));
 const far = (s, d) => sea(s) ? '<small>En la isla,<br>ferry</small>' : fmtKm(d);
 const cheapest = l => l.reduce((a, b) => Math.round(b.v) < Math.round(a.v) ? b : a); // por décimas no: gana la que viene antes en la lista
@@ -195,23 +214,26 @@ view('cerca', {
   title: 'Cerca', snap: 'mid', layers: () => ['services'],
   enter() { drawServ(); if (!live.services) loadServices(); loadGas(); fitServ(); },
   html() {
-    const f = from(), all = mine().map(x => ({ ...x, d: km(f, x.s), v: x.s.gas ? x.s.gas[fuel] : null })).sort((a, b) => a.d - b.d), F = kind === 'fuel' && live.gas;
+    const f = from(), all = (ONE[kind] ? tidyServ() : mine()).map(x => ({ ...x, d: km(f, x.s), v: x.s.gas ? x.s.gas[fuel] : null })).sort((a, b) => a.d - b.d), F = kind === 'fuel' && live.gas;
     const best = F && pickFuel(all), cheap = F && order === 'cheap', zone = cheap ? all.filter(x => x.v != null && x.d < 40 && !sea(x.s)) : all; // "más barata" compara solo lo que queda a 40 km
     const l = (cheap ? zone.sort((a, b) => a.v - b.v || a.d - b.d) : all.sort((a, b) => sea(a.s) - sea(b.s) || a.d - b.d)).slice(0, kind === 'fuel' ? 25 : 40).map(x => ({ ...x, h: kind === 'fuel' ? null : brief(x.s.h) }));
     const ready = kind === 'fuel' ? live.services && all.length : live.osm, on = l.filter(x => !x.h?.shut).slice(0, 25), off = l.filter(x => x.h?.shut).slice(0, 12);
-    const row = ({ s, i, d, v, h }) => `<li><button data-act="serv:${i}"><svg class="pic" viewBox="0 0 28 28"><rect width="28" height="28" rx="6" fill="${kind === 'health' ? '#c4152b' : '#1457a8'}"/>${M.PICTO[kind]}</svg><span><b>${esc(s.n || SERV[kind])}</b>${s.x ? `<small>${esc(s.x)}</small>` : ''}${h && (s.h || kind !== 'toilets') ? `<small class="hr ${h.c}">${esc(h.t)}</small>` : ''}</span><em>${v != null ? `<b class="price">${kr(v)}</b><small>${far(s, d)}</small>` : far(s, d)}</em></button></li>`;
-    return `${chips('kind', Object.entries(SERV), kind)}
+    const row = ({ s, i, d, v, h }) => {
+      const name = servName(s), bare = name === ONE[kind], hr = h && (s.h || !ONE[kind]) ? `<small class="hr ${h.c}">${esc(h.t)}</small>` : '', sub = [s.n ? s.x : '', feeTxt(s.fee), bare ? 'sin nombre en el mapa' : ''].filter(Boolean).join(', ');
+      return `<li class="two"><button data-act="serv:${i}"><svg class="pic" viewBox="0 0 28 28"><rect width="28" height="28" rx="6" fill="${kind === 'health' ? '#c4152b' : '#1457a8'}"/>${M.PICTO[kind]}</svg><span><b>${esc(name)}</b>${sub ? `<small>${esc(sub)}</small>` : ''}${hr}</span><em>${v != null ? `<b class="price">${kr(v)}</b><small>${far(s, d)}</small>` : far(s, d)}</em></button><a class="ic go" href="${navUrl(s, here() && d < 1.5 ? 'walking' : 'driving')}" target="_blank" rel="noopener" aria-label="Navegar a ${esc(name)}">${GO}</a></li>`;
+    };
+    return `${chips('kind', Object.entries(SERV), kind).replace('class=', 'data-aim class=')}${askPos()}
       ${F ? `${seg('fuel', [['d', 'Diésel'], ['b', 'Nafta 95']], fuel)}${seg('order', [['near', 'Más cerca'], ['cheap', 'Más barata']], order)}
         ${best ? `<button class="best" data-act="serv:${best.b.i}"><span><small>${best.t}</small><b>${esc(best.b.s.n)}</b><small>${best.say}</small></span><b class="price">${kr(best.b.v)}</b></button>` : ''}` : kind === 'fuel' && live.gasTried ? '<p class="note old">No se pudieron bajar los precios de Gasvaktin.</p>' : ''}
       ${ready ? l.length ? `${on.length ? `<ul class="list">${on.map(row).join('')}</ul>` : ''}${off.length ? `<h3>Cerrados ahora</h3><ul class="list">${off.map(row).join('')}</ul>` : ''}${cheap && l.length < 2 ? '<p class="note">No hay otra a menos de 40 km.</p>' : ''}` : cheap ? '<p class="lead">No hay ninguna con precio a menos de 40 km.</p>' : '<p class="lead">No hay ninguno cargado.</p>' : live.servTried ? '<p class="lead">No se pudo bajar la lista.</p><button class="btn" data-act="servload">Probar de nuevo</button>' : '<p class="lead">Bajando la lista de toda Islandia. Queda guardada para usarla sin señal.</p>'}
-      <p class="note">${here() ? 'Distancia en línea recta desde donde estás.' : 'Distancia desde el centro del mapa.'} ${F ? `Precios por litro de <a href="https://gasvaktin.is/" target="_blank" rel="noopener">Gasvaktin</a>, sin descuentos, bajados ${ago(live.gasT)}.` : 'Horarios de OpenStreetMap: en invierno y en feriados pueden cambiar.'}</p>`;
+      <p class="note">${here() ? 'Distancia en línea recta desde donde estás.' : ''} ${F ? `Precios por litro de <a href="https://gasvaktin.is/" target="_blank" rel="noopener">Gasvaktin</a>, sin descuentos, bajados ${ago(live.gasT)}.` : 'Horarios de OpenStreetMap: en invierno y en feriados pueden cambiar.'}</p>`;
   }
 });
 act('kind', k => { if (k === 'camp') return open('campings'); kind = k; store.set('kind', k); drawServ(); render(true); fitServ(); });
 act('fuel', k => { fuel = k; store.set('fuel', k); drawServ(); render(); });
 act('order', o => { order = o; render(); });
 act('servload', () => { live.servTried = false; render(); loadServices(true); });
-act('serv', i => { const s = live.services[i]; if (!s) return; M.flyTo(s, 12); place({ lat: s.lat, lon: s.lon, n: s.n || SERV[s.k], serv: s }); });
+act('serv', i => { const s = live.services[i]; if (!s) return; M.flyTo(s, 12); place({ lat: s.lat, lon: s.lon, n: servName(s), serv: s }); });
 
 /* ================= CAMPINGS DE INVIERNO ================= */
 const camp = id => ISL.winterCamps.find(c => c.id === id), CHECKED = ISL.CAMPS_CHECKED.split('-').reverse().map(Number).join('/');
@@ -250,7 +272,7 @@ view('campings', {
   enter() { const l = openCamps(); M.drawPin(null); M.drawCamps(l); if (here()) fitNear(l); else M.fitIceland(); },
   html() {
     const f = from(), by = l => l.sort((a, b) => km(f, a) - km(f, b)), shut = by(ISL.winterCamps.filter(c => campShut(c)));
-    return `<p class="note">${here() ? 'Del más cercano al más lejano.' : 'Desde el centro del mapa.'} A la derecha, la mínima y el viento más fuerte (${U()}) de esta noche, hasta las 9.</p><ul class="list">${by(openCamps()).map(c => campRow(c, campSays(c), f)).join('')}</ul>
+    return `${askPos()}<p class="note">Del más cercano al más lejano. A la derecha, la mínima y el viento más fuerte (${U()}) de esta noche, hasta las 9.</p><ul class="list">${by(openCamps()).map(c => campRow(c, campSays(c), f)).join('')}</ul>
       ${shut.length ? `<h3>Cerrados hoy, no están en el mapa</h3><ul class="list">${shut.map(c => campRow(c, campShut(c), f)).join('')}</ul>` : ''}
       <p class="note">Apertura revisada a mano el ${CHECKED}. ${live.camps ? `Los que usan Parka se comparan además con su estado allí, copiado ${ago(live.camps.t)}.` : 'No se pudo bajar el estado del día de Parka.'} No hay una fuente en vivo para todos: llamá antes de contar con uno.</p>`;
   }
