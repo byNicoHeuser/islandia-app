@@ -63,8 +63,10 @@ function photos(old) {
 // Vegagerðin da cada foto por buena un minuto: pasado eso se pregunta si hay otra, con la anterior a la vista hasta que llegue
 function load(i) {
   const url = i.dataset.src, first = !i.at; if (!first && Date.now() - i.at < 6e4) return;
-  i.at = Date.now(); if (first) { i.src = url; return; }
-  const n = new Image(); n.alt = n.dataset.cam = ''; n.dataset.src = url; n.at = i.at; n.onload = () => i.replaceWith(n); n.onerror = () => i.closest('.cam')?.classList.add('off'); n.src = url;
+  i.at = Date.now(); if (first) { i.ok = i.at; i.src = url; return; }
+  const n = new Image(); n.alt = n.dataset.cam = ''; n.dataset.src = url; n.at = n.ok = i.at; n.onload = () => i.replaceWith(n);
+  n.onerror = () => { if (Date.now() - i.ok > 9e5) i.closest('.cam')?.classList.add('off'); }; // si no llega, queda la anterior hasta 15 minutos: más vieja ya no dice cómo está el camino
+  n.src = url + (url.includes('?') ? '&' : '?') + 't=' + Math.floor(i.at / 6e4); // con la misma dirección, el navegador repite la foto que ya tiene en pantalla
 }
 
 // corre las tiras horizontales para que lo elegido quede a la vista
