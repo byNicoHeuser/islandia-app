@@ -5,7 +5,7 @@ import { frame, forget, fresh, asked, valueAt, runs, MODEL } from './grid.js';
 import { flow, still } from './flow.js';
 import * as M from './map.js';
 import { here, view, act, onInput, open, render, pauseRender, aim, markAt, current, relayer, seg, lv, lvm, SIGN, wxIcon, arrow } from './ui.js';
-import { dayStops } from './trip.js';
+import { trip, dayStops } from './trip.js';
 
 const body = $('#body'), HOUR = 3600e3, DAY = 864e5, nowHour = () => Math.floor(Date.now() / HOUR) * HOUR;
 // una sola marca de tiempo para todo: la tabla, los días, el encabezado y el mapa
@@ -107,10 +107,9 @@ body.addEventListener('scroll', e => { if (!slide || e.target !== slide.x) retur
 let obsTemp = false, painted = 0; // de qué copia de Veður son los números dibujados
 let shown = null, shownAt = 0, state = 'load', want = 0, soon = 0, late = false; // late: se ve uno guardado y todavía no se sabe si hay otro más nuevo
 const val = (f, v) => f.mode === 'wind' ? Math.hypot(v[0], v[1]) : v[0];
-const write = { wind: v => `${spd(v)}`, gust: v => `${spd(v)}`, temp: v => `${Math.round(v)}°`, rain: v => v < .05 ? '' : mm(v), sky: v => `${Math.round(v)}%` };
+const write = { wind: v => `${spd(v)}`, gust: v => `${spd(v)}`, temp: v => `${Math.round(v)}°`, rain: v => v < .05 ? '' : mm(v), sky: v => v < .5 ? 'despejado' : `${Math.round(v)}%` };
 const from = v => (Math.atan2(-v[0], -v[1]) * 180 / Math.PI + 360) % 360; // de dónde viene
 const uv = f => f.mode === 'wind' ? f.a : f.mode === 'gust' ? f.a.slice(1) : null;
-const GRID = []; for (let la = 63.4; la < 66.7; la += .28) for (let lo = -24.4; lo < -13.4; lo += .62) GRID.push({ lat: la, lon: lo });
 // lo que prevé Veður en sus estaciones para esa hora: donde existe, manda sobre el modelo. No publica ráfagas
 const VK = { wind: 'f', temp: 't', sky: 'c' };
 const vAt = (p, i) => i < 0 ? null : mode === 'rain' ? p.p[i] == null ? null : p.p[i] + (p.s[i] || 0) : VK[mode] ? p[VK[mode]][i] : null;
@@ -122,11 +121,27 @@ function drawPin() {
   if (!spot) return; const of = mode === 'obs' ? null : vedurHere(spot), v = of == null && matches() && valueAt(shown, spot), t = of != null ? write[mode](of) || '0' : v ? write[mode](val(shown, v)) || '0' : '';
   M.drawPin(spot.me && !t ? null : { ...spot, l: t && t + (mode === 'wind' || mode === 'gust' ? ' ' + U() : mode === 'rain' ? ' mm' : '') });
 }
+// De quién es cada número: la estación lleva el nombre del pueblo o de la parada del viaje que tiene al lado (6 km). `r`: desde qué zoom se lee el nombre.
+// `o`: quién gana si no entran todos: los ocho lugares de referencia, las paradas de hoy, los pueblos, las otras paradas, las estaciones bajas y las de montaña
+const MAIN = ['Reykjavík', 'Vík', 'Höfn', 'Egilsstaðir', 'Mývatn', 'Akureyri', 'Ísafjörður', 'Borgarnes'], short = n => n.split(' (')[0]; let tags = null;
+function named() {
+  const day = dayStops(), key = live.grid?.run + day.map(s => s.n).join(); if (tags?.key === key) return tags.l;
+  const towns = M.TOWNS.map(p => { const n = short(p.n), top = MAIN.includes(n); return { p, n, r: top ? 0 : 1, o: top ? 0 : 2 }; }); if (!live.grid) return towns;
+  const alone = []; // sin estación al lado va el nombre solo, para ubicarse
+  const by = new Map(), near = (p, free) => { const x = nearest(live.grid.pts, p, x => !free || !by.has(x)); return x && x.d < 6 ? x.x : null; };
+  for (const t of towns) { const x = near(t.p, true); if (x) by.set(x, { ...t, p: x }); else if (!t.r) alone.push({ ...t, only: 1 }); }
+  for (const s of day) { const x = near(s); if (x) by.set(x, { n: s.n, r: 1, ...by.get(x), p: x, o: by.get(x)?.r === 0 ? 0 : 1 }); }
+  for (const s of trip().days.flatMap(d => d.stops)) { const x = !s.via && near(s); if (x && !by.has(x)) by.set(x, { p: x, n: s.n, r: 1, o: 3 }); }
+  tags = { key, l: [...live.grid.pts.map(p => by.get(p) || { p, n: p.n, r: 2, o: p.e > 400 ? 5 : 4 }), ...alone] }; return tags.l;
+}
 // Los números no esperan al color: los de Veður ya están en el teléfono. Del modelo salen solo donde Veður no publica (ráfagas) o si falta su pronóstico
 function paintNums() {
-  painted = live.grid?.t || 0; const arrows = still() && (mode === 'wind' || mode === 'gust'), own = mode === 'obs' ? [] : vedurNums();
-  if (own.length) { const i = hourIdx(at); return M.drawNums(own.map(({ p, v }) => ({ lat: p.lat, lon: p.lon, l: write[mode](v), o: mode === 'rain' ? -v : p.e > 400 ? 1 : 0, f: v, d: arrows ? p.d[i] : null })).filter(x => x.l)); }
-  M.drawNums(!matches() ? [] : (arrows ? GRID : M.TOWNS).map(p => ({ p, v: valueAt(shown, p) })).filter(x => x.v).map(({ p, v }) => ({ ...p, l: write[mode](val(shown, v)), f: arrows ? val(shown, v) : 0, d: arrows ? from(mode === 'gust' ? v.slice(1) : v) : null })));
+  painted = live.grid?.t || 0; if (mode === 'obs') return M.drawNums([]);
+  const arrows = still() && (mode === 'wind' || mode === 'gust'), i = hourIdx(at), own = vedurNums().length > 0;
+  M.drawNums(!own && !matches() ? [] : named().flatMap(({ p, n, r, o, only }) => {
+    const w = own || only ? null : valueAt(shown, p), v = only ? null : own ? vAt(p, i) : w && val(shown, w), l = v == null || mode === 'sky' && r > 1 ? '' : write[mode](v);
+    return l || !r ? [{ lat: p.lat, lon: p.lon, l, n, r, o: o * 100 - (mode === 'rain' ? v : 0), f: v ?? 0, d: !arrows || !l ? null : own ? p.d[i] : from(mode === 'gust' ? w.slice(1) : w) }] : [];
+  }));
 }
 function paint(f, t = shownAt) { shown = f; shownAt = t; state = 'ok'; M.paintField(f); M.dim(!matches()); flow(matches() ? uv(f) : null); paintNums(); drawPin(); }
 function wipe() { shown = null; M.clearField(); flow(null); paintNums(); drawPin(); }
@@ -160,7 +175,7 @@ const credit = () => {
     <p class="note">${own ? `Los números son el pronóstico de Veður en sus estaciones, calculado ${ago(live.grid.run)}. ` : mode === 'gust' ? 'Veður no publica ráfagas previstas: los números y el color son del modelo. ' : ''}${c ? `Modelo ${MODEL[shown.m]}, calculado ${ago(shown.ref)}${old}. ` : ''}${own ? 'Al tocar un punto ves el valor de Veður si hay una estación a menos de 10 km; si no, el del modelo.' : ''}</p>`;
 };
 function foot() { const e = $('#wxcr'); if (e) e.innerHTML = credit(); }
-const layers = () => ['alerts', 'alerts-line', ...(mode === 'obs' ? ['stations'] : ['field', 'hill', 'coast', 'glacier', still() && (mode === 'wind' || mode === 'gust') ? 'wind' : 'nums'])];
+const layers = () => ['alerts', 'alerts-line', ...(mode === 'obs' ? ['stations'] : ['field', 'hill', 'coast', 'glacier', ...still() && (mode === 'wind' || mode === 'gust') ? ['wind'] : ['nums', 'nums-top']])];
 // referencia: la misma escala de colores del mapa, con los valores que importan
 const LEG = { wind: ['Viento', [0, 5, 10, 15, 20, 28]], gust: ['Ráfagas', [0, 5, 13, 20, 25, 35]], temp: ['°C', [-20, -10, -5, 0, 5, 10, 20]], sky: ['Nubes, %', [0, 25, 50, 75, 100]], rain: ['Lluvia', [.1, .5, 2, 5, 12]] };
 function scale() {

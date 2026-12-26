@@ -12,6 +12,8 @@ const PAL = {
 };
 export let C = PAL[dark.matches ? 'dark' : 'light'];
 const FONT = ['Overpass Semi'], BOLD = ['Overpass Heavy'];
+// número y, debajo, de quién es. Con el país entero a la vista, solo ocho nombres; más cerca, los pueblos y las paradas; desde zoom 7, todas las estaciones
+const withName = k => ['format', ['get', 'l'], {}, ['case', ['<=', ['get', 'r'], k], ['concat', '\n', ['get', 'n']], ''], { 'font-scale': .7, 'text-font': ['literal', FONT] }], NAMED = ['step', ['zoom'], withName(0), 6, withName(1), 7, withName(2)];
 const abs = p => new URL('../' + p, import.meta.url).href;
 const FC = f => ({ type: 'FeatureCollection', features: f || [] });
 const pt = (p, props) => ({ type: 'Feature', properties: props, geometry: { type: 'Point', coordinates: [p.lon, p.lat] } });
@@ -80,8 +82,10 @@ function style() {
       { id: 'parks', type: 'symbol', source: 'parks', layout: { ...vis(false), 'icon-image': 'parking', 'icon-size': z(6, .65, 10, 1), 'icon-allow-overlap': true, 'text-field': ['step', ['zoom'], '', 9, ['get', 'n']], 'text-font': FONT, 'text-size': 12, 'text-offset': [0, 1.5], 'text-anchor': 'top', 'text-optional': true }, paint: halo() },
       { id: 'cams', type: 'symbol', source: 'cams', minzoom: 6.8, layout: { ...vis(false), 'icon-image': 'cam', 'icon-size': z(6, .55, 11, 1), 'icon-padding': 1 } },
       { id: 'points', type: 'symbol', source: 'points', layout: { ...vis(false), 'icon-image': ['step', ['zoom'], ['case', ['get', 'ban'], 'closed', ''], 6.3, ['case', ['get', 'ban'], 'closed', 'warn']], 'icon-size': z(5, .45, 11, 1), 'icon-allow-overlap': true } },
-      { id: 'wind', type: 'symbol', source: 'wind', filter: ['!', ['get', 'calm']], layout: { ...vis(false), 'icon-image': 'arrow', 'icon-rotate': ['+', ['get', 'd'], 180], 'icon-size': ['interpolate', ['linear'], ['get', 'f'], 0, .55, 20, 1.05], 'icon-padding': 9, 'text-field': ['get', 'l'], 'text-font': BOLD, 'text-size': 13, 'text-offset': [0, 1.25], 'text-anchor': 'top', 'symbol-sort-key': ['-', 0, ['get', 'f']] }, paint: { ...halo(), 'icon-color': C.ink } },
-      { id: 'nums', type: 'symbol', source: 'wind', layout: { ...vis(false), 'text-field': ['get', 'l'], 'text-font': BOLD, 'text-size': 15, 'text-anchor': 'top', 'text-offset': [0, .55], 'text-padding': 5, 'symbol-sort-key': ['get', 'o'] }, paint: halo() },
+      { id: 'wind', type: 'symbol', source: 'wind', filter: ['!', ['get', 'calm']], layout: { ...vis(false), 'icon-image': 'arrow', 'icon-rotate': ['+', ['get', 'd'], 180], 'icon-size': ['interpolate', ['linear'], ['get', 'f'], 0, .55, 20, 1.05], 'icon-padding': 9, 'text-field': NAMED, 'text-font': BOLD, 'text-size': 13, 'text-offset': [0, 1.25], 'text-anchor': 'top', 'symbol-sort-key': ['case', ['==', ['get', 'r'], 0], -999, ['-', 0, ['get', 'f']]] }, paint: { ...halo(), 'icon-color': C.ink } },
+      { id: 'nums', type: 'symbol', source: 'wind', filter: ['!=', ['get', 'r'], 0], layout: { ...vis(false), 'text-field': NAMED, 'text-font': BOLD, 'text-size': 15, 'text-line-height': 1.05, 'text-anchor': 'top', 'text-offset': [0, .55], 'text-padding': 5, 'symbol-sort-key': ['get', 'o'] }, paint: halo() },
+      // los ocho lugares de referencia, en su propia capa, arriba: el orden de llegada solo vale dentro de cada pedazo del mapa
+      { id: 'nums-top', type: 'symbol', source: 'wind', filter: ['==', ['get', 'r'], 0], layout: { ...vis(false), 'text-field': NAMED, 'text-font': BOLD, 'text-size': 15, 'text-line-height': 1.05, 'text-anchor': 'top', 'text-offset': [0, .55], 'text-padding': 5, 'symbol-sort-key': ['get', 'o'] }, paint: halo() },
       { id: 'stations', type: 'symbol', source: 'stations', minzoom: 4, layout: { ...vis(false), 'icon-image': ['concat', 'st', ['get', 'lv']], 'text-field': ['get', 'l'], 'text-font': BOLD, 'text-size': 12, 'icon-padding': 1 }, paint: { 'text-color': ['match', ['get', 'lv'], 1, '#17303a', '#fff'] } },
       { id: 'stops', type: 'symbol', source: 'stops', layout: { 'icon-image': ['case', ['get', 'opt'], 'stopopt', 'stop'], 'icon-allow-overlap': true, 'text-allow-overlap': true, 'text-field': ['get', 'l'], 'text-font': BOLD, 'text-size': 13 }, paint: { 'text-color': ['case', ['get', 'opt'], '#4a3ba6', '#fff'] } },
       { id: 'car', type: 'symbol', source: 'car', layout: { 'icon-image': 'car', 'icon-allow-overlap': true } },
@@ -181,7 +185,7 @@ function setVis(k, v) {
   if (k === 'hill' && v && hill < 0) map.once('idle', () => { if (hill < 0 && shown.hill && map.isSourceLoaded('terrain')) store.set('hill', hill = 1); });
 }
 // muestra solo las capas de la herramienta activa
-const TOOL_LAYERS = ['alerts', 'alerts-line', 'nums', 'roads-mont', 'roads', 'roads-case', 'roads-closed', 'points', 'cams', 'field', 'hill', 'glacier', 'coast', 'wind', 'stations', 'parks', 'services', 'camps', 'trip', 'stops', 'route'];
+const TOOL_LAYERS = ['alerts', 'alerts-line', 'nums', 'nums-top', 'roads-mont', 'roads', 'roads-case', 'roads-closed', 'points', 'cams', 'field', 'hill', 'glacier', 'coast', 'wind', 'stations', 'parks', 'services', 'camps', 'trip', 'stops', 'route'];
 export function showLayers(list) { TOOL_LAYERS.forEach(l => setVis(l, list.includes(l))); }
 
 const HIT = ['pin', 'car', 'points', 'cams', 'parks', 'services', 'camps', 'stops', 'stations', 'roads', 'roads-mont'];
@@ -261,7 +265,7 @@ export function clearField() { cv.getContext('2d').clearRect(0, 0, W, H); upload
 // MapLibre copia el lienzo a la placa solo mientras "se reproduce": se prende un instante y se apaga
 function upload() { const s = map.getSource('field'); if (!s) return; s.play(); clearTimeout(hold); hold = setTimeout(() => map.getSource('field')?.pause(), 150); }
 on('mapstyle', upload);
-export const drawNums = list => setData('wind', list.map(p => pt(p, { l: p.l, o: p.o ?? 0, d: p.d ?? 0, f: p.f ?? 0, calm: p.d == null })));
+export const drawNums = list => setData('wind', list.map(p => pt(p, { l: p.l, n: p.n, r: p.r, o: p.o ?? 0, d: p.d ?? 0, f: p.f ?? 0, calm: p.d == null })));
 
 /* ---------- cámara ---------- */
 // lo que tapa el panel: `padBottom`, ahora; `padLow`, con el panel en lo más bajo. "Lo que se ve" se cuenta siempre con esta última:
