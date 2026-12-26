@@ -3,12 +3,13 @@
 App web instalable (PWA) para moverse por Islandia: un solo mapa con las herramientas del viaje.
 
 - **Rutas**: estado de cada tramo y cámaras (Vegagerðin).
-- **Clima**: elegís lugar, día y hora (9 o 10 días) y se ven igual en el mapa y en el panel: viento, lluvia, nieve, temperatura y nubes por estación, mediciones y alertas (todo de Veðurstofa Íslands), auroras (NOAA).
+- **Clima**: elegís lugar, día y hora (9 o 10 días) y se ven igual en el mapa y en el panel: viento, lluvia, nieve, temperatura y nubes por estación, mediciones y alertas (todo de Veðurstofa Íslands). Las ráfagas van aparte (Open-Meteo).
 - **Parking**: precios, pago con la patente ya copiada y recordatorio.
 - **Cerca**: precios de nafta y diésel por estación (Gasvaktin), baños, súper, piletas y salud (OpenStreetMap).
 - **Campings**: botón en el mapa con los que abren en invierno. La lista (`ISL.winterCamps` en `data.js`) está revisada a mano, con fuente, link y fecha; `scripts/fetch-camps.mjs` agrega el estado abierto/cerrado de Parka.
 - **Auroras** (`js/aurora.js`): puntaje propio de 0 a 100 por lugar y hora: cielo despejado × actividad magnética (Kp de NOAA) × cercanía al óvalo × oscuridad. No es una probabilidad medida.
-- **Viaje**: itinerario, gastos, pendientes y ajustes.
+- **Viaje**: el día con lo que sigue y a qué hora llegan, gastos, pendientes y ajustes.
+- **112**: llamar, SMS con la ubicación, hospital y centro de salud más cercanos, y enfermería por teléfono (1700).
 - **¿Cómo está el camino?**: cruza un recorrido (OSRM) con rutas, viento a la hora de paso, cámaras y luz.
 
 ## Cómo está hecha
@@ -26,6 +27,10 @@ El mapa del clima (`js/grid.js`) lee directo desde el teléfono los archivos abi
 `scripts/fetch-services.mjs` copia los servicios de OpenStreetMap a `data/services.json` (se renueva cada 3 días).
 
 La app se abre desde el teléfono (`sw.js`) y pide los datos nuevos mientras tanto. Si se agrega un archivo, sumarlo a `SHELL` en `sw.js` y a los `modulepreload` de `index.html`. Al publicar, `scripts/stamp.mjs` escribe en `sw.js` la huella de cada archivo y la versión: el teléfono baja solo lo que cambió. MapLibre arranca después del panel; hasta entonces `js/map.js` dibuja la base y las rutas en un lienzo común.
+
+El panel tiene tres alturas (baja, media y completa, `js/ui.js`) y las pantallas se apilan: volver atrás recupera el mapa y la altura que tenía la anterior. El mapa encuadra siempre dentro de lo que el panel deja libre (`setPad`, `move` y `refit` en `js/map.js`); si la persona ya lo movió, no se reacomoda solo. `js/alerts.js` decide qué alertas de Veður tocan un lugar, un momento o el viaje. `js/hours.js` es el único lector de horarios de OpenStreetMap, con los feriados fijos de Islandia. Eventos de ubicación: `here` es la primera vez que se conoce, `geo` cada cambio o error.
+
+Los datos guardados en el teléfono usan claves `isl.*`. Los gastos guardan a las personas por posición: no reordenar ni cambiar la forma de esas claves.
 
 Los datos de viento están siempre en m/s; `spd()` y `U()` en `js/core.js` los muestran en km/h o m/s según lo elegido.
 
